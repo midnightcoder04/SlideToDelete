@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SlideToDelete</string>
+
+    <!-- Common -->
+    <string name="action_back">Back</string>
+    <string name="action_settings">Settings</string>
+    <string name="coming_soon">Coming soon</string>
+    <string name="coming_soon_body">This part of SlideToDelete is not built yet. It will arrive in a later update.</string>
+
+    <!-- Size units: %1$s is a localised number -->
+    <string name="size_b">%1$s B</string>
+    <string name="size_kb">%1$s kB</string>
+    <string name="size_mb">%1$s MB</string>
+    <string name="size_gb">%1$s GB</string>
+    <string name="size_tb">%1$s TB</string>
+
+    <!-- Onboarding / media permission -->
+    <string name="onboarding_title">Free up space, one swipe at a time</string>
+    <string name="onboarding_body">SlideToDelete needs to see your photos and videos to show what is using space and help you clear it out. Everything stays on this phone: the app has no internet access, and nothing is ever deleted without you confirming it.</string>
+    <string name="onboarding_grant">Allow access to photos and videos</string>
+    <string name="onboarding_denied">Without access to photos and videos there is nothing to clean up. You can allow it now.</string>
+    <string name="onboarding_try_again">Try again</string>
+    <string name="onboarding_permanently_denied">Access was turned off. Open the app settings, go to Permissions, then Photos and videos, and choose Allow all.</string>
+    <string name="onboarding_open_settings">Open app settings</string>
+
+    <!-- Home -->
+    <string name="home_partial_title">Only some photos are shared</string>
+    <string name="home_partial_body">You gave access to selected photos and videos only, so SlideToDelete can only clean up those. Allow all to see everything.</string>
+    <string name="home_partial_action">Allow all</string>
+    <string name="home_partial_settings">Open settings</string>
+
+    <string name="home_indexing_title">Scanning your library</string>
+    <string name="home_indexing_writing">Saving index</string>
+    <string name="home_indexing_starting">Starting</string>
+
+    <string name="home_storage_title">Phone storage</string>
+    <string name="home_storage_used">%1$s used of %2$s</string>
+    <string name="home_storage_free">%1$s free</string>
+    <string name="home_storage_loading">Reading storage</string>
+
+    <string name="home_media_title">Photos and videos</string>
+    <string name="home_media_photos">Photos</string>
+    <string name="home_media_videos">Videos</string>
+    <string name="home_media_empty">No photos or videos found yet.</string>
+    <string name="home_media_total">%1$s in total</string>
+
+    <string name="home_folders_title">Largest folders</string>
+    <string name="home_folder_unknown">Unnamed folder</string>
+    <string name="home_folder_details">%1$s · %2$s</string>
+
+    <string name="home_cleanup_title">Clean up</string>
+
+    <!-- Quantity follows the total (%2$s). -->
+    <plurals name="home_indexing_scanning">
+        <item quantity="one">Read %1$s of %2$s item</item>
+        <item quantity="other">Read %1$s of %2$s items</item>
+    </plurals>
+
+    <plurals name="item_count">
+        <item quantity="one">%1$s item</item>
+        <item quantity="other">%1$s items</item>
+    </plurals>
+
+    <!-- Cleanup features (later phases) -->
+    <string name="feature_swipe_title">Swipe to delete</string>
+    <string name="feature_swipe_body">Go through photos and videos one by one: left to delete, right to keep.</string>
+    <string name="feature_browse_title">Browse and filter</string>
+    <string name="feature_browse_body">Find big, old or long items by size, date, folder and type.</string>
+    <string name="feature_smart_title">Smart cleanup</string>
+    <string name="feature_smart_body">Duplicates, similar shots, blurry photos, old screenshots and chat media.</string>
+    <string name="feature_compress_title">Compress videos and photos</string>
+    <string name="feature_compress_body">Keep the memory, use less space.</string>
+    <string name="feature_apps_title">Unused apps</string>
+    <string name="feature_apps_body">See large apps you have not opened in a while.</string>
+    <string name="feature_map_title">Storage map</string>
+    <string name="feature_map_body">See which folders take up the most room.</string>
+    <string name="feature_trash_title">Trash</string>
+    <string name="feature_trash_body">Restore or permanently remove items you deleted.</string>
+</resources>

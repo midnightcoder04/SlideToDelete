@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Placeholder mark: a card with a leftward swipe arrow. Final icon is a Phase 6 task. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M40,34h28a4,4 0,0 1,4 4v32a4,4 0,0 1,-4 4h-28a4,4 0,0 1,-4 -4v-32a4,4 0,0 1,4 -4z" />
+    <path
+        android:fillColor="#FF3B5BDB"
+        android:pathData="M64,52H50.8l5.6,-5.6L54,44l-10,10 10,10 2.4,-2.4L50.8,56H64z" />
+</vector>

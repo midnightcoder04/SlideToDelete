@@ -1,0 +1,58 @@
+package app.slidetodelete.data.access
+
+/**
+ * The permission tiers from PLAN.md. Each feature declares the tier it needs and asks for it only when
+ * the user opens that feature. Only [MEDIA] is implemented in Phase 1; the rest are modelled so features
+ * can already declare a `requiredTier`.
+ */
+enum class AccessTier(val implemented: Boolean) {
+    /** Tier 1: read photos and videos (READ_MEDIA_* on 13+, READ_EXTERNAL_STORAGE on 11-12). */
+    MEDIA(implemented = true),
+
+    /** Tier 1b: MANAGE_MEDIA special access (Android 12+), trash/delete without per-batch dialog. Phase 2. */
+    MEDIA_MANAGEMENT(implemented = false),
+
+    /** Tier 2: persisted ACTION_OPEN_DOCUMENT_TREE grants for non-media files. Phase 4. */
+    FOLDER_PICK(implemented = false),
+
+    /** Tier 3: MANAGE_EXTERNAL_STORAGE, `full` flavor only (BuildConfig.ALL_FILES). Phase 4. */
+    ALL_FILES(implemented = false),
+
+    /** Usage access (PACKAGE_USAGE_STATS) for app sizes and last-used dates. Phase 5. */
+    USAGE_ACCESS(implemented = false),
+}
+
+/** Where the user currently stands for one tier. */
+enum class AccessStatus {
+    /** Never asked; the system dialog can be shown. */
+    NOT_REQUESTED,
+
+    /** Full access granted. */
+    GRANTED,
+
+    /** Android 14+ "selected photos and videos only" (or only one of images/videos granted). */
+    PARTIAL,
+
+    /** Denied, but the system dialog can still be shown again. */
+    DENIED,
+
+    /** Denied with "don't ask again" (or denied twice); only the app settings page can grant it now. */
+    PERMANENTLY_DENIED,
+
+    /** Not possible in this build or on this OS version, or not implemented yet. */
+    UNAVAILABLE;
+
+    /** True when at least some media can be read (full or partial). */
+    val hasAccess: Boolean get() = this == GRANTED || this == PARTIAL
+}
+
+/** Snapshot of every tier's status. */
+data class AccessState(val statuses: Map<AccessTier, AccessStatus>) {
+    operator fun get(tier: AccessTier): AccessStatus = statuses[tier] ?: AccessStatus.UNAVAILABLE
+
+    val media: AccessStatus get() = get(AccessTier.MEDIA)
+
+    companion object {
+        val Unknown = AccessState(emptyMap())
+    }
+}
