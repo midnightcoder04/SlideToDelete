@@ -13,6 +13,7 @@ import androidx.room.RoomDatabase
  *   (staged non-media files) and file_trash (app-managed trash records); see [Migration3To4].
  * - v5: adds media_analysis.hash_source (hashes only trusted when read from original bytes; every older hash is
  *   wiped) and compress_job (the compression queue); see [Migration4To5].
+ * - v6: adds freed_event (space freed per source, for stats); see [Migration5To6].
  */
 @Database(
     entities = [
@@ -27,8 +28,9 @@ import androidx.room.RoomDatabase
         StagedFileEntity::class,
         FileTrashEntity::class,
         CompressJobEntity::class,
+        FreedEventEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
     autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
@@ -39,6 +41,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun analysisDao(): AnalysisDao
     abstract fun fileDao(): FileDao
     abstract fun compressDao(): CompressDao
+    abstract fun statsDao(): StatsDao
+    abstract fun suggestionsDao(): SuggestionsDao
 
     companion object {
         const val NAME = "slidetodelete.db"

@@ -80,7 +80,10 @@ class SmartCleanupRepository @Inject constructor(
 
     companion object {
         /** deck_key written on staged/kept rows from smart cleanup: a source tag, not a deck. */
-        fun sourceKey(card: SmartCard) = "smart:${card.key}"
+        fun sourceKey(card: SmartCard) = "$SOURCE_PREFIX${card.key}"
+
+        /** Prefix of every [sourceKey]; stats attribute commits of these rows to smart cleanup. */
+        const val SOURCE_PREFIX = "smart:"
 
         private const val CHUNK = 500
         private const val DEBOUNCE_MILLIS = 400L

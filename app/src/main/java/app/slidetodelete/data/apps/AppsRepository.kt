@@ -18,6 +18,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.time.Clock
@@ -37,7 +40,17 @@ class AppsRepository @Inject constructor(
 ) {
     private val pm: PackageManager get() = context.packageManager
 
-    suspend fun load(): List<AppEntry> = withContext(Dispatchers.IO) {
+    private val _lastLoaded = MutableStateFlow<List<AppEntry>?>(null)
+
+    /**
+     * The list from the latest [load] in this process (the unused-apps screen loads it), or null. Home's suggestion
+     * reads only this: rendering Home never queries every app's storage stats.
+     */
+    val lastLoaded: StateFlow<List<AppEntry>?> = _lastLoaded.asStateFlow()
+
+    suspend fun load(): List<AppEntry> = loadAll().also { _lastLoaded.value = it }
+
+    private suspend fun loadAll(): List<AppEntry> = withContext(Dispatchers.IO) {
         val now = clock.millis()
         val usage = if (access.hasUsageAccess()) lastUsed(now) else emptyMap()
         val stats = context.getSystemService(StorageStatsManager::class.java)

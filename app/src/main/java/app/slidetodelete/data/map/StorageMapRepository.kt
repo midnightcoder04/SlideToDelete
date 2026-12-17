@@ -316,6 +316,19 @@ class StorageMapRepository @Inject constructor(
 
     private fun inTrash(path: String) = path.split('/').any { it.equals(APP_TRASH_DIR_NAME, ignoreCase = true) }
 
+    /**
+     * "Reset all app data": drops the in-memory map and overwrites the folder-size cache (app-private) with an empty
+     * one. Never touches user files.
+     */
+    suspend fun forget() {
+        scanJob?.cancel()
+        mutex.withLock {
+            cache = null
+            _state.value = MapState()
+            writeCache(DiskCache())
+        }
+    }
+
     // --- Disk cache --------------------------------------------------------------------------------------
 
     private suspend fun readCache(): DiskCache = withContext(Dispatchers.IO) {

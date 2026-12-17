@@ -11,7 +11,9 @@ import android.provider.MediaStore
 import androidx.core.net.toUri
 import app.slidetodelete.data.media.MediaIndexScheduler
 import app.slidetodelete.data.media.MediaType
-import app.slidetodelete.data.prefs.UserPreferencesRepository
+import app.slidetodelete.data.stats.FreedAttribution
+import app.slidetodelete.data.stats.FreedSource
+import app.slidetodelete.data.stats.StatsRepository
 import app.slidetodelete.data.swipe.SwipeRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -57,7 +59,7 @@ data class TrashedItem(
 class DeletionEngine @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val swipeRepository: SwipeRepository,
-    private val preferences: UserPreferencesRepository,
+    private val stats: StatsRepository,
     private val indexScheduler: MediaIndexScheduler,
 ) {
     private val resolver: ContentResolver get() = context.contentResolver
@@ -90,8 +92,11 @@ class DeletionEngine @Inject constructor(
         val stillPresent = queryPresent(batch.map { it.mediaId }).keys
         val outcome = DeletionPlanner.settle(batch, stillPresent)
         if (outcome.removedIds.isNotEmpty()) {
+            // Attribution comes from the staged rows, so read them before forgetRemoved drops them.
+            val keys = stats.stagedKeys(outcome.removedIds)
+            val sizes = batch.associate { it.mediaId to it.sizeBytes }
             swipeRepository.forgetRemoved(outcome.removedIds)
-            preferences.addFreed(outcome.removedBytes, outcome.removedCount)
+            stats.recordFreed(FreedAttribution.bySource(outcome.removedIds.map { (sizes[it] ?: 0L) to keys[it] }))
         }
         return outcome
     }
@@ -114,7 +119,7 @@ class DeletionEngine @Inject constructor(
         val outcome = DeletionPlanner.settle(batch, stillPresent)
         if (outcome.removedIds.isNotEmpty()) {
             swipeRepository.forgetRemoved(outcome.removedIds)
-            preferences.addFreed(outcome.removedIds.sumOf { (savedBytes[it] ?: 0L).coerceAtLeast(0L) }, 0)
+            stats.recordFreed(FreedSource.COMPRESSION, outcome.removedIds.sumOf { (savedBytes[it] ?: 0L).coerceAtLeast(0L) }, 0)
         }
         return outcome
     }

@@ -1,6 +1,11 @@
 package app.slidetodelete.feature.settings
 
 import android.content.ActivityNotFoundException
+import android.content.Intent
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.runtime.LaunchedEffect
+import app.slidetodelete.MainActivity
+import app.slidetodelete.navigation.AppRoute
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -69,8 +74,29 @@ fun SettingsRoute(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val resetResult by viewModel.resetResult.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val pickFolder = rememberFolderPicker(viewModel::addFolder)
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshNotificationPermission()
+        onPauseOrDispose { }
+    }
+    when (resetResult) {
+        ResetResult.DONE -> LaunchedEffect(Unit) {
+            viewModel.onResetResultShown()
+            // A fresh task: every screen state from before the reset is dropped.
+            context.startActivity(
+                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+            )
+        }
+        ResetResult.BLOCKED_BY_COMPRESSION -> AlertDialog(
+            onDismissRequest = viewModel::onResetResultShown,
+            title = { Text(stringResource(R.string.settings_reset_all)) },
+            text = { Text(stringResource(R.string.settings_reset_blocked)) },
+            confirmButton = { TextButton(onClick = viewModel::onResetResultShown) { Text(stringResource(R.string.action_close)) } },
+        )
+        null -> Unit
+    }
     SettingsScreen(
         folders = {
             FolderAccessSection(
@@ -96,6 +122,24 @@ fun SettingsRoute(
         },
         onResetKeeps = viewModel::resetAllKeeps,
         compression = { CompressionSection(state.compression, viewModel::setCompression) },
+        extras = {
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            AppearanceSection(state.appearance, viewModel::setTheme, viewModel::setDynamicColor)
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            RemindersSection(
+                settings = state.reminders,
+                notificationsAllowed = state.notificationsAllowed,
+                onUpdate = viewModel::updateReminders,
+                onPermissionResult = viewModel::refreshNotificationPermission,
+            )
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            AboutSection(
+                onNavigateLicenses = { onNavigate(AppRoute.Licenses) },
+                onShowIntro = { onNavigate(AppRoute.Intro) },
+                onStats = { onNavigate(AppRoute.Stats) },
+            )
+            ResetSection(onReset = viewModel::resetAllData)
+        },
     )
 }
 
@@ -110,6 +154,7 @@ fun SettingsScreen(
     onOpenManageMedia: () -> Unit,
     onResetKeeps: () -> Unit,
     compression: @Composable () -> Unit = {},
+    extras: @Composable () -> Unit = {},
 ) {
     var confirmSkipTrash by rememberSaveable { mutableStateOf(false) }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
@@ -175,6 +220,8 @@ fun SettingsScreen(
                 enabled = state.keptCount > 0,
                 onClick = { confirmReset = true },
             )
+
+            extras()
 
             if (state.totals.itemsRemoved > 0) {
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))

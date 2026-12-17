@@ -808,4 +808,149 @@
     <string name="map_kind_archive">Archives</string>
     <string name="map_kind_apk">APKs</string>
     <string name="map_kind_other">Other</string>
+
+    <!-- Phase 6: onboarding introduction -->
+    <string name="intro_skip">Skip</string>
+    <string name="intro_next">Next</string>
+    <string name="intro_continue">Get started</string>
+    <string name="intro_done">Done</string>
+    <string name="intro_page_position">Page %1$d of %2$d</string>
+    <string name="intro_swipe_title">Swipe to decide</string>
+    <string name="intro_swipe_body">Each photo or video gets one card. Swipe it left, right or up, or use the buttons under the card. Undo takes back the last swipe.</string>
+    <string name="intro_staging_title">Nothing is deleted while you swipe</string>
+    <string name="intro_staging_body">Swiping left only puts an item on a list to review. Nothing leaves your phone until you open Review, check the list and confirm.</string>
+    <string name="intro_trash_title">A safety net</string>
+    <string name="intro_trash_body">Confirmed photos and videos go to Android\'s trash, where you can restore them until it empties them (usually after 30 days). Other files go to the app\'s own trash for 30 days. You can switch to permanent deletion in Settings.</string>
+    <string name="intro_private_title">Everything stays on this phone</string>
+    <string name="intro_private_body">SlideToDelete has no internet access. It does not upload, sync or share anything, and it has no ads, accounts or analytics.</string>
+
+    <!-- Phase 6: swipe gesture hint -->
+    <string name="swipe_hint_title">Three ways to swipe</string>
+    <string name="swipe_hint_left">Left: put on the delete list</string>
+    <string name="swipe_hint_right">Right: keep it</string>
+    <string name="swipe_hint_up">Up: decide later</string>
+    <string name="swipe_hint_note">Nothing is deleted until you review and confirm.</string>
+    <string name="swipe_hint_got_it">Got it</string>
+
+    <!-- Phase 6: goals -->
+    <string name="goal_invite">Set a goal for how much space to free.</string>
+    <string name="goal_set">Set goal</string>
+    <string name="goal_title">Goal: free %1$s</string>
+    <string name="goal_done_title">Goal reached: %1$s freed</string>
+    <string name="goal_progress">%1$s freed since you set it · %2$s to go</string>
+    <string name="goal_done_body">Well done. %1$s freed since you set this goal.</string>
+    <string name="goal_change">Change</string>
+    <string name="goal_new">New goal</string>
+    <string name="goal_clear">Remove</string>
+    <string name="goal_dialog_title">Free up space</string>
+    <string name="goal_dialog_body">Only space you free from now on counts toward the goal.</string>
+    <string name="goal_dialog_custom">Other amount</string>
+    <string name="goal_dialog_gb">GB</string>
+    <string name="goal_dialog_invalid">Enter an amount between 0 and 1000 GB</string>
+
+    <!-- Phase 6: quick wins on Home -->
+    <string name="suggestions_title">Quick wins</string>
+    <plurals name="suggestion_duplicates">
+        <item quantity="one">%1$s exact duplicate</item>
+        <item quantity="other">%1$s exact duplicates</item>
+    </plurals>
+    <plurals name="suggestion_old_screenshots">
+        <item quantity="one">%1$s screenshot older than 30 days</item>
+        <item quantity="other">%1$s screenshots older than 30 days</item>
+    </plurals>
+    <plurals name="suggestion_large_videos">
+        <item quantity="one">%1$s video over %2$s</item>
+        <item quantity="other">%1$s videos over %2$s</item>
+    </plurals>
+    <plurals name="suggestion_unused_apps">
+        <item quantity="one">%1$s app unused for %2$d days</item>
+        <item quantity="other">%1$s apps unused for %2$d days</item>
+    </plurals>
+    <string name="suggestion_chat">%1$s media</string>
+    <string name="suggestion_chat_generic">Chat app media</string>
+    <string name="suggestions_prompt_usage">Turn on usage access to spot apps you no longer use.</string>
+    <string name="suggestions_prompt_dismiss">Dismiss suggestion</string>
+
+    <!-- Phase 6: stats -->
+    <string name="stats_title">Stats</string>
+    <string name="stats_lifetime">Space freed so far</string>
+    <string name="stats_items_removed">Items removed</string>
+    <string name="stats_swipes">Swipes</string>
+    <string name="stats_kept">Marked keep (now)</string>
+    <string name="stats_counts_note">Space freed includes what compression saved. Swipes are counted from version 1.0 on.</string>
+    <string name="stats_weekly_title">Freed per week</string>
+    <plurals name="stats_weekly_description">
+        <item quantity="one">Bar chart of space freed in the last week: %2$s in total, %3$s in the best week.</item>
+        <item quantity="other">Bar chart of space freed in each of the last %1$d weeks: %2$s in total, %3$s in the best week.</item>
+    </plurals>
+    <string name="stats_weekly_max">Best week: %1$s</string>
+    <string name="stats_weekly_empty">Nothing freed in these weeks yet.</string>
+    <string name="stats_this_week">This week</string>
+    <string name="stats_by_source_title">How the space was freed</string>
+    <string name="stats_source_swipe">Swiping</string>
+    <string name="stats_source_browser">Browser</string>
+    <string name="stats_source_smart">Smart cleanup</string>
+    <string name="stats_source_map">Storage map</string>
+    <string name="stats_source_compression">Compression</string>
+    <string name="stats_source_files">Files</string>
+    <string name="stats_source_before">Before this was tracked</string>
+    <string name="stats_nothing_yet">Nothing freed yet.</string>
+    <string name="stats_tracking_since">Per-source and weekly history since %1$s. Earlier activity is only in the total.</string>
+    <string name="stats_tracking_none">Per-source and weekly history starts with your next commit. Earlier activity is only in the total.</string>
+
+    <!-- Phase 6: reminders -->
+    <string name="reminder_channel_name">Reminders</string>
+    <string name="reminder_channel_body">Optional low-storage, weekly and monthly reminders you turned on in Settings.</string>
+    <string name="reminder_low_title">Storage is getting full</string>
+    <string name="reminder_low_body">Only %1$s free. Tap to see quick wins.</string>
+    <string name="reminder_weekly_title">Two minutes of swiping?</string>
+    <string name="reminder_weekly_body">A short swipe session keeps your gallery tidy.</string>
+    <string name="reminder_monthly_title">Review last month\'s photos</string>
+    <string name="reminder_monthly_body">Swipe through last month while you still remember what matters.</string>
+
+    <!-- Phase 6: settings -->
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_dynamic_color">Dynamic colour</string>
+    <string name="settings_dynamic_color_body">Use colours from your wallpaper</string>
+    <string name="settings_section_reminders">Reminders</string>
+    <string name="settings_reminders_body">All off by default. At most one reminder a day; reminders you swipe away twice in a row pause for four weeks.</string>
+    <string name="settings_reminders_blocked">Notifications are blocked for SlideToDelete, so reminders cannot appear.</string>
+    <string name="settings_reminders_open_notifications">Notification settings</string>
+    <string name="settings_reminder_low">Low storage</string>
+    <string name="settings_reminder_low_body">When free space drops below %1$s</string>
+    <string name="settings_reminder_weekly">Weekly swipe</string>
+    <string name="settings_reminder_weekly_body">%1$s around %2$s</string>
+    <string name="settings_reminder_monthly">Monthly review</string>
+    <string name="settings_reminder_monthly_body">On the 1st around %1$s: last month\'s photos</string>
+    <string name="settings_reminder_time">Reminder time: %1$s</string>
+    <string name="settings_reminder_time_title">Reminder time</string>
+    <string name="settings_section_about">About</string>
+    <string name="settings_stats_body">Space freed, swipes and weekly history</string>
+    <string name="settings_show_intro">Show introduction</string>
+    <string name="settings_show_intro_body">How swiping, review and the trash work</string>
+    <string name="settings_licenses">Open-source licences</string>
+    <string name="settings_licenses_body">Libraries this app is built with</string>
+    <string name="settings_version">Version %1$s (%2$d)</string>
+    <string name="settings_privacy_statement">Everything happens on this phone. The app has no internet permission: nothing is uploaded, synced or tracked.</string>
+    <string name="settings_reset_all">Reset all app data</string>
+    <string name="settings_reset_all_body">Clears this app\'s own lists and settings. Your photos, videos and files are not touched.</string>
+    <string name="settings_reset_all_confirm_title">Reset all app data?</string>
+    <string name="settings_reset_all_confirm_body">This clears the delete list, kept marks, swipe history, saved filters, smart-cleanup results, the compression list, stats, your goal, reminders and all settings. The app then rebuilds its index of your photos and videos.\n\nNot touched: your photos, videos and files; Android\'s trash; and the app\'s own trash. Files in the app trash stay there and can still be restored from Trash until they expire 30 days after they were trashed. To delete them sooner, empty the trash on the Trash screen.\n\nPermissions and folder access you granted stay as they are.</string>
+    <string name="settings_reset_all_action">Reset</string>
+    <string name="settings_reset_blocked">Compression has items waiting or running. Cancel them on the Compress screen first, so no file is left half-processed.</string>
+    <string name="licenses_intro">SlideToDelete is built with these open-source libraries. Thank you to their authors.</string>
+    <string name="licenses_show">Show %1$s</string>
+    <string name="licenses_hide">Hide %1$s</string>
+
+    <!-- Phase 6: widget -->
+    <string name="widget_name">Free space</string>
+    <string name="widget_description">Free space, your goal and a shortcut to swiping</string>
+    <string name="widget_free">%1$s free</string>
+    <string name="widget_goal">Goal: %1$s of %2$s</string>
+    <string name="widget_goal_done">Goal of %1$s reached</string>
+    <string name="widget_start_swiping">Start swiping</string>
 </resources>

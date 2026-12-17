@@ -13,6 +13,11 @@ import app.slidetodelete.data.compress.PhotoMaxDimension
 import app.slidetodelete.data.compress.PhotoPreset
 import app.slidetodelete.data.compress.QueueMode
 import app.slidetodelete.data.compress.VideoPreset
+import app.slidetodelete.data.reminders.ReminderSettings
+import app.slidetodelete.data.reminders.ReminderState
+import app.slidetodelete.data.reset.ResetScope
+import app.slidetodelete.data.stats.Goal
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -27,8 +32,17 @@ data class DeletionSettings(
     val confirmBeforeCommit: Boolean = true,
 )
 
-/** Lifetime totals of what the app has removed (moved to trash or deleted). Phase 6 builds goals on it. */
-data class CleanupTotals(val bytesFreed: Long = 0L, val itemsRemoved: Long = 0L)
+/**
+ * Lifetime totals of what the app has removed (moved to trash or deleted). [bytesFreed] also includes what compression
+ * saved, which adds no item. [swipes] counts swipe decisions (any direction, undo subtracts) since this counter was
+ * added in version 1.0; earlier swipes were never counted.
+ */
+data class CleanupTotals(val bytesFreed: Long = 0L, val itemsRemoved: Long = 0L, val swipes: Long = 0L)
+
+/** Light/dark choice; SYSTEM follows the device setting. Persisted by name. */
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+data class AppearanceSettings(val theme: ThemeMode = ThemeMode.SYSTEM, val dynamicColor: Boolean = true)
 
 /** App preferences backed by Preferences DataStore. Later phases add their settings here. */
 @Singleton
@@ -60,7 +74,16 @@ class UserPreferencesRepository @Inject constructor(
     }
 
     val cleanupTotals: Flow<CleanupTotals> = dataStore.data.map {
-        CleanupTotals(bytesFreed = it[Keys.BYTES_FREED] ?: 0L, itemsRemoved = it[Keys.ITEMS_REMOVED] ?: 0L)
+        CleanupTotals(
+            bytesFreed = it[Keys.BYTES_FREED] ?: 0L,
+            itemsRemoved = it[Keys.ITEMS_REMOVED] ?: 0L,
+            swipes = it[Keys.SWIPES] ?: 0L,
+        )
+    }
+
+    /** +1 per swipe decision, -1 per undo (never below zero). */
+    suspend fun addSwipes(delta: Int) {
+        dataStore.edit { it[Keys.SWIPES] = ((it[Keys.SWIPES] ?: 0L) + delta).coerceAtLeast(0L) }
     }
 
     /** Adds to the lifetime totals atomically. */
@@ -115,6 +138,124 @@ class UserPreferencesRepository @Inject constructor(
         dataStore.edit { it[Keys.COMPRESS_QUEUE_MODE] = mode.name }
     }
 
+    // --- Goal -------------------------------------------------------------------------------------------
+
+    val goal: Flow<Goal?> = dataStore.data.map { prefs ->
+        val target = prefs[Keys.GOAL_TARGET] ?: return@map null
+        Goal(
+            targetBytes = target,
+            setAtMillis = prefs[Keys.GOAL_SET_AT] ?: 0L,
+            baselineBytes = prefs[Keys.GOAL_BASELINE] ?: 0L,
+            celebrated = prefs[Keys.GOAL_CELEBRATED] ?: false,
+        )
+    }
+
+    /** Sets the goal with a baseline read inside the same edit, so a commit cannot slip between read and write. */
+    suspend fun startGoal(targetBytes: Long, nowMillis: Long, create: (target: Long, lifetime: Long, now: Long) -> Goal) {
+        dataStore.edit {
+            val goal = create(targetBytes, it[Keys.BYTES_FREED] ?: 0L, nowMillis)
+            it[Keys.GOAL_TARGET] = goal.targetBytes
+            it[Keys.GOAL_SET_AT] = goal.setAtMillis
+            it[Keys.GOAL_BASELINE] = goal.baselineBytes
+            it[Keys.GOAL_CELEBRATED] = false
+        }
+    }
+
+    suspend fun setGoalCelebrated() {
+        dataStore.edit { if (it[Keys.GOAL_TARGET] != null) it[Keys.GOAL_CELEBRATED] = true }
+    }
+
+    suspend fun clearGoal() {
+        dataStore.edit {
+            it.remove(Keys.GOAL_TARGET)
+            it.remove(Keys.GOAL_SET_AT)
+            it.remove(Keys.GOAL_BASELINE)
+            it.remove(Keys.GOAL_CELEBRATED)
+        }
+    }
+
+    // --- Appearance and first-run ---------------------------------------------------------------------
+
+    val appearance: Flow<AppearanceSettings> = dataStore.data.map { prefs ->
+        AppearanceSettings(
+            theme = ThemeMode.entries.firstOrNull { it.name == prefs[Keys.THEME] } ?: ThemeMode.SYSTEM,
+            dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: true,
+        )
+    }
+
+    suspend fun setTheme(mode: ThemeMode) {
+        dataStore.edit { it[Keys.THEME] = mode.name }
+    }
+
+    suspend fun setDynamicColor(enabled: Boolean) {
+        dataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled }
+    }
+
+    /** The first-run introduction (gestures, staging, trash, on-device) was finished or skipped. */
+    val introSeen: Flow<Boolean> = dataStore.data.map { it[Keys.INTRO_SEEN] ?: false }
+
+    suspend fun setIntroSeen() {
+        dataStore.edit { it[Keys.INTRO_SEEN] = true }
+    }
+
+    /** The gesture hint on the swipe screen was dismissed. */
+    val swipeHintSeen: Flow<Boolean> = dataStore.data.map { it[Keys.SWIPE_HINT_SEEN] ?: false }
+
+    suspend fun setSwipeHintSeen() {
+        dataStore.edit { it[Keys.SWIPE_HINT_SEEN] = true }
+    }
+
+    /** Home's single "turn on usage access" suggestion was dismissed. */
+    val suggestionPromptDismissed: Flow<Boolean> = dataStore.data.map { it[Keys.SUGGESTION_PROMPT_DISMISSED] ?: false }
+
+    suspend fun setSuggestionPromptDismissed() {
+        dataStore.edit { it[Keys.SUGGESTION_PROMPT_DISMISSED] = true }
+    }
+
+    // --- Reminders ------------------------------------------------------------------------------------
+
+    val reminderSettings: Flow<ReminderSettings> = dataStore.data.map { prefs ->
+        prefs[Keys.REMINDER_SETTINGS]?.let { decode(ReminderSettings.serializer(), it) } ?: ReminderSettings()
+    }
+
+    suspend fun updateReminderSettings(transform: (ReminderSettings) -> ReminderSettings) {
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.REMINDER_SETTINGS]?.let { decode(ReminderSettings.serializer(), it) } ?: ReminderSettings()
+            prefs[Keys.REMINDER_SETTINGS] = json.encodeToString(ReminderSettings.serializer(), transform(current))
+        }
+    }
+
+    val reminderState: Flow<ReminderState> = dataStore.data.map { prefs ->
+        prefs[Keys.REMINDER_STATE]?.let { decode(ReminderState.serializer(), it) } ?: ReminderState()
+    }
+
+    /** Read-modify-write of the reminder bookkeeping in one edit (worker, dismiss receiver and app may race). */
+    suspend fun updateReminderState(transform: (ReminderState) -> ReminderState) {
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.REMINDER_STATE]?.let { decode(ReminderState.serializer(), it) } ?: ReminderState()
+            prefs[Keys.REMINDER_STATE] = json.encodeToString(ReminderState.serializer(), transform(current))
+        }
+    }
+
+    // --- Reset ----------------------------------------------------------------------------------------
+
+    /** "Reset all app data": removes every preference except the ones [ResetScope] keeps. */
+    suspend fun resetAll() {
+        dataStore.edit { prefs ->
+            val keys = prefs.asMap().keys
+            val kept = ResetScope.keptPreferences(keys.map { it.name })
+            keys.filter { it.name !in kept }.forEach { prefs.remove(it) }
+        }
+    }
+
+    private fun <T> decode(serializer: kotlinx.serialization.KSerializer<T>, text: String): T? = try {
+        json.decodeFromString(serializer, text)
+    } catch (_: IllegalArgumentException) {
+        null // Unreadable (e.g. written by a newer version): fall back to defaults.
+    }
+
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
     private object Keys {
         val MEDIA_PERMISSION_REQUESTED = booleanPreferencesKey("media_permission_requested")
         val SKIP_TRASH = booleanPreferencesKey("skip_trash")
@@ -128,6 +269,18 @@ class UserPreferencesRepository @Inject constructor(
         val COMPRESS_PHOTO_MAX = stringPreferencesKey("compress_photo_max_dimension")
         val COMPRESS_ORIGINALS = stringPreferencesKey("compress_originals")
         val COMPRESS_QUEUE_MODE = stringPreferencesKey("compress_queue_mode")
+        val SWIPES = longPreferencesKey("lifetime_swipes")
+        val GOAL_TARGET = longPreferencesKey("goal_target_bytes")
+        val GOAL_SET_AT = longPreferencesKey("goal_set_at_millis")
+        val GOAL_BASELINE = longPreferencesKey("goal_baseline_bytes")
+        val GOAL_CELEBRATED = booleanPreferencesKey("goal_celebrated")
+        val THEME = stringPreferencesKey("theme_mode")
+        val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val INTRO_SEEN = booleanPreferencesKey("intro_seen")
+        val SWIPE_HINT_SEEN = booleanPreferencesKey("swipe_hint_seen")
+        val REMINDER_SETTINGS = stringPreferencesKey("reminder_settings")
+        val REMINDER_STATE = stringPreferencesKey("reminder_state")
+        val SUGGESTION_PROMPT_DISMISSED = booleanPreferencesKey("suggestion_prompt_dismissed")
     }
 
     companion object {

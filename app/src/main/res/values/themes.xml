@@ -2,4 +2,11 @@
 <resources>
     <!-- Window-level theme only; all in-app styling comes from the Compose Material 3 theme. -->
     <style name="Theme.SlideToDelete" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <!-- Launch theme for the SplashScreen API (core-splashscreen backports it to Android 11). -->
+    <style name="Theme.SlideToDelete.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/ic_launcher_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.SlideToDelete</item>
+    </style>
 </resources>

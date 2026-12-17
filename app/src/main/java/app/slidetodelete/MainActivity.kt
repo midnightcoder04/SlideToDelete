@@ -1,18 +1,27 @@
 package app.slidetodelete
 
+import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.slidetodelete.data.prefs.ThemeMode
+import app.slidetodelete.data.reminders.ReminderKind
+import app.slidetodelete.data.swipe.DeckId
 import app.slidetodelete.navigation.AppNavHost
 import app.slidetodelete.navigation.AppRoute
 import app.slidetodelete.ui.theme.SlideToDeleteTheme
@@ -24,11 +33,26 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splash = installSplashScreen()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // Held only until access and preferences are read (no network, typically a few milliseconds).
+        splash.setKeepOnScreenCondition { viewModel.uiState.value is RootUiState.Loading }
         if (savedInstanceState == null) handleOpenRequest(intent)
         setContent {
-            SlideToDeleteTheme {
+            val appearance by viewModel.appearance.collectAsStateWithLifecycle()
+            val dark = when (appearance.theme) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            // System bar icons follow the in-app choice, not only the device setting.
+            DisposableEffect(dark) {
+                val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                onDispose { }
+            }
+            SlideToDeleteTheme(darkTheme = dark, dynamicColor = appearance.dynamicColor) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val state by viewModel.uiState.collectAsStateWithLifecycle()
                     when (val s = state) {
@@ -39,7 +63,8 @@ class MainActivity : ComponentActivity() {
                             val pendingRoute by viewModel.pendingRoute.collectAsStateWithLifecycle()
                             AppNavHost(
                                 startDestination = if (startAtHome) AppRoute.Home else AppRoute.Onboarding,
-                                pendingRoute = pendingRoute,
+                                // A widget or notification tap waits until media access exists (onboarding first).
+                                pendingRoute = pendingRoute.takeIf { s.hasMediaAccess },
                                 onPendingRouteHandled = viewModel::onPendingRouteHandled,
                             )
                         }
@@ -54,12 +79,17 @@ class MainActivity : ComponentActivity() {
         handleOpenRequest(intent)
     }
 
-    /** A notification asked to open a screen (e.g. compression results). Handled once. */
+    /** A notification or the widget asked to open a screen. Handled once; unknown values are ignored. */
     private fun handleOpenRequest(intent: Intent?) {
-        if (intent?.getStringExtra(EXTRA_OPEN) == OPEN_COMPRESS) {
-            intent.removeExtra(EXTRA_OPEN)
-            viewModel.openRoute(AppRoute.Compress())
-        }
+        val open = intent?.getStringExtra(EXTRA_OPEN) ?: return
+        intent.getStringExtra(EXTRA_REMINDER)
+            ?.let { name -> ReminderKind.entries.firstOrNull { it.name == name } }
+            ?.let(viewModel::onReminderOpened)
+        val route = routeFor(open, intent.getStringExtra(EXTRA_DECK))
+        intent.removeExtra(EXTRA_OPEN)
+        intent.removeExtra(EXTRA_REMINDER)
+        intent.removeExtra(EXTRA_DECK)
+        if (route != null) viewModel.openRoute(route)
     }
 
     override fun onResume() {
@@ -69,6 +99,30 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_OPEN = "app.slidetodelete.OPEN"
+        const val EXTRA_REMINDER = "app.slidetodelete.REMINDER"
+        const val EXTRA_DECK = "app.slidetodelete.DECK"
         const val OPEN_COMPRESS = "compress"
+        const val OPEN_SWIPE = "swipe"
+        const val OPEN_SMART = "smart"
+        const val OPEN_DECK = "deck"
+
+        /** Maps an [EXTRA_OPEN] value to a screen. Deck keys are validated so a stale key cannot open a broken deck. */
+        fun routeFor(open: String, deckKey: String?): AppRoute? = when (open) {
+            OPEN_COMPRESS -> AppRoute.Compress()
+            OPEN_SWIPE -> AppRoute.Swipe
+            OPEN_SMART -> AppRoute.SmartCleanup
+            OPEN_DECK -> deckKey?.takeIf { DeckId.parse(it) != null }?.let { AppRoute.SwipeDeck(it) } ?: AppRoute.Swipe
+            else -> null
+        }
+
+        /** Explicit intent that opens [open] in the existing task (single top). */
+        fun openIntent(context: Context, open: String, reminder: ReminderKind? = null, deckKey: String? = null): Intent =
+            Intent(context, MainActivity::class.java)
+                .putExtra(EXTRA_OPEN, open)
+                .apply {
+                    if (reminder != null) putExtra(EXTRA_REMINDER, reminder.name)
+                    if (deckKey != null) putExtra(EXTRA_DECK, deckKey)
+                }
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     }
 }

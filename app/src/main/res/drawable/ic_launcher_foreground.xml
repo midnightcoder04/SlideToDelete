@@ -1,14 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher mark: a photo card tilted as it is swiped away to the left, with speed lines trailing on its right.
+     Everything sits inside the 66dp safe zone of the 108dp adaptive-icon canvas. Original artwork. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Placeholder mark: a card with a leftward swipe arrow. Final icon is a Phase 6 task. -->
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M40,34h28a4,4 0,0 1,4 4v32a4,4 0,0 1,-4 4h-28a4,4 0,0 1,-4 -4v-32a4,4 0,0 1,4 -4z" />
+        android:fillColor="#CCFFFFFF"
+        android:pathData="M67,43.5h13a2.5,2.5 0,0 1,0 5h-13a2.5,2.5 0,0 1,0 -5z" />
     <path
-        android:fillColor="#FF3B5BDB"
-        android:pathData="M64,52H50.8l5.6,-5.6L54,44l-10,10 10,10 2.4,-2.4L50.8,56H64z" />
+        android:fillColor="#99FFFFFF"
+        android:pathData="M71,53.5h11a2.5,2.5 0,0 1,0 5h-11a2.5,2.5 0,0 1,0 -5z" />
+    <path
+        android:fillColor="#66FFFFFF"
+        android:pathData="M67,63.5h9a2.5,2.5 0,0 1,0 5h-9a2.5,2.5 0,0 1,0 -5z" />
+    <group
+        android:pivotX="46"
+        android:pivotY="56"
+        android:rotation="-12">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M35,36h22a4,4 0,0 1,4 4v32a4,4 0,0 1,-4 4h-22a4,4 0,0 1,-4 -4v-32a4,4 0,0 1,4 -4z" />
+        <path
+            android:fillColor="#FF3B5BDB"
+            android:pathData="M52,46m-3.5,0a3.5,3.5 0,1 0,7 0a3.5,3.5 0,1 0,-7 0" />
+        <path
+            android:fillColor="#FF3B5BDB"
+            android:pathData="M35,70l8,-11l5,6l4,-4l7,9z" />
+    </group>
 </vector>

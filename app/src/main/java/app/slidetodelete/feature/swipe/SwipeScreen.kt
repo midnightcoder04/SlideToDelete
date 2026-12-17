@@ -68,8 +68,11 @@ fun SwipeRoute(
     viewModel: SwipeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val showHint by viewModel.showGestureHint.collectAsStateWithLifecycle()
     SwipeScreen(
         state = state,
+        showGestureHint = showHint,
+        onGestureHintDismissed = viewModel::onGestureHintDismissed,
         onBack = onBack,
         onReview = onReview,
         onDecide = viewModel::decide,
@@ -91,6 +94,8 @@ fun SwipeScreen(
     onRestartSession: () -> Unit,
     onResetKeeps: () -> Unit,
     onResetKeepsShown: () -> Unit,
+    showGestureHint: Boolean = false,
+    onGestureHintDismissed: () -> Unit = {},
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var confirmResetKeeps by rememberSaveable { mutableStateOf(false) }
@@ -175,6 +180,9 @@ fun SwipeScreen(
                         onOpen = { viewing = it },
                         modifier = Modifier.fillMaxSize(),
                     )
+                }
+                if (showGestureHint && top != null) {
+                    SwipeGestureHint(onDismiss = onGestureHintDismissed, modifier = Modifier.align(Alignment.BottomCenter))
                 }
             }
             Spacer(Modifier.height(16.dp))

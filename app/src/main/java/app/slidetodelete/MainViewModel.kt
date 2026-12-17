@@ -5,12 +5,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.slidetodelete.data.access.AccessRepository
 import app.slidetodelete.data.media.MediaIndexScheduler
-import dagger.hilt.android.lifecycle.HiltViewModel
+import app.slidetodelete.data.prefs.AppearanceSettings
+import app.slidetodelete.data.prefs.UserPreferencesRepository
+import app.slidetodelete.data.reminders.ReminderKind
+import app.slidetodelete.data.reminders.ReminderPlanner
 import app.slidetodelete.navigation.AppRoute
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -25,6 +29,7 @@ sealed interface RootUiState {
 class MainViewModel @Inject constructor(
     private val accessRepository: AccessRepository,
     private val indexScheduler: MediaIndexScheduler,
+    private val preferences: UserPreferencesRepository,
 ) : ViewModel() {
 
     val uiState: StateFlow<RootUiState> =
@@ -32,9 +37,12 @@ class MainViewModel @Inject constructor(
             if (!resolved) RootUiState.Loading else RootUiState.Ready(state.media.hasAccess)
         }.stateIn(viewModelScope, SharingStarted.Eagerly, RootUiState.Loading)
 
+    val appearance: StateFlow<AppearanceSettings> =
+        preferences.appearance.stateIn(viewModelScope, SharingStarted.Eagerly, AppearanceSettings())
+
     private val _pendingRoute = MutableStateFlow<AppRoute?>(null)
 
-    /** A screen to open once (from a notification); cleared by [onPendingRouteHandled]. */
+    /** A screen to open once (from a notification or the widget); cleared by [onPendingRouteHandled]. */
     val pendingRoute: StateFlow<AppRoute?> = _pendingRoute.asStateFlow()
 
     fun openRoute(route: AppRoute) {
@@ -43,6 +51,11 @@ class MainViewModel @Inject constructor(
 
     fun onPendingRouteHandled() {
         _pendingRoute.value = null
+    }
+
+    /** A reminder was tapped: it was useful, so its dismissal streak ends. */
+    fun onReminderOpened(kind: ReminderKind) {
+        viewModelScope.launch { preferences.updateReminderState { ReminderPlanner.onOpened(it, kind) } }
     }
 
     /**

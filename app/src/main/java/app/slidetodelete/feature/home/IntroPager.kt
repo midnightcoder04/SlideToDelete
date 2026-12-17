@@ -1,0 +1,208 @@
+package app.slidetodelete.feature.home
+
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import app.slidetodelete.R
+import app.slidetodelete.feature.swipe.SwipeHintRows
+import app.slidetodelete.ui.theme.SlideToDeleteTheme
+import app.slidetodelete.ui.theme.SwipeDeleteColor
+import app.slidetodelete.ui.theme.SwipeKeepColor
+import app.slidetodelete.ui.theme.SwipeLaterColor
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private data class IntroPage(@param:StringRes val title: Int, @param:StringRes val body: Int, @param:DrawableRes val icon: Int?)
+
+private val PAGES = listOf(
+    IntroPage(R.string.intro_swipe_title, R.string.intro_swipe_body, icon = null),
+    IntroPage(R.string.intro_staging_title, R.string.intro_staging_body, R.drawable.ic_check_circle),
+    IntroPage(R.string.intro_trash_title, R.string.intro_trash_body, R.drawable.ic_delete),
+    IntroPage(R.string.intro_private_title, R.string.intro_private_body, R.drawable.ic_info),
+)
+
+/**
+ * The first-run introduction: gestures (with an animated demo card), staging, the trash safety net and on-device
+ * processing. Skippable at any page; [onDone] runs on skip and on the last page.
+ */
+@Composable
+fun IntroPager(onDone: () -> Unit, modifier: Modifier = Modifier, doneLabel: Int = R.string.intro_continue) {
+    val pager = rememberPagerState { PAGES.size }
+    val scope = rememberCoroutineScope()
+    val last = pager.currentPage == PAGES.lastIndex
+    Column(modifier.fillMaxSize().safeDrawingPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
+            if (!last) TextButton(onClick = onDone) { Text(stringResource(R.string.intro_skip)) }
+        }
+        HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { index ->
+            val page = PAGES[index]
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                if (page.icon == null) {
+                    SwipeDemoCard(animate = pager.currentPage == index)
+                    Spacer(Modifier.height(16.dp))
+                    SwipeHintRows()
+                } else {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(96.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painterResource(page.icon),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(48.dp),
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
+                Text(stringResource(page.title), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(12.dp))
+                Text(stringResource(page.body), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+            }
+        }
+        val position = stringResource(R.string.intro_page_position, pager.currentPage + 1, PAGES.size)
+        Row(
+            Modifier.fillMaxWidth().padding(16.dp).semantics { contentDescription = position },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                repeat(PAGES.size) { i ->
+                    Box(
+                        Modifier
+                            .size(if (i == pager.currentPage) 10.dp else 8.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (i == pager.currentPage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                            ),
+                    )
+                }
+            }
+            Button(onClick = { if (last) onDone() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }) {
+                Text(stringResource(if (last) doneLabel else R.string.intro_next))
+            }
+        }
+    }
+}
+
+/** A small card that demonstrates the three gestures in a loop: left (delete), right (keep), up (later). */
+@Composable
+private fun SwipeDemoCard(animate: Boolean) {
+    val x = remember { Animatable(0f) }
+    val y = remember { Animatable(0f) }
+    var label by remember { mutableStateOf<Pair<Int, Color>?>(null) }
+    val travel = with(LocalDensity.current) { 90.dp.toPx() }
+    LaunchedEffect(animate) {
+        if (!animate) {
+            x.snapTo(0f)
+            y.snapTo(0f)
+            label = null
+            return@LaunchedEffect
+        }
+        val steps = listOf(
+            Triple(-travel, 0f, R.string.swipe_action_delete to SwipeDeleteColor),
+            Triple(travel, 0f, R.string.swipe_action_keep to SwipeKeepColor),
+            Triple(0f, -travel * 0.7f, R.string.swipe_action_later to SwipeLaterColor),
+        )
+        while (true) {
+            for ((dx, dy, l) in steps) {
+                delay(500)
+                label = l
+                launch { x.animateTo(dx, tween(550, easing = FastOutSlowInEasing)) }
+                y.animateTo(dy, tween(550, easing = FastOutSlowInEasing))
+                delay(450)
+                label = null
+                launch { x.animateTo(0f, tween(350)) }
+                y.animateTo(0f, tween(350))
+            }
+        }
+    }
+    Box(Modifier.size(width = 220.dp, height = 170.dp), contentAlignment = Alignment.Center) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            shadowElevation = 4.dp,
+            modifier = Modifier
+                .size(width = 120.dp, height = 150.dp)
+                .graphicsLayer {
+                    translationX = x.value
+                    translationY = y.value
+                    rotationZ = x.value / travel * 12f
+                },
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                val current = label
+                if (current != null) {
+                    Surface(shape = RoundedCornerShape(8.dp), color = current.second) {
+                        Text(
+                            stringResource(current.first),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                } else {
+                    Box(Modifier.width(64.dp).height(48.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.outlineVariant))
+                }
+            }
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun IntroPreview() {
+    SlideToDeleteTheme { IntroPager(onDone = {}) }
+}

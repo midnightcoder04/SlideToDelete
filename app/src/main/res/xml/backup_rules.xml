@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <exclude domain="database" />
+    <!-- Folder paths and sizes from the storage map: derived, device-specific, rebuilt on demand. -->
+    <exclude domain="file" path="storage_map_cache.json" />
 </full-backup-content>

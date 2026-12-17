@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import app.slidetodelete.data.db.StagedTotal
 import app.slidetodelete.data.media.MediaItem
+import app.slidetodelete.data.prefs.UserPreferencesRepository
 import app.slidetodelete.data.swipe.DeckDefinition
 import app.slidetodelete.data.swipe.DeckId
 import app.slidetodelete.data.swipe.DeckResolver
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -65,7 +67,17 @@ class SwipeViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: SwipeRepository,
     resolver: DeckResolver,
+    private val preferences: UserPreferencesRepository,
 ) : ViewModel() {
+
+    /** First-time gesture hint; starts hidden until preferences are read, so it never flashes for users who dismissed it. */
+    val showGestureHint: StateFlow<Boolean> = preferences.swipeHintSeen
+        .map { !it }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun onGestureHintDismissed() {
+        viewModelScope.launch { preferences.setSwipeHintSeen() }
+    }
 
     private val deckKey = savedStateHandle.toRoute<AppRoute.SwipeDeck>().deckKey
     private val deckId = DeckId.parse(deckKey)

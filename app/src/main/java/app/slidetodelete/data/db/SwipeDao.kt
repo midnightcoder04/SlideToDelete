@@ -53,6 +53,12 @@ data class StagedTotal(
     @ColumnInfo(name = "total_bytes") val totalBytes: Long,
 )
 
+/** Which screen staged an item (its staged row's deck_key); used to attribute freed space. */
+data class StagedKeyRow(
+    @ColumnInfo(name = "media_id") val mediaId: Long,
+    @ColumnInfo(name = "deck_key") val deckKey: String,
+)
+
 /** Staged deletions, keep decisions and the per-deck swipe session. Never touches files. */
 @Dao
 interface SwipeDao {
@@ -139,6 +145,9 @@ interface SwipeDao {
 
     @Query("DELETE FROM keep_decision")
     suspend fun deleteAllKeeps()
+
+    @Query("SELECT media_id, deck_key FROM staged_deletion WHERE media_id IN (:ids)")
+    suspend fun stagedKeys(ids: List<Long>): List<StagedKeyRow>
 
     @Query("SELECT COUNT(*) FROM keep_decision k INNER JOIN media_item m ON m.id = k.media_id")
     fun observeKeepCount(): Flow<Int>

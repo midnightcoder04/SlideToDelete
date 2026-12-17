@@ -16,6 +16,13 @@ import app.slidetodelete.data.media.MediaRepository
 import app.slidetodelete.data.storage.DeviceStorage
 import app.slidetodelete.data.storage.DeviceStorageRepository
 import app.slidetodelete.data.swipe.SwipeRepository
+import app.slidetodelete.data.prefs.UserPreferencesRepository
+import app.slidetodelete.data.stats.GoalMath
+import app.slidetodelete.data.stats.GoalProgress
+import app.slidetodelete.data.suggestions.SuggestionStrip
+import app.slidetodelete.data.suggestions.SuggestionsRepository
+import app.slidetodelete.widget.WidgetUpdater
+import java.time.Clock
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -34,6 +41,9 @@ data class HomeUiState(
     val features: List<CleanupFeature> = CleanupFeature.entries,
     /** Items staged for deletion but not yet committed; home offers "Review staged" while non-empty. */
     val staged: StagedTotal = StagedTotal(0, 0L),
+    /** Null when no goal is set. */
+    val goal: GoalProgress? = null,
+    val suggestions: SuggestionStrip = SuggestionStrip.Empty,
 )
 
 @HiltViewModel
@@ -43,7 +53,17 @@ class HomeViewModel @Inject constructor(
     mediaRepository: MediaRepository,
     indexScheduler: MediaIndexScheduler,
     swipeRepository: SwipeRepository,
+    private val preferences: UserPreferencesRepository,
+    private val suggestionsRepository: SuggestionsRepository,
+    private val widgets: WidgetUpdater,
+    private val clock: Clock,
 ) : ViewModel() {
+
+    private val goal = combine(preferences.goal, preferences.cleanupTotals) { goal, totals ->
+        goal?.let { GoalMath.progress(it, totals.bytesFreed) }
+    }
+
+    private val extras = combine(goal, suggestionsRepository.observe()) { g, s -> g to s }
 
     private val storage = MutableStateFlow<DeviceStorage?>(null)
 
@@ -58,7 +78,8 @@ class HomeViewModel @Inject constructor(
         library,
         indexScheduler.indexingState,
         accessRepository.state,
-    ) { storage, (media, folders, staged), indexing, access ->
+        extras,
+    ) { storage, (media, folders, staged), indexing, access, (goal, suggestions) ->
         HomeUiState(
             storage = storage,
             media = media,
@@ -66,6 +87,8 @@ class HomeViewModel @Inject constructor(
             indexing = indexing,
             mediaAccess = access.media,
             staged = staged,
+            goal = goal,
+            suggestions = suggestions,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
@@ -81,6 +104,29 @@ class HomeViewModel @Inject constructor(
     }
 
     fun appSettingsIntent(): Intent = accessRepository.appSettingsIntent()
+
+    /** Starts a new goal from now: only space freed from this moment on counts toward it. */
+    fun setGoal(targetBytes: Long) {
+        viewModelScope.launch {
+            preferences.startGoal(targetBytes, clock.millis(), GoalMath::newGoal)
+            widgets.requestUpdate()
+        }
+    }
+
+    fun clearGoal() {
+        viewModelScope.launch {
+            preferences.clearGoal()
+            widgets.requestUpdate()
+        }
+    }
+
+    fun onGoalCelebrated() {
+        viewModelScope.launch { preferences.setGoalCelebrated() }
+    }
+
+    fun dismissSuggestionPrompt() {
+        viewModelScope.launch { suggestionsRepository.dismissPrompt() }
+    }
 
     private companion object {
         const val LARGEST_FOLDERS = 5

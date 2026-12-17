@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import app.slidetodelete.data.access.AccessRepository
 import app.slidetodelete.data.access.AccessStatus
 import app.slidetodelete.data.access.AccessTier
+import app.slidetodelete.data.prefs.UserPreferencesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -18,7 +19,16 @@ import javax.inject.Inject
 @HiltViewModel
 class OnboardingViewModel @Inject constructor(
     private val accessRepository: AccessRepository,
+    private val preferences: UserPreferencesRepository,
 ) : ViewModel() {
+
+    /** Null until read. The introduction runs before the permission step on first launch. */
+    val introSeen: StateFlow<Boolean?> = preferences.introSeen
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun onIntroDone() {
+        viewModelScope.launch { preferences.setIntroSeen() }
+    }
 
     val mediaStatus: StateFlow<AccessStatus> = accessRepository.state
         .map { it.media }

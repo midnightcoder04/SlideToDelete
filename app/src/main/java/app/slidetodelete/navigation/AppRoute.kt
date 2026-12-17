@@ -54,4 +54,14 @@ sealed interface AppRoute {
 
     /** Treemap of storage by folder or type. */
     @Serializable data object StorageMap : AppRoute
+
+    // Phase 6
+    /** Lifetime and weekly stats of freed space. */
+    @Serializable data object Stats : AppRoute
+
+    /** Open-source licences of the bundled libraries. */
+    @Serializable data object Licenses : AppRoute
+
+    /** The introduction again, opened from Settings (no permission step). */
+    @Serializable data object Intro : AppRoute
 }

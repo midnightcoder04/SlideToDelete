@@ -13,6 +13,7 @@ import app.slidetodelete.data.db.SwipeActionEntity
 import app.slidetodelete.data.db.SwipeSessionEntity
 import app.slidetodelete.data.db.toModel
 import app.slidetodelete.data.media.MediaItem
+import app.slidetodelete.data.prefs.UserPreferencesRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -47,6 +48,7 @@ data class StagedMedia(val item: MediaItem, val row: StagedDeletionEntity)
 class SwipeRepository @Inject constructor(
     private val db: AppDatabase,
     private val clock: Clock,
+    private val preferences: UserPreferencesRepository,
 ) {
     private val dao = db.swipeDao()
 
@@ -81,12 +83,14 @@ class SwipeRepository @Inject constructor(
 
     // --- Decisions --------------------------------------------------------------------------------
 
-    suspend fun record(deckKey: String, mediaId: Long, decision: SwipeDecision) = db.withTransaction {
-        SwipeHistory.record(store, deckKey, mediaId, decision, clock.millis())
+    suspend fun record(deckKey: String, mediaId: Long, decision: SwipeDecision) {
+        db.withTransaction { SwipeHistory.record(store, deckKey, mediaId, decision, clock.millis()) }
+        preferences.addSwipes(1)
     }
 
     /** Undoes the newest action in [deckKey]'s session; returns it, or null if there was nothing to undo. */
-    suspend fun undo(deckKey: String): SwipeRecord? = db.withTransaction { SwipeHistory.undo(store, deckKey) }
+    suspend fun undo(deckKey: String): SwipeRecord? =
+        db.withTransaction { SwipeHistory.undo(store, deckKey) }?.also { preferences.addSwipes(-1) }
 
     // --- Staging ----------------------------------------------------------------------------------
 

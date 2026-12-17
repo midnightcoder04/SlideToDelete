@@ -84,7 +84,8 @@ fun MediaTile(
                 .background(Color.Black.copy(alpha = 0.3f), CircleShape),
         )
         if (onSetKeeper != null) {
-            IconButton(onClick = onSetKeeper, modifier = Modifier.align(Alignment.TopStart).size(36.dp)) {
+            // 48dp touch target (the visible badge stays small).
+            IconButton(onClick = onSetKeeper, modifier = Modifier.align(Alignment.TopStart).size(48.dp)) {
                 Icon(
                     painterResource(R.drawable.ic_bookmark),
                     contentDescription = stringResource(R.string.smart_set_keeper),

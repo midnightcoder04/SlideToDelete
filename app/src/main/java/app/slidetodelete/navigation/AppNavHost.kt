@@ -13,6 +13,10 @@ import app.slidetodelete.feature.compress.CompressRoute
 import app.slidetodelete.feature.browse.FoldersRoute
 import app.slidetodelete.feature.home.HomeRoute
 import app.slidetodelete.feature.home.OnboardingRoute
+import app.slidetodelete.feature.home.IntroPager
+import app.slidetodelete.feature.settings.LicensesRoute
+import app.slidetodelete.feature.stats.StatsRoute
+import app.slidetodelete.R
 import app.slidetodelete.feature.settings.SettingsRoute
 import app.slidetodelete.feature.smart.FilesCleanupRoute
 import app.slidetodelete.feature.smart.SmartHubRoute
@@ -103,6 +107,11 @@ fun AppNavHost(
 
         composable<AppRoute.Compress> { CompressRoute(onBack = { navController.popBackStack() }) }
         composable<AppRoute.UnusedApps> { AppsRoute(onBack = { navController.popBackStack() }) }
+        composable<AppRoute.Stats> { StatsRoute(onBack = { navController.popBackStack() }) }
+        composable<AppRoute.Licenses> { LicensesRoute(onBack = { navController.popBackStack() }) }
+        composable<AppRoute.Intro> {
+            IntroPager(onDone = { navController.popBackStack() }, doneLabel = R.string.intro_done)
+        }
         composable<AppRoute.StorageMap> {
             StorageMapRoute(
                 onBack = { navController.popBackStack() },

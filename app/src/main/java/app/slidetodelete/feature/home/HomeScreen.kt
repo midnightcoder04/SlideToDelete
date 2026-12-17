@@ -30,6 +30,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,6 +85,10 @@ fun HomeRoute(
         onNavigate = onNavigate,
         onRequestFullAccess = requestFullAccess,
         onOpenSettings = { context.startActivity(viewModel.appSettingsIntent()) },
+        onSetGoal = viewModel::setGoal,
+        onClearGoal = viewModel::clearGoal,
+        onGoalCelebrated = viewModel::onGoalCelebrated,
+        onDismissSuggestionPrompt = viewModel::dismissSuggestionPrompt,
     )
 }
 
@@ -93,14 +100,32 @@ fun HomeScreen(
     onRequestFullAccess: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onSetGoal: (Long) -> Unit = {},
+    onClearGoal: () -> Unit = {},
+    onGoalCelebrated: () -> Unit = {},
+    onDismissSuggestionPrompt: () -> Unit = {},
 ) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    var goalDialog by rememberSaveable { mutableStateOf(false) }
+    if (goalDialog) {
+        GoalDialog(
+            current = state.goal?.goal?.targetBytes,
+            onDismiss = { goalDialog = false },
+            onSet = {
+                goalDialog = false
+                onSetGoal(it)
+            },
+        )
+    }
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
                 actions = {
+                    IconButton(onClick = { onNavigate(AppRoute.Stats) }) {
+                        Icon(painterResource(R.drawable.ic_stats), contentDescription = stringResource(R.string.stats_title))
+                    }
                     IconButton(onClick = { onNavigate(AppRoute.Settings) }) {
                         Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.action_settings))
                     }
@@ -126,6 +151,17 @@ fun HomeScreen(
             }
             if (state.indexing.running) {
                 item(key = "indexing") { IndexingCard(state.indexing) }
+            }
+            item(key = "goal") {
+                val goal = state.goal
+                if (goal == null) {
+                    SetGoalCard(onSetGoal = { goalDialog = true })
+                } else {
+                    GoalCard(goal, onNewGoal = { goalDialog = true }, onClear = onClearGoal, onCelebrated = onGoalCelebrated)
+                }
+            }
+            if (state.suggestions.items.isNotEmpty() || state.suggestions.prompt != null) {
+                item(key = "suggestions") { SuggestionsStrip(state.suggestions, onNavigate, onDismissSuggestionPrompt) }
             }
             item(key = "storage") { StorageCard(state.storage) }
             item(key = "media") { MediaCard(state.media) }

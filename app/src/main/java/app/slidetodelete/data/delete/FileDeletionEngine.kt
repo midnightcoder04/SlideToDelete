@@ -10,7 +10,8 @@ import app.slidetodelete.data.db.FileTrashEntity
 import app.slidetodelete.data.db.StagedFileEntity
 import app.slidetodelete.data.db.TrashRecordState
 import app.slidetodelete.data.files.APP_TRASH_DIR_NAME
-import app.slidetodelete.data.prefs.UserPreferencesRepository
+import app.slidetodelete.data.stats.FreedSource
+import app.slidetodelete.data.stats.StatsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -39,7 +40,7 @@ class FileDeletionEngine @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val db: AppDatabase,
     private val access: AccessRepository,
-    private val preferences: UserPreferencesRepository,
+    private val stats: StatsRepository,
     private val clock: Clock,
 ) {
     private val dao = db.fileDao()
@@ -129,7 +130,7 @@ class FileDeletionEngine @Inject constructor(
                 onProgress(index + 1)
             }
             db.withTransaction { done.chunked(CHUNK).forEach { dao.deleteStagedFiles(it) } }
-            preferences.addFreed(bytes, count)
+            stats.recordFreed(FreedSource.FILES, bytes, count)
             FileCommitOutcome(count, bytes, failed)
         } }
 

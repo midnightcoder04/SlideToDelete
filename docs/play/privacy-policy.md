@@ -1,0 +1,91 @@
+# SlideToDelete privacy policy (draft)
+
+Last updated: [DATE]. Developer: [DEVELOPER NAME]. Contact: [CONTACT EMAIL].
+
+## Summary
+
+SlideToDelete works entirely on your device. The app does not declare the `INTERNET` permission, so it cannot
+send anything anywhere. It has no accounts, no ads, no analytics, no crash reporting and no third-party SDKs that
+collect data. The developer receives no data from the app.
+
+## What the app reads
+
+- **Photos and videos** (through Android's MediaStore) to show what uses space, build swipe decks, filters and
+  smart cleanups (duplicates, similar, blurry and dark photos, screenshots, chat-app media, large and long videos),
+  and to compress items you choose.
+- **Files in folders you pick** with the system folder picker (for example Download or a chat app's folder), to find
+  APKs, copies, large and old documents, and to size folders in the storage map. Only the folders you pick, and you
+  can revoke them in Settings.
+- **Installed apps with a launcher icon, their sizes and last-used dates** (only if you grant usage access), for the
+  unused-apps view.
+- **Free storage space** (no permission needed), for the home screen, the widget and the optional low-storage reminder.
+
+## What the app stores, and where
+
+Everything stays in the app's private storage on your device:
+
+- A database: an index of your photos and videos (names, sizes, dates, folders), analysis results used by smart
+  cleanups (content hashes, similarity hashes, sharpness and brightness scores), your decisions (items staged for
+  deletion, items marked keep, swipe history, saved filters), the compression queue, records of files in the app's
+  trash, and a log of how much space was freed and how (for the stats screen).
+- Preferences: your settings, goal, reminder settings, lifetime totals and first-run flags.
+- A cache of folder sizes for the storage map, and temporary files while compressing (removed afterwards).
+
+Android's own backup may include the preferences if you have device backup turned on; the database and the
+storage-map cache are excluded from backup and device transfer. Backups are handled by Android and your backup provider, not
+by the developer.
+
+## Deleting and moving your files
+
+Nothing is deleted while you swipe or select. Items are only removed after you review and confirm them:
+
+- Photos and videos go to Android's system trash by default (Android empties it, usually after 30 days), or are
+  deleted permanently if you turned on "Skip trash". Android shows its own confirmation unless you granted
+  "Media management".
+- Other files go to the app's own trash folder (`.SlideToDeleteTrash`) and are deleted automatically 30 days later,
+  unless you restore them or empty the trash first.
+- When you compress an item, the original is kept or moved to the trash, as you choose in Settings.
+
+Reminders and the home-screen widget never delete anything; they only open the app.
+
+## Permissions
+
+| Permission | Why |
+|---|---|
+| `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO` (Android 13+), `READ_EXTERNAL_STORAGE` (Android 11-12) | Read your photos and videos. |
+| `READ_MEDIA_VISUAL_USER_SELECTED` (Android 14+) | Lets you grant access to selected photos only; the app then offers to ask for full access. |
+| `ACCESS_MEDIA_LOCATION` | Read the original, unredacted bytes of a photo or video (`MediaStore.setRequireOriginal`). Used only (1) to compute content hashes so exact duplicates are detected on identical original files, and (2) when you compress an item, to copy its existing metadata, including location, into the smaller copy. Location is never shown, stored separately, or sent anywhere. |
+| `MANAGE_MEDIA` (optional special access) | Lets confirmed trash/delete requests complete without Android's per-batch confirmation dialog. |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `FOREGROUND_SERVICE_MEDIA_PROCESSING` | Compression runs as a foreground task with a progress notification (media processing on Android 15+, data sync before). |
+| `POST_NOTIFICATIONS` | Compression progress and results; optional reminders. Asked when you start compression or turn a reminder on. |
+| `PACKAGE_USAGE_STATS` (usage access, granted in system settings) | App sizes and last-used dates in the unused-apps view. |
+| `REQUEST_DELETE_PACKAGES` | Opens Android's uninstall confirmation for an app you choose. Android always asks. |
+| Package visibility for launcher apps (`<queries>`) | List apps that have a launcher icon. The app does not request visibility of all packages. |
+
+### Sideloaded "full" version only
+
+A separate build that is not distributed on Google Play additionally requests `MANAGE_EXTERNAL_STORAGE` (all-files
+access), used to scan the Download folder and shared storage, find empty folders, and move files you choose into
+the app's trash. The Google Play version does not request or use it.
+
+## Optional reminders
+
+Off by default. If you turn them on, the app checks periodically, on the device, whether free space is below your
+threshold or a weekly/monthly reminder is due, and shows at most one notification a day.
+
+## Your choices
+
+- Revoke any permission in Android settings at any time.
+- Settings > "Reset all app data" clears the app's database and preferences. It does not touch your photos, videos or
+  files, does not empty Android's trash, and keeps the records of the app's own trash so those files can still be
+  restored until they expire.
+- Uninstalling the app removes all of its private data. Files in the app's trash folder are not part of the app's
+  private storage; restore or empty them before uninstalling.
+
+## Children
+
+The app is not directed at children and collects no data from anyone.
+
+## Changes
+
+Updates to this policy will be published at [POLICY URL] with a new date.

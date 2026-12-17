@@ -78,3 +78,21 @@ object Migration4To5 : Migration(4, 5) {
 
     override fun migrate(connection: SQLiteConnection) = statements.forEach(connection::execSQL)
 }
+
+/**
+ * v5 -> v6: adds `freed_event` (space freed per source, for the stats screen and weekly history). Purely additive;
+ * no history is back-filled. Statements copied from the exported v6 schema and checked against it by
+ * Migration5To6Test.
+ */
+object Migration5To6 : Migration(5, 6) {
+
+    val statements: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `freed_event` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `at_millis` INTEGER NOT NULL, " +
+            "`source` TEXT NOT NULL, `bytes` INTEGER NOT NULL, `items` INTEGER NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS `index_freed_event_at_millis` ON `freed_event` (`at_millis`)",
+    )
+
+    override fun migrate(db: SupportSQLiteDatabase) = statements.forEach(db::execSQL)
+
+    override fun migrate(connection: SQLiteConnection) = statements.forEach(connection::execSQL)
+}

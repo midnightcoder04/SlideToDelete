@@ -19,8 +19,9 @@ android {
         applicationId = "app.slidetodelete"
         minSdk = 30
         targetSdk = 36
+        // First release. Bump versionCode by one for every upload to Play (it must only ever increase).
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
     }
 
     flavorDimensions += "distribution"
@@ -41,9 +42,12 @@ android {
 
     buildTypes {
         release {
+            // R8 full mode + resource shrinking. Keep rules: proguard-rules.pro plus the consumer rules shipped by
+            // Room, Hilt, WorkManager, Media3, Glance, Navigation and kotlinx.serialization.
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Unsigned on purpose: signing is configured by the developer outside the repository (see docs/play).
         }
     }
 
@@ -70,6 +74,8 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.work.runtime)
+    implementation(libs.androidx.core.splashscreen)
+    implementation(libs.glance.appwidget)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

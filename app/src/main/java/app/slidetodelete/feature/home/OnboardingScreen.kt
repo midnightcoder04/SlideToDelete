@@ -36,12 +36,22 @@ fun OnboardingRoute(
     viewModel: OnboardingViewModel = hiltViewModel(),
 ) {
     val status by viewModel.mediaStatus.collectAsStateWithLifecycle()
+    val introSeen by viewModel.introSeen.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val request = rememberAccessRequester(viewModel.permissions, viewModel::onPermissionResult)
 
     LaunchedEffect(status) {
         // Partial (selected photos only) also proceeds; home then offers "Allow all".
         if (status.hasAccess) onAccessGranted()
+    }
+
+    when (introSeen) {
+        null -> return // Preferences not read yet (a few milliseconds); avoids flashing the wrong step.
+        false -> {
+            IntroPager(onDone = viewModel::onIntroDone)
+            return
+        }
+        true -> Unit
     }
 
     OnboardingScreen(
