@@ -30,3 +30,8 @@ internal val DarkColors = darkColorScheme(
     error = Color(0xFFFFB4AB),
     errorContainer = Color(0xFF93000A),
 )
+
+// Swipe decision colours, used on top of photos so they stay the same in light and dark themes.
+internal val SwipeDeleteColor = Color(0xFFE53935)
+internal val SwipeKeepColor = Color(0xFF43A047)
+internal val SwipeLaterColor = Color(0xFF42A5F5)

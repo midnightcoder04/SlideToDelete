@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
@@ -51,6 +52,7 @@ class AccessRepository @Inject constructor(
             AccessTier.entries.associateWith { tier ->
                 when (tier) {
                     AccessTier.MEDIA -> resolveMedia(requested, activity)
+                    AccessTier.MEDIA_MANAGEMENT -> resolveMediaManagement()
                     // Modelled only until their phases land. ALL_FILES must stay UNAVAILABLE whenever
                     // BuildConfig.ALL_FILES is false (the `play` flavor), whatever Phase 4 adds.
                     else -> AccessStatus.UNAVAILABLE
@@ -70,6 +72,28 @@ class AccessRepository @Inject constructor(
     fun appSettingsIntent(): Intent =
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    /** True when MANAGE_MEDIA is granted, so trash/delete requests complete without a system dialog. */
+    fun canManageMedia(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && MediaStore.canManageMedia(context)
+
+    /**
+     * System page where the user grants MANAGE_MEDIA ("Media management apps"), or null below Android 12
+     * where the special access does not exist.
+     */
+    fun manageMediaIntent(): Intent? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA, "package:${context.packageName}".toUri())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        } else {
+            null
+        }
+
+    private fun resolveMediaManagement(): AccessStatus = when {
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> AccessStatus.UNAVAILABLE
+        canManageMedia() -> AccessStatus.GRANTED
+        else -> AccessStatus.NOT_REQUESTED
+    }
 
     private fun resolveMedia(requestedBefore: Boolean, activity: Activity?): AccessStatus =
         MediaPermissions.resolve(

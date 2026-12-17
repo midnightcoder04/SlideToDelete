@@ -11,6 +11,11 @@ import app.slidetodelete.R
 import app.slidetodelete.feature.home.HomeRoute
 import app.slidetodelete.feature.home.OnboardingRoute
 import app.slidetodelete.feature.placeholder.PlaceholderScreen
+import app.slidetodelete.feature.settings.SettingsRoute
+import app.slidetodelete.feature.swipe.DeckPickerRoute
+import app.slidetodelete.feature.swipe.ReviewRoute
+import app.slidetodelete.feature.swipe.SwipeRoute
+import app.slidetodelete.feature.trash.TrashRoute
 
 @Composable
 fun AppNavHost(
@@ -31,10 +36,24 @@ fun AppNavHost(
             HomeRoute(onNavigate = { route -> navController.navigate(route) })
         }
 
+        composable<AppRoute.Swipe> {
+            DeckPickerRoute(
+                onBack = { navController.popBackStack() },
+                onOpenDeck = { deck -> navController.navigate(AppRoute.SwipeDeck(deck.key)) },
+                onReview = { navController.navigate(AppRoute.Review) },
+            )
+        }
+        composable<AppRoute.SwipeDeck> {
+            SwipeRoute(
+                onBack = { navController.popBackStack() },
+                onReview = { navController.navigate(AppRoute.Review) },
+            )
+        }
+        composable<AppRoute.Review> { ReviewRoute(onBack = { navController.popBackStack() }) }
+        composable<AppRoute.Trash> { TrashRoute(onBack = { navController.popBackStack() }) }
+        composable<AppRoute.Settings> { SettingsRoute(onBack = { navController.popBackStack() }) }
+
         // Later phases replace these placeholders with their feature screens.
-        placeholder<AppRoute.Swipe>(R.string.feature_swipe_title, navController)
-        placeholder<AppRoute.Trash>(R.string.feature_trash_title, navController)
-        placeholder<AppRoute.Settings>(R.string.action_settings, navController)
         placeholder<AppRoute.Browse>(R.string.feature_browse_title, navController)
         placeholder<AppRoute.SmartCleanup>(R.string.feature_smart_title, navController)
         placeholder<AppRoute.Compress>(R.string.feature_compress_title, navController)

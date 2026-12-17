@@ -4,11 +4,23 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** Settings that control how staged items are committed. */
+data class DeletionSettings(
+    /** Delete permanently instead of moving to the system trash. Off by default. */
+    val skipTrash: Boolean = false,
+    /** Ask "are you sure" before committing to trash. Permanent deletion always asks. */
+    val confirmBeforeCommit: Boolean = true,
+)
+
+/** Lifetime totals of what the app has removed (moved to trash or deleted). Phase 6 builds goals on it. */
+data class CleanupTotals(val bytesFreed: Long = 0L, val itemsRemoved: Long = 0L)
 
 /** App preferences backed by Preferences DataStore. Later phases add their settings here. */
 @Singleton
@@ -24,7 +36,39 @@ class UserPreferencesRepository @Inject constructor(
         dataStore.edit { it[Keys.MEDIA_PERMISSION_REQUESTED] = true }
     }
 
+    val deletionSettings: Flow<DeletionSettings> = dataStore.data.map {
+        DeletionSettings(
+            skipTrash = it[Keys.SKIP_TRASH] ?: false,
+            confirmBeforeCommit = it[Keys.CONFIRM_BEFORE_COMMIT] ?: true,
+        )
+    }
+
+    suspend fun setSkipTrash(enabled: Boolean) {
+        dataStore.edit { it[Keys.SKIP_TRASH] = enabled }
+    }
+
+    suspend fun setConfirmBeforeCommit(enabled: Boolean) {
+        dataStore.edit { it[Keys.CONFIRM_BEFORE_COMMIT] = enabled }
+    }
+
+    val cleanupTotals: Flow<CleanupTotals> = dataStore.data.map {
+        CleanupTotals(bytesFreed = it[Keys.BYTES_FREED] ?: 0L, itemsRemoved = it[Keys.ITEMS_REMOVED] ?: 0L)
+    }
+
+    /** Adds to the lifetime totals atomically. */
+    suspend fun addFreed(bytes: Long, items: Int) {
+        if (bytes <= 0L && items <= 0) return
+        dataStore.edit {
+            it[Keys.BYTES_FREED] = (it[Keys.BYTES_FREED] ?: 0L) + bytes.coerceAtLeast(0L)
+            it[Keys.ITEMS_REMOVED] = (it[Keys.ITEMS_REMOVED] ?: 0L) + items.coerceAtLeast(0)
+        }
+    }
+
     private object Keys {
         val MEDIA_PERMISSION_REQUESTED = booleanPreferencesKey("media_permission_requested")
+        val SKIP_TRASH = booleanPreferencesKey("skip_trash")
+        val CONFIRM_BEFORE_COMMIT = booleanPreferencesKey("confirm_before_commit")
+        val BYTES_FREED = longPreferencesKey("lifetime_bytes_freed")
+        val ITEMS_REMOVED = longPreferencesKey("lifetime_items_removed")
     }
 }

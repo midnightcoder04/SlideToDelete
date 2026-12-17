@@ -6,6 +6,12 @@
     <string name="action_back">Back</string>
     <string name="action_settings">Settings</string>
     <string name="coming_soon">Coming soon</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+    <string name="action_more">More options</string>
+    <string name="action_reset">Reset</string>
+    <string name="action_move_to_trash">Move to trash</string>
+    <string name="action_delete_permanently">Delete permanently</string>
     <string name="coming_soon_body">This part of SlideToDelete is not built yet. It will arrive in a later update.</string>
 
     <!-- Size units: %1$s is a localised number -->
@@ -77,4 +83,164 @@
     <string name="feature_map_body">See which folders take up the most room.</string>
     <string name="feature_trash_title">Trash</string>
     <string name="feature_trash_body">Restore or permanently remove items you deleted.</string>
+
+    <!-- Deck picker. Deck names are also used as the swipe screen title. -->
+    <string name="deck_picker_title">Choose what to sort</string>
+    <string name="deck_section_quick">Quick decks</string>
+    <string name="deck_section_folders">Folders</string>
+    <string name="deck_section_months">Months</string>
+    <string name="deck_all">All photos and videos</string>
+    <string name="deck_all_body">Newest first</string>
+    <string name="deck_screenshots">Screenshots</string>
+    <string name="deck_screenshots_body">Oldest first</string>
+    <string name="deck_videos">Videos</string>
+    <string name="deck_videos_body">Largest first</string>
+    <string name="deck_largest">Largest first</string>
+    <string name="deck_largest_body">Photos and videos by size</string>
+    <string name="deck_random">Random</string>
+    <string name="deck_random_body">A shuffled mix of everything</string>
+    <string name="deck_all_sorted">All sorted</string>
+    <plurals name="deck_undecided">
+        <item quantity="one">%1$s to sort</item>
+        <item quantity="other">%1$s to sort</item>
+    </plurals>
+
+    <!-- Swipe screen -->
+    <string name="swipe_stamp_delete">DELETE</string>
+    <string name="swipe_stamp_keep">KEEP</string>
+    <string name="swipe_stamp_later">LATER</string>
+    <string name="swipe_action_delete">Delete</string>
+    <string name="swipe_action_keep">Keep</string>
+    <string name="swipe_action_later">Decide later</string>
+    <string name="swipe_action_undo">Undo</string>
+    <!-- Photo resolution in pixels, width × height -->
+    <string name="swipe_resolution">%1$d × %2$d</string>
+    <string name="swipe_menu_restart">Bring back skipped items</string>
+    <string name="swipe_menu_reset_keeps">Reset kept items in this deck</string>
+    <string name="swipe_reset_keeps_title">Reset kept items?</string>
+    <string name="swipe_reset_keeps_body">Items you chose to keep in this deck will show up again so you can decide once more. Nothing is deleted.</string>
+    <string name="swipe_invalid_deck">This deck no longer exists.</string>
+    <string name="swipe_done_title">All sorted</string>
+    <string name="swipe_done_body">You have been through everything in this deck.</string>
+    <string name="swipe_empty_title">Nothing here</string>
+    <string name="swipe_empty_body">This deck has no photos or videos.</string>
+    <plurals name="swipe_remaining">
+        <item quantity="one">%1$s left</item>
+        <item quantity="other">%1$s left</item>
+    </plurals>
+    <!-- Running counter of staged items: %1$s count, %2$s size -->
+    <plurals name="swipe_staged_counter">
+        <item quantity="one">%1$s item, %2$s staged</item>
+        <item quantity="other">%1$s items, %2$s staged</item>
+    </plurals>
+    <plurals name="swipe_bring_back_skipped">
+        <item quantity="one">Go through %1$s skipped item</item>
+        <item quantity="other">Go through %1$s skipped items</item>
+    </plurals>
+    <plurals name="swipe_reset_keeps_done">
+        <item quantity="one">%1$s kept item is back in this deck</item>
+        <item quantity="other">%1$s kept items are back in this deck</item>
+    </plurals>
+
+    <!-- Review -->
+    <string name="review_title">Review</string>
+    <string name="review_banner_title">Ready to free up space</string>
+    <string name="review_banner_action">Review</string>
+    <!-- %1$s is a size such as "1.2 GB" -->
+    <string name="review_cta">Review and free %1$s</string>
+    <string name="review_hint">Tap an item to keep it. Nothing is removed until you confirm below.</string>
+    <string name="review_empty">Nothing is staged. Swipe left on items you want to delete and they will wait here for you to confirm.</string>
+    <string name="review_select_all">Select all</string>
+    <string name="review_select_none">Select none</string>
+    <string name="review_cell_selected">Will be deleted</string>
+    <string name="review_cell_unselected">Will be kept</string>
+    <string name="review_commit_trash">Move to trash and free %1$s</string>
+    <string name="review_commit_delete">Delete permanently and free %1$s</string>
+    <string name="review_permanent_note">Skip trash is on: these items cannot be recovered.</string>
+    <string name="review_working">Waiting for confirmation</string>
+    <plurals name="review_confirm_trash_title">
+        <item quantity="one">Move %1$s item to trash?</item>
+        <item quantity="other">Move %1$s items to trash?</item>
+    </plurals>
+    <string name="review_confirm_trash_body">This frees %1$s. You can restore items from the Trash screen until the system empties it, usually after 30 days.</string>
+    <plurals name="review_confirm_delete_title">
+        <item quantity="one">Permanently delete %1$s item?</item>
+        <item quantity="other">Permanently delete %1$s items?</item>
+    </plurals>
+    <string name="review_confirm_delete_body">This frees %1$s right away. The items skip the trash and cannot be recovered.</string>
+    <plurals name="review_done_trash">
+        <item quantity="one">Moved %1$s item to trash, %2$s freed</item>
+        <item quantity="other">Moved %1$s items to trash, %2$s freed</item>
+    </plurals>
+    <plurals name="review_done_delete">
+        <item quantity="one">Deleted %1$s item, %2$s freed</item>
+        <item quantity="other">Deleted %1$s items, %2$s freed</item>
+    </plurals>
+    <string name="review_done_nothing">Nothing was removed.</string>
+    <plurals name="review_vanished">
+        <item quantity="one">%1$s item was already gone.</item>
+        <item quantity="other">%1$s items were already gone.</item>
+    </plurals>
+    <plurals name="review_cancelled">
+        <item quantity="one">Cancelled. %1$s item is still staged.</item>
+        <item quantity="other">Cancelled. %1$s items are still staged.</item>
+    </plurals>
+    <string name="review_failed">Could not remove the items. They are still staged.</string>
+
+    <!-- Trash -->
+    <string name="trash_empty">The trash is empty.</string>
+    <string name="trash_reclaimable">%1$s can be freed</string>
+    <string name="trash_summary">%1$s in the system trash</string>
+    <string name="trash_restore">Restore</string>
+    <string name="trash_delete">Delete</string>
+    <string name="trash_empty_action">Empty trash (%1$s)</string>
+    <string name="trash_expires_today">Removed by the system today</string>
+    <string name="trash_expires_unknown">No expiry date</string>
+    <plurals name="trash_expires_in_days">
+        <item quantity="one">Removed by the system in %1$s day</item>
+        <item quantity="other">Removed by the system in %1$s days</item>
+    </plurals>
+    <plurals name="trash_confirm_delete_title">
+        <item quantity="one">Permanently delete %1$s item?</item>
+        <item quantity="other">Permanently delete %1$s items?</item>
+    </plurals>
+    <plurals name="trash_confirm_empty_title">
+        <item quantity="one">Empty the trash (%1$s item)?</item>
+        <item quantity="other">Empty the trash (%1$s items)?</item>
+    </plurals>
+    <string name="trash_confirm_delete_body">This frees %1$s. Deleted items cannot be recovered.</string>
+    <plurals name="trash_restored">
+        <item quantity="one">Restored %1$s item</item>
+        <item quantity="other">Restored %1$s items</item>
+    </plurals>
+    <plurals name="trash_deleted">
+        <item quantity="one">Deleted %1$s item, %2$s freed</item>
+        <item quantity="other">Deleted %1$s items, %2$s freed</item>
+    </plurals>
+    <string name="trash_cancelled">Cancelled. Nothing was changed.</string>
+    <string name="trash_failed">The system did not allow this change.</string>
+
+    <!-- Settings -->
+    <string name="settings_section_deleting">Deleting</string>
+    <string name="settings_section_swipe">Swipe</string>
+    <string name="settings_skip_trash">Skip trash (delete permanently)</string>
+    <string name="settings_skip_trash_body">Items are deleted for good instead of going to the system trash. They cannot be recovered.</string>
+    <string name="settings_skip_trash_confirm_title">Delete permanently?</string>
+    <string name="settings_skip_trash_confirm_body">With this on, confirming a review deletes items for good. There is no trash to restore them from. You will still be asked to confirm every time.</string>
+    <string name="settings_skip_trash_confirm_action">Turn on</string>
+    <string name="settings_confirm_commit">Confirm before moving to trash</string>
+    <string name="settings_confirm_commit_body">Ask once more before staged items go to the trash. Permanent deletion always asks.</string>
+    <string name="settings_manage_media">Delete without extra prompts</string>
+    <string name="settings_manage_media_body">Allow SlideToDelete to manage media so Android stops asking for permission on every batch. You still review and confirm everything in the app.</string>
+    <string name="settings_manage_media_on">Allowed</string>
+    <string name="settings_manage_media_off">Not allowed</string>
+    <string name="settings_reset_keeps">Reset all kept items</string>
+    <plurals name="settings_reset_keeps_body">
+        <item quantity="one">%1$s item is marked as kept and hidden from every deck.</item>
+        <item quantity="other">%1$s items are marked as kept and hidden from every deck.</item>
+    </plurals>
+    <string name="settings_reset_keeps_confirm_title">Reset all kept items?</string>
+    <string name="settings_reset_keeps_confirm_body">Every item you chose to keep will show up in decks again. Nothing is deleted.</string>
+    <!-- %1$s is an item count ("12 items"), %2$s a size -->
+    <string name="settings_totals">So far SlideToDelete has removed %1$s and freed %2$s.</string>
 </resources>

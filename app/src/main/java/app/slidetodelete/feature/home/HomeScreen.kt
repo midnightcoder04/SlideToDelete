@@ -53,6 +53,7 @@ import app.slidetodelete.data.media.IndexingState
 import app.slidetodelete.data.media.MediaBreakdown
 import app.slidetodelete.data.media.TypeSummary
 import app.slidetodelete.data.storage.DeviceStorage
+import app.slidetodelete.feature.swipe.StagedBanner
 import app.slidetodelete.navigation.AppRoute
 import app.slidetodelete.ui.access.rememberAccessRequester
 import app.slidetodelete.ui.components.formatItemCount
@@ -119,6 +120,9 @@ fun HomeScreen(
         ) {
             if (state.mediaAccess == AccessStatus.PARTIAL) {
                 item(key = "partial") { PartialAccessCard(onRequestFullAccess, onOpenSettings) }
+            }
+            if (state.staged.itemCount > 0) {
+                item(key = "staged") { StagedBanner(state.staged, onReview = { onNavigate(AppRoute.Review) }) }
             }
             if (state.indexing.running) {
                 item(key = "indexing") { IndexingCard(state.indexing) }

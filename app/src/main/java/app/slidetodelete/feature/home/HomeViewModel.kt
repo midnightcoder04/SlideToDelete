@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import app.slidetodelete.data.access.AccessRepository
 import app.slidetodelete.data.access.AccessStatus
 import app.slidetodelete.data.access.AccessTier
+import app.slidetodelete.data.db.StagedTotal
 import app.slidetodelete.data.media.FolderSummary
 import app.slidetodelete.data.media.IndexingState
 import app.slidetodelete.data.media.MediaBreakdown
@@ -14,6 +15,7 @@ import app.slidetodelete.data.media.MediaIndexScheduler
 import app.slidetodelete.data.media.MediaRepository
 import app.slidetodelete.data.storage.DeviceStorage
 import app.slidetodelete.data.storage.DeviceStorageRepository
+import app.slidetodelete.data.swipe.SwipeRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,6 +32,8 @@ data class HomeUiState(
     val indexing: IndexingState = IndexingState.Idle,
     val mediaAccess: AccessStatus = AccessStatus.GRANTED,
     val features: List<CleanupFeature> = CleanupFeature.entries,
+    /** Items staged for deletion but not yet committed; home offers "Review staged" while non-empty. */
+    val staged: StagedTotal = StagedTotal(0, 0L),
 )
 
 @HiltViewModel
@@ -38,23 +42,30 @@ class HomeViewModel @Inject constructor(
     private val storageRepository: DeviceStorageRepository,
     mediaRepository: MediaRepository,
     indexScheduler: MediaIndexScheduler,
+    swipeRepository: SwipeRepository,
 ) : ViewModel() {
 
     private val storage = MutableStateFlow<DeviceStorage?>(null)
 
-    val uiState: StateFlow<HomeUiState> = combine(
-        storage,
+    private val library = combine(
         mediaRepository.observeBreakdown(),
         mediaRepository.observeLargestFolders(LARGEST_FOLDERS),
+        swipeRepository.observeStagedTotal(),
+    ) { media, folders, staged -> Triple(media, folders, staged) }
+
+    val uiState: StateFlow<HomeUiState> = combine(
+        storage,
+        library,
         indexScheduler.indexingState,
         accessRepository.state,
-    ) { storage, media, folders, indexing, access ->
+    ) { storage, (media, folders, staged), indexing, access ->
         HomeUiState(
             storage = storage,
             media = media,
             largestFolders = folders,
             indexing = indexing,
             mediaAccess = access.media,
+            staged = staged,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 

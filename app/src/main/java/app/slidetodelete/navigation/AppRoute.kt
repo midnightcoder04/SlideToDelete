@@ -3,15 +3,22 @@ package app.slidetodelete.navigation
 import kotlinx.serialization.Serializable
 
 /**
- * Type-safe Navigation Compose routes. Phase 1 implements [Onboarding] and [Home]; the rest are wired to
- * a "coming soon" placeholder and get replaced by their feature screens in later phases.
+ * Type-safe Navigation Compose routes. Routes of later phases are wired to a "coming soon" placeholder
+ * until their feature screens land.
  */
 sealed interface AppRoute {
     @Serializable data object Onboarding : AppRoute
     @Serializable data object Home : AppRoute
 
     // Phase 2
+    /** Deck picker. */
     @Serializable data object Swipe : AppRoute
+
+    /** Swipe through one deck; [deckKey] is a `DeckId.key`. */
+    @Serializable data class SwipeDeck(val deckKey: String) : AppRoute
+
+    /** Review and commit everything staged. */
+    @Serializable data object Review : AppRoute
     @Serializable data object Trash : AppRoute
     @Serializable data object Settings : AppRoute
 

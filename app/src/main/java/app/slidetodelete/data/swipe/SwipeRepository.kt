@@ -1,0 +1,168 @@
+package app.slidetodelete.data.swipe
+
+import androidx.room.withTransaction
+import androidx.sqlite.db.SimpleSQLiteQuery
+import app.slidetodelete.data.db.AppDatabase
+import app.slidetodelete.data.db.DeckStatsRow
+import app.slidetodelete.data.db.FolderDeckRow
+import app.slidetodelete.data.db.KeepDecisionEntity
+import app.slidetodelete.data.db.MonthDeckRow
+import app.slidetodelete.data.db.StagedDeletionEntity
+import app.slidetodelete.data.db.StagedTotal
+import app.slidetodelete.data.db.SwipeActionEntity
+import app.slidetodelete.data.db.SwipeSessionEntity
+import app.slidetodelete.data.db.toModel
+import app.slidetodelete.data.media.MediaItem
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import java.time.Clock
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.random.Random
+
+/** Size of a deck and how far the user has got through it. */
+data class DeckStats(
+    val itemCount: Int,
+    val totalBytes: Long,
+    /** Not kept and not staged. */
+    val undecidedCount: Int,
+    val undecidedBytes: Long,
+    /** Undecided and not skipped in the current session: what is left in the swipe queue. */
+    val remainingCount: Int,
+) {
+    companion object {
+        val Empty = DeckStats(0, 0L, 0, 0L, 0)
+    }
+}
+
+/** A staged item plus the row that staged it (kept so the review screen can restage it unchanged). */
+data class StagedMedia(val item: MediaItem, val row: StagedDeletionEntity)
+
+/**
+ * Swipe decisions: the deck queue, staging, keeps and the persisted per-deck undo history.
+ * Writes only to the decision tables; user files are touched exclusively by DeletionEngine.
+ */
+@Singleton
+class SwipeRepository @Inject constructor(
+    private val db: AppDatabase,
+    private val clock: Clock,
+) {
+    private val dao = db.swipeDao()
+
+    // --- Decks ------------------------------------------------------------------------------------
+
+    fun observeQueue(deck: DeckDefinition, randomSeed: Long, limit: Int): Flow<List<MediaItem>> =
+        dao.observeMedia(DeckQueryBuilder.queue(deck, randomSeed, limit).toRoom())
+            .map { rows -> rows.map { it.toModel() } }
+            .distinctUntilChanged()
+
+    fun observeStats(deck: DeckDefinition): Flow<DeckStats> =
+        dao.observeStats(DeckQueryBuilder.stats(deck).toRoom()).map { it.toModel() }.distinctUntilChanged()
+
+    suspend fun folderName(bucketId: Long): String? = dao.bucketName(bucketId)
+
+    fun observeFolderDecks(): Flow<List<FolderDeckRow>> = dao.observeFolderDecks()
+
+    fun observeMonthDecks(): Flow<List<MonthDeckRow>> = dao.observeMonthDecks()
+
+    /** Returns the deck's open session, starting one if there is none. */
+    suspend fun openSession(deckKey: String): SwipeSessionEntity = db.withTransaction {
+        dao.session(deckKey) ?: newSession(deckKey).also { dao.putSession(it) }
+    }
+
+    /** Ends the session: skipped items come back and the undo history is cleared. Decisions stay. */
+    suspend fun restartSession(deckKey: String): SwipeSessionEntity = db.withTransaction {
+        dao.deleteActions(deckKey)
+        newSession(deckKey).also { dao.putSession(it) }
+    }
+
+    fun observeHistorySize(deckKey: String): Flow<Int> = dao.observeActionCount(deckKey)
+
+    // --- Decisions --------------------------------------------------------------------------------
+
+    suspend fun record(deckKey: String, mediaId: Long, decision: SwipeDecision) = db.withTransaction {
+        SwipeHistory.record(store, deckKey, mediaId, decision, clock.millis())
+    }
+
+    /** Undoes the newest action in [deckKey]'s session; returns it, or null if there was nothing to undo. */
+    suspend fun undo(deckKey: String): SwipeRecord? = db.withTransaction { SwipeHistory.undo(store, deckKey) }
+
+    // --- Staging ----------------------------------------------------------------------------------
+
+    fun observeStagedTotal(): Flow<StagedTotal> = dao.observeStagedTotal().distinctUntilChanged()
+
+    /** Staged items still in the index, most recently staged first. */
+    fun observeStagedMedia(): Flow<List<StagedMedia>> =
+        dao.observeStagedMedia().map { rows ->
+            rows.map { StagedMedia(it.media.toModel(), StagedDeletionEntity(it.media.id, it.stagedAtMillis, it.deckKey)) }
+        }
+
+    /** Un-stages items from the review screen. The swipe history is left alone, so undo still works. */
+    suspend fun unstage(ids: Collection<Long>) = db.withTransaction {
+        ids.chunked(CHUNK).forEach { dao.deleteStaged(it) }
+    }
+
+    /** Puts previously staged rows back exactly as they were (review screen re-select). */
+    suspend fun restage(rows: Collection<StagedDeletionEntity>) = db.withTransaction {
+        rows.chunked(CHUNK).forEach { dao.upsertStaged(it) }
+    }
+
+    /** Called once items are confirmed gone from MediaStore: drops their staged rows and history. */
+    suspend fun forgetRemoved(ids: Collection<Long>) = db.withTransaction {
+        ids.chunked(CHUNK).forEach {
+            dao.deleteStaged(it)
+            dao.deleteActionsForMedia(it)
+        }
+    }
+
+    // --- Keeps ------------------------------------------------------------------------------------
+
+    fun observeKeepCount(): Flow<Int> = dao.observeKeepCount()
+
+    /** Makes kept items inside [deck] swipeable again. Returns how many were reset. */
+    suspend fun resetKeeps(deck: DeckDefinition): Int = db.withTransaction {
+        val ids = dao.queryIds(DeckQueryBuilder.keptIds(deck).toRoom())
+        ids.chunked(CHUNK).forEach { dao.deleteKeeps(it) }
+        ids.size
+    }
+
+    suspend fun resetAllKeeps() = dao.deleteAllKeeps()
+
+    // --- Internals --------------------------------------------------------------------------------
+
+    private fun newSession(deckKey: String) =
+        SwipeSessionEntity(deckKey, clock.millis(), Random.nextLong(0, Int.MAX_VALUE.toLong()))
+
+    private val store = object : DecisionStore {
+        override suspend fun appendAction(deckKey: String, mediaId: Long, decision: SwipeDecision, atMillis: Long) {
+            dao.insertAction(SwipeActionEntity(deckKey = deckKey, mediaId = mediaId, decision = decision, createdAtMillis = atMillis))
+        }
+
+        override suspend fun lastAction(deckKey: String): SwipeRecord? =
+            dao.lastAction(deckKey)?.let { SwipeRecord(it.id, it.deckKey, it.mediaId, it.decision) }
+
+        override suspend fun removeAction(actionId: Long) = dao.deleteAction(actionId)
+
+        override suspend fun stage(mediaId: Long, deckKey: String, atMillis: Long) =
+            dao.upsertStaged(listOf(StagedDeletionEntity(mediaId, atMillis, deckKey)))
+
+        override suspend fun unstage(mediaId: Long) = dao.deleteStaged(listOf(mediaId))
+
+        override suspend fun keep(mediaId: Long, deckKey: String, atMillis: Long) =
+            dao.upsertKeep(KeepDecisionEntity(mediaId, atMillis, deckKey))
+
+        override suspend fun unkeep(mediaId: Long) = dao.deleteKeeps(listOf(mediaId))
+
+        override suspend fun isIndexed(mediaId: Long): Boolean = dao.isIndexed(mediaId)
+    }
+
+    private fun SqlQuery.toRoom() = SimpleSQLiteQuery(sql, args.toTypedArray())
+
+    private fun DeckStatsRow.toModel() =
+        DeckStats(itemCount, totalBytes, undecidedCount, undecidedBytes, remainingCount)
+
+    private companion object {
+        const val CHUNK = 500
+    }
+}

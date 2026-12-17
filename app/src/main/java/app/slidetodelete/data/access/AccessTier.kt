@@ -2,15 +2,18 @@ package app.slidetodelete.data.access
 
 /**
  * The permission tiers from PLAN.md. Each feature declares the tier it needs and asks for it only when
- * the user opens that feature. Only [MEDIA] is implemented in Phase 1; the rest are modelled so features
+ * the user opens that feature. [MEDIA] and [MEDIA_MANAGEMENT] are implemented; the rest are modelled so features
  * can already declare a `requiredTier`.
  */
 enum class AccessTier(val implemented: Boolean) {
     /** Tier 1: read photos and videos (READ_MEDIA_* on 13+, READ_EXTERNAL_STORAGE on 11-12). */
     MEDIA(implemented = true),
 
-    /** Tier 1b: MANAGE_MEDIA special access (Android 12+), trash/delete without per-batch dialog. Phase 2. */
-    MEDIA_MANAGEMENT(implemented = false),
+    /**
+     * Tier 1b: MANAGE_MEDIA special access (Android 12+), trash/delete without the per-batch system dialog.
+     * GRANTED or NOT_REQUESTED on 12+ (the OS does not report denial), UNAVAILABLE on Android 11.
+     */
+    MEDIA_MANAGEMENT(implemented = true),
 
     /** Tier 2: persisted ACTION_OPEN_DOCUMENT_TREE grants for non-media files. Phase 4. */
     FOLDER_PICK(implemented = false),

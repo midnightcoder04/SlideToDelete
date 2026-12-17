@@ -1,0 +1,40 @@
+package app.slidetodelete.feature.swipe
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.res.stringResource
+import app.slidetodelete.R
+import app.slidetodelete.data.swipe.DeckId
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** Display name of a deck. [folderName] is used for folder decks. */
+@Composable
+@ReadOnlyComposable
+fun deckTitle(deckId: DeckId, folderName: String? = null): String = when (deckId) {
+    DeckId.All -> stringResource(R.string.deck_all)
+    DeckId.Screenshots -> stringResource(R.string.deck_screenshots)
+    DeckId.Videos -> stringResource(R.string.deck_videos)
+    DeckId.Largest -> stringResource(R.string.deck_largest)
+    DeckId.Random -> stringResource(R.string.deck_random)
+    is DeckId.Folder -> folderName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.home_folder_unknown)
+    is DeckId.Month -> formatMonth(YearMonth.of(deckId.year, deckId.month))
+    is DeckId.Custom -> deckId.name
+}
+
+/** One-line explanation of a built-in deck for the picker. */
+@Composable
+@ReadOnlyComposable
+fun deckDescription(deckId: DeckId): String? = when (deckId) {
+    DeckId.All -> stringResource(R.string.deck_all_body)
+    DeckId.Screenshots -> stringResource(R.string.deck_screenshots_body)
+    DeckId.Videos -> stringResource(R.string.deck_videos_body)
+    DeckId.Largest -> stringResource(R.string.deck_largest_body)
+    DeckId.Random -> stringResource(R.string.deck_random_body)
+    else -> null
+}
+
+/** "May 2024" in the device locale (standalone month name). */
+fun formatMonth(month: YearMonth, locale: Locale = Locale.getDefault()): String =
+    month.format(DateTimeFormatter.ofPattern("LLLL yyyy", locale))

@@ -9,11 +9,13 @@ import androidx.room.Room
 import androidx.work.WorkManager
 import app.slidetodelete.data.db.AppDatabase
 import app.slidetodelete.data.db.MediaDao
+import app.slidetodelete.data.db.SwipeDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import java.time.Clock
 import javax.inject.Singleton
 
 @Module
@@ -27,6 +29,12 @@ object AppModule {
 
     @Provides
     fun provideMediaDao(db: AppDatabase): MediaDao = db.mediaDao()
+
+    @Provides
+    fun provideSwipeDao(db: AppDatabase): SwipeDao = db.swipeDao()
+
+    @Provides
+    fun provideClock(): Clock = Clock.systemDefaultZone()
 
     @Provides
     @Singleton
