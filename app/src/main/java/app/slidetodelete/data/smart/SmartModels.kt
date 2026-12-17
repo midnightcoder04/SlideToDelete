@@ -102,6 +102,11 @@ data class SmartSnapshot(
     val photoCount: Int,
     val photosAnalyzed: Int,
     val duplicates: List<DuplicateGroup>,
+    /**
+     * Items that share their size with another item but could not be checked for exact duplicates because Android
+     * withheld their original bytes (no ACCESS_MEDIA_LOCATION). Shown in the duplicates view, never silently dropped.
+     */
+    val duplicatesUnverifiable: Int = 0,
     val similar: List<SimilarGroup>,
     /** Analysed photos by sharpness, least sharp first (dark photos excluded). */
     val bySharpness: List<ScoredItem>,

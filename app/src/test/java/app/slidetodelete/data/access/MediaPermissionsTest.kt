@@ -1,5 +1,6 @@
 package app.slidetodelete.data.access
 
+import app.slidetodelete.data.access.MediaPermissions.ACCESS_MEDIA_LOCATION
 import app.slidetodelete.data.access.MediaPermissions.READ_EXTERNAL_STORAGE
 import app.slidetodelete.data.access.MediaPermissions.READ_MEDIA_IMAGES
 import app.slidetodelete.data.access.MediaPermissions.READ_MEDIA_VIDEO
@@ -23,16 +24,16 @@ class MediaPermissionsTest {
     )
 
     @Test fun requestsLegacyPermissionOnAndroid11And12() {
-        assertArrayEquals(arrayOf(READ_EXTERNAL_STORAGE), MediaPermissions.permissionsToRequest(30))
-        assertArrayEquals(arrayOf(READ_EXTERNAL_STORAGE), MediaPermissions.permissionsToRequest(32))
+        assertArrayEquals(arrayOf(READ_EXTERNAL_STORAGE, ACCESS_MEDIA_LOCATION), MediaPermissions.permissionsToRequest(30))
+        assertArrayEquals(arrayOf(READ_EXTERNAL_STORAGE, ACCESS_MEDIA_LOCATION), MediaPermissions.permissionsToRequest(32))
     }
 
     @Test fun requestsMediaPermissionsOnAndroid13() {
-        assertArrayEquals(arrayOf(READ_MEDIA_IMAGES, READ_MEDIA_VIDEO), MediaPermissions.permissionsToRequest(33))
+        assertArrayEquals(arrayOf(READ_MEDIA_IMAGES, READ_MEDIA_VIDEO, ACCESS_MEDIA_LOCATION), MediaPermissions.permissionsToRequest(33))
     }
 
     @Test fun requestsUserSelectedTooOnAndroid14Plus() {
-        val expected = arrayOf(READ_MEDIA_IMAGES, READ_MEDIA_VIDEO, READ_MEDIA_VISUAL_USER_SELECTED)
+        val expected = arrayOf(READ_MEDIA_IMAGES, READ_MEDIA_VIDEO, READ_MEDIA_VISUAL_USER_SELECTED, ACCESS_MEDIA_LOCATION)
         assertArrayEquals(expected, MediaPermissions.permissionsToRequest(34))
         assertArrayEquals(expected, MediaPermissions.permissionsToRequest(36))
     }

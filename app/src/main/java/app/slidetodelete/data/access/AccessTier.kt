@@ -2,7 +2,7 @@ package app.slidetodelete.data.access
 
 /**
  * The permission tiers from PLAN.md. Each feature declares the tier it needs and asks for it only when
- * the user opens that feature. Every tier except [USAGE_ACCESS] (Phase 5) is implemented.
+ * the user opens that feature. Every tier is implemented.
  */
 enum class AccessTier(val implemented: Boolean) {
     /** Tier 1: read photos and videos (READ_MEDIA_* on 13+, READ_EXTERNAL_STORAGE on 11-12). */
@@ -20,8 +20,11 @@ enum class AccessTier(val implemented: Boolean) {
     /** Tier 3: all-files access, `full` flavor only (BuildConfig.ALL_FILES); UNAVAILABLE in `play`. */
     ALL_FILES(implemented = true),
 
-    /** Usage access (PACKAGE_USAGE_STATS) for app sizes and last-used dates. Phase 5. */
-    USAGE_ACCESS(implemented = false),
+    /**
+     * Usage access (PACKAGE_USAGE_STATS special access) for app sizes and last-used dates. GRANTED or NOT_REQUESTED
+     * (the OS does not report a denial); granted by the user on the system "Usage access" page.
+     */
+    USAGE_ACCESS(implemented = true),
 }
 
 /** Where the user currently stands for one tier. */

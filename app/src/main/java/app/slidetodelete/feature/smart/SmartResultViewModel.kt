@@ -9,6 +9,7 @@ import app.slidetodelete.data.analysis.MediaAnalysisScheduler
 import app.slidetodelete.data.browse.BrowseQuery
 import app.slidetodelete.data.browse.CustomDeckRepository
 import app.slidetodelete.data.browse.FilterSpec
+import app.slidetodelete.data.compress.CompressionRepository
 import app.slidetodelete.data.smart.AgePreset
 import app.slidetodelete.data.smart.ChatApp
 import app.slidetodelete.data.smart.ChatDirection
@@ -67,6 +68,8 @@ data class SmartResultUiState(
     val photoCount: Int = 0,
     val photosAnalyzed: Int = 0,
     val duplicates: List<DuplicateGroup> = emptyList(),
+    /** Same-size items that could not be checked because original bytes were withheld. */
+    val duplicatesUnverifiable: Int = 0,
     /** Effective keeper per duplicate group (default or user override), by group hash. */
     val keepers: Map<String, Long> = emptyMap(),
     val similar: List<SimilarGroup> = emptyList(),
@@ -105,6 +108,7 @@ class SmartResultViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: SmartCleanupRepository,
     private val customDecks: CustomDeckRepository,
+    private val compression: CompressionRepository,
     scheduler: MediaAnalysisScheduler,
     private val clock: Clock,
 ) : ViewModel() {
@@ -219,6 +223,12 @@ class SmartResultViewModel @Inject constructor(
         SmartEvent.Navigate(AppRoute.SwipeDeck(deck.key))
     }
 
+    /** Hands the selection (or, with none, everything shown) to the Compress screen, pre-selected there. */
+    fun compressSelectedOrAll() = launchAction {
+        val ids = uiState.value.selected.toList().ifEmpty { uiState.value.visibleIds }
+        SmartEvent.Navigate(AppRoute.Compress(selectionSet = compression.writeSelection(ids)))
+    }
+
     private fun act(block: suspend (List<Long>) -> SmartEvent) {
         val ids = uiState.value.selected.toList()
         if (ids.isEmpty()) {
@@ -272,6 +282,7 @@ class SmartResultViewModel @Inject constructor(
         val state = when (card) {
             SmartCard.DUPLICATES -> base.copy(
                 duplicates = snapshot.duplicates,
+                duplicatesUnverifiable = snapshot.duplicatesUnverifiable,
                 keepers = snapshot.duplicates.associate { g -> g.hash to (overrides[g.hash]?.takeIf { id -> g.items.any { it.id == id } } ?: g.defaultKeeperId) },
             )
             SmartCard.SIMILAR -> base.copy(similar = snapshot.similar)

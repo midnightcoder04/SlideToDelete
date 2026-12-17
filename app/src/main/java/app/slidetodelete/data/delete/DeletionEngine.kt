@@ -96,6 +96,29 @@ class DeletionEngine @Inject constructor(
         return outcome
     }
 
+    // --- Originals replaced by compressed copies ---------------------------------------------------
+
+    /**
+     * Live originals among [ids] (compressed copies already verified and published), batched for trash requests.
+     * Launch [requestFor] with [RemovalMode.TRASH] for each batch, then call [settleReplaced].
+     */
+    suspend fun prepareReplaced(ids: List<Long>): DeletionPlan = DeletionPlanner.plan(ids, queryPresent(ids))
+
+    /**
+     * Like [settle] for originals replaced by compressed copies: the lifetime total grows by what the copies saved
+     * ([savedBytes] per original id), not by the originals' full size, and no item count is added (the photo or
+     * video is still in the library, just smaller).
+     */
+    suspend fun settleReplaced(batch: List<DeletionTarget>, savedBytes: Map<Long, Long>): BatchOutcome {
+        val stillPresent = queryPresent(batch.map { it.mediaId }).keys
+        val outcome = DeletionPlanner.settle(batch, stillPresent)
+        if (outcome.removedIds.isNotEmpty()) {
+            swipeRepository.forgetRemoved(outcome.removedIds)
+            preferences.addFreed(outcome.removedIds.sumOf { (savedBytes[it] ?: 0L).coerceAtLeast(0L) }, 0)
+        }
+        return outcome
+    }
+
     /** Re-index once a commit (or trash operation) is over, so removed items leave every screen. */
     fun finish() = indexScheduler.requestSync(afterCurrent = true)
 

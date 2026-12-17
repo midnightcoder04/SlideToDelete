@@ -50,3 +50,31 @@ object Migration3To4 : Migration(3, 4) {
 
     override fun migrate(connection: SQLiteConnection) = statements.forEach(connection::execSQL)
 }
+
+/**
+ * v4 -> v5:
+ * - `media_analysis.hash_source` (default 0 = not hashed under the current rules). Every existing partial and full
+ *   hash is wiped, because they were read without ACCESS_MEDIA_LOCATION and so possibly from location-redacted
+ *   bytes; the analyzer re-hashes from original bytes. Visual signals are kept.
+ * - `compress_job`, the compression queue.
+ * Statements copied from the exported v5 schema and checked against it by Migration4To5Test.
+ */
+object Migration4To5 : Migration(4, 5) {
+
+    val statements: List<String> = listOf(
+        "ALTER TABLE `media_analysis` ADD COLUMN `hash_source` INTEGER NOT NULL DEFAULT 0",
+        "UPDATE `media_analysis` SET `partial_hash` = NULL, `full_hash` = NULL, `hash_failed` = 0, `hash_source` = 0",
+        "CREATE TABLE IF NOT EXISTS `compress_job` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `media_id` INTEGER NOT NULL, " +
+            "`media_type` TEXT NOT NULL, `uri` TEXT NOT NULL, `display_name` TEXT NOT NULL, `original_size_bytes` INTEGER NOT NULL, " +
+            "`original_modified_seconds` INTEGER NOT NULL, `preset` TEXT NOT NULL, `max_dimension` TEXT NOT NULL, `state` TEXT NOT NULL, " +
+            "`reason` TEXT, `estimated_bytes` INTEGER NOT NULL, `output_uri` TEXT, `output_size_bytes` INTEGER, " +
+            "`original_state` TEXT NOT NULL, `attempts` INTEGER NOT NULL, `created_at_millis` INTEGER NOT NULL, " +
+            "`updated_at_millis` INTEGER NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS `index_compress_job_state` ON `compress_job` (`state`)",
+        "CREATE INDEX IF NOT EXISTS `index_compress_job_media_id` ON `compress_job` (`media_id`)",
+    )
+
+    override fun migrate(db: SupportSQLiteDatabase) = statements.forEach(db::execSQL)
+
+    override fun migrate(connection: SQLiteConnection) = statements.forEach(connection::execSQL)
+}

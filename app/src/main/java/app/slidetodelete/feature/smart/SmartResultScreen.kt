@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -54,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -249,6 +249,14 @@ private fun Controls(state: SmartResultUiState, vm: SmartResultViewModel) {
         when (state.card) {
             SmartCard.DUPLICATES -> {
                 Hint(stringResource(R.string.smart_duplicates_hint))
+                if (state.duplicatesUnverifiable > 0) {
+                    Text(
+                        pluralStringResource(R.plurals.smart_duplicates_unverifiable, state.duplicatesUnverifiable, formatItemCount(state.duplicatesUnverifiable)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(vertical = 4.dp),
+                    )
+                }
                 val extras = state.allDuplicateExtras
                 if (extras.isNotEmpty()) {
                     Button(onClick = vm::stageAllDuplicates, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
@@ -294,8 +302,16 @@ private fun Controls(state: SmartResultUiState, vm: SmartResultViewModel) {
             }
             SmartCard.CHAT_MEDIA -> ChatControls(state, vm)
             SmartCard.LARGE_VIDEOS, SmartCard.LONG_VIDEOS -> {
-                // Phase 5 hook: video compression will add a "Compress" action next to Stage/Keep here.
-                AssistChip(onClick = {}, enabled = false, label = { Text(stringResource(R.string.smart_compress_soon)) })
+                Hint(stringResource(R.string.smart_compress_hint))
+                OutlinedButton(onClick = vm::compressSelectedOrAll, enabled = !state.busy && state.items.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        if (state.selected.isEmpty()) {
+                            stringResource(R.string.smart_compress_all, formatItemCount(state.items.size))
+                        } else {
+                            stringResource(R.string.smart_compress_selected, formatItemCount(state.selected.size))
+                        },
+                    )
+                }
             }
             SmartCard.DOWNLOADS, SmartCard.EMPTY_FOLDERS -> Unit
         }

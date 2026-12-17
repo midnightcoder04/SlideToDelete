@@ -72,14 +72,22 @@ class MediaAnalyzer @Inject constructor(
             onProgress(AnalysisProgress(AnalysisProgress.Phase.VISUAL, visualDone, visualTargets.size))
         }
 
+        // --- Original-bytes rule ------------------------------------------------------------------------
+        // Hashes are only read from original bytes. Items marked "withheld" are retried once that access exists.
+        val originalAvailable = access.hasOriginalMediaAccess()
+        val retry = rows.values.filter { DuplicateEligibility.needsRetry(it.hashSource, originalAvailable) }
+        if (retry.isNotEmpty()) {
+            save(rows, retry.map { it.copy(partialHash = null, fullHash = null, hashFailed = false, hashSource = HashSource.NONE) })
+        }
+
         // --- Partial hashes within size collisions ---------------------------------------------------
         val partialIds = DuplicateGrouper.needingPartial(hashEntries(targets, rows))
         var partialDone = 0
         for (batch in partialIds.chunked(BATCH)) {
             val updated = batch.map { id ->
                 currentCoroutineContext().ensureActive()
-                val hash = reader.partialHash(byId.getValue(id).uri)
-                row(rows, stamps.getValue(id)).copy(partialHash = hash, hashFailed = hash == null, updatedAtMillis = clock.millis())
+                val read = if (DuplicateEligibility.mayRead(originalAvailable)) reader.partialHash(byId.getValue(id).uri) else HashRead.OriginalUnavailable
+                row(rows, stamps.getValue(id)).withRead(read, full = false)
             }
             save(rows, updated)
             partialDone += batch.size
@@ -92,13 +100,32 @@ class MediaAnalyzer @Inject constructor(
         val context = currentCoroutineContext()
         for (id in fullIds) {
             context.ensureActive()
-            val hash = reader.fullHash(byId.getValue(id).uri) { context.ensureActive() }
-            save(rows, listOf(row(rows, stamps.getValue(id)).copy(fullHash = hash, hashFailed = hash == null, updatedAtMillis = clock.millis())))
+            val read = if (DuplicateEligibility.mayRead(originalAvailable)) {
+                reader.fullHash(byId.getValue(id).uri) { context.ensureActive() }
+            } else {
+                HashRead.OriginalUnavailable
+            }
+            save(rows, listOf(row(rows, stamps.getValue(id)).withRead(read, full = true)))
             fullDone++
             onProgress(AnalysisProgress(AnalysisProgress.Phase.FULL_HASH, fullDone, fullIds.size))
         }
 
         AnalysisResult.Done(visualTargets.size, partialIds.size, fullIds.size, plan.dropIds.size)
+    }
+
+    /** Applies a hash read: a hash of original bytes, a withheld original (hashes cleared), or a failure. */
+    private fun MediaAnalysisEntity.withRead(read: HashRead, full: Boolean): MediaAnalysisEntity {
+        val now = clock.millis()
+        return when (read) {
+            is HashRead.Hashed -> if (full) {
+                copy(fullHash = read.hash, hashFailed = false, hashSource = HashSource.ORIGINAL, updatedAtMillis = now)
+            } else {
+                copy(partialHash = read.hash, hashFailed = false, hashSource = HashSource.ORIGINAL, updatedAtMillis = now)
+            }
+            HashRead.OriginalUnavailable ->
+                copy(partialHash = null, fullHash = null, hashSource = DuplicateEligibility.sourceFor(read), updatedAtMillis = now)
+            HashRead.Failed -> copy(hashFailed = true, updatedAtMillis = now)
+        }
     }
 
     private fun row(rows: Map<Long, MediaAnalysisEntity>, stamp: ChangeStamp): MediaAnalysisEntity =
@@ -111,7 +138,7 @@ class MediaAnalyzer @Inject constructor(
 
     private fun hashEntries(targets: List<AnalysisTargetRow>, rows: Map<Long, MediaAnalysisEntity>) = targets.map { t ->
         val r = rows[t.id]
-        HashEntry(t.id, t.sizeBytes, r?.partialHash, r?.fullHash, r?.hashFailed ?: false)
+        HashEntry(t.id, t.sizeBytes, r?.partialHash, r?.fullHash, r?.hashFailed ?: false, r?.hashSource ?: HashSource.NONE)
     }
 
     private companion object {

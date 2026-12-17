@@ -26,7 +26,8 @@ object SmartQueries {
      * stamp, so signals of a file that changed since it was analysed are never used.
      */
     fun rows(): SqlQuery = SqlQuery(
-        "SELECT m.*, a.full_hash AS full_hash, a.dhash AS dhash, a.sharpness AS sharpness, a.luminance AS luminance, " +
+        // A full hash only counts when it was read from original bytes (HashSource.ORIGINAL = 1).
+        "SELECT m.*, CASE WHEN a.hash_source = 1 THEN a.full_hash END AS full_hash, a.hash_source AS hash_source, a.dhash AS dhash, a.sharpness AS sharpness, a.luminance AS luminance, " +
             "a.visual_state AS visual_state, $IS_PHOTO AS is_photo, " +
             "${DeckQueryBuilder.kindClause(MediaKind.SCREENSHOT)} AS is_screenshot, " +
             "${DeckQueryBuilder.kindClause(MediaKind.SCREEN_RECORDING)} AS is_recording, " +

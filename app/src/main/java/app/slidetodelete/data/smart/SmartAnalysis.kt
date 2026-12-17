@@ -1,7 +1,9 @@
 package app.slidetodelete.data.smart
 
+import app.slidetodelete.data.analysis.DuplicateEligibility
 import app.slidetodelete.data.analysis.DuplicateGrouper
 import app.slidetodelete.data.analysis.HashEntry
+import app.slidetodelete.data.analysis.HashSource
 import app.slidetodelete.data.db.SmartRow
 import app.slidetodelete.data.db.VisualState
 import app.slidetodelete.data.db.toModel
@@ -24,9 +26,10 @@ object SmartAnalysis {
         val byId = live.associateBy { it.media.id }
         fun item(row: SmartRow) = SmartItem(row.media.toModel(), row.isKept)
 
-        val duplicates = DuplicateGrouper.groups(
-            live.map { HashEntry(it.media.id, it.media.sizeBytes, partialHash = null, fullHash = it.fullHash) },
-        ).map { ids ->
+        val hashEntries = live.map {
+            HashEntry(it.media.id, it.media.sizeBytes, partialHash = null, fullHash = it.fullHash, source = it.hashSource ?: HashSource.NONE)
+        }
+        val duplicates = DuplicateGrouper.groups(hashEntries).map { ids ->
             val members = ids.map { item(byId.getValue(it)) }
             // The rules pick the keeper; copies the user kept are additionally never pre-selected.
             val keeper = KeeperRules.chooseKeeper(
@@ -77,6 +80,7 @@ object SmartAnalysis {
             photoCount = photos.size,
             photosAnalyzed = photos.count { it.visualState != null && it.visualState != VisualState.PENDING },
             duplicates = duplicates,
+            duplicatesUnverifiable = DuplicateEligibility.unverifiable(hashEntries).size,
             similar = similar,
             bySharpness = bySharpness,
             byLuminance = byLuminance,

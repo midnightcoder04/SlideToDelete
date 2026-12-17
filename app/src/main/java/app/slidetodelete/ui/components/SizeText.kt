@@ -1,5 +1,6 @@
 package app.slidetodelete.ui.components
 
+import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.res.pluralStringResource
@@ -29,3 +30,16 @@ fun formatSize(bytes: Long): String {
 @ReadOnlyComposable
 fun formatItemCount(count: Int): String =
     pluralStringResource(R.plurals.item_count, count, NumberFormat.getIntegerInstance().format(count))
+
+/** [formatSize] outside composition (notifications, workers). */
+fun formatSize(resources: Resources, bytes: Long): String {
+    val size = ByteFormat.format(bytes)
+    val res = when (size.unit) {
+        SizeUnit.B -> R.string.size_b
+        SizeUnit.KB -> R.string.size_kb
+        SizeUnit.MB -> R.string.size_mb
+        SizeUnit.GB -> R.string.size_gb
+        SizeUnit.TB -> R.string.size_tb
+    }
+    return resources.getString(res, size.value)
+}

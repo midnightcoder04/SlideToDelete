@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import app.slidetodelete.data.access.AccessRepository
 import app.slidetodelete.data.access.AccessStatus
 import app.slidetodelete.data.access.AccessTier
+import app.slidetodelete.data.compress.CompressionSettings
 import app.slidetodelete.data.prefs.CleanupTotals
 import app.slidetodelete.data.prefs.DeletionSettings
 import app.slidetodelete.data.prefs.UserPreferencesRepository
@@ -33,6 +34,7 @@ data class SettingsUiState(
     /** Tier 3; UNAVAILABLE in the `play` flavor, where its row does not exist. */
     val allFiles: AccessStatus = AccessStatus.UNAVAILABLE,
     val folderAddFailed: Boolean = false,
+    val compression: CompressionSettings = CompressionSettings(),
 )
 
 @HiltViewModel
@@ -52,7 +54,8 @@ class SettingsViewModel @Inject constructor(
         },
         folderGrants.grants,
         folderAddFailed,
-    ) { base, grants, failed -> base.copy(folders = grants, folderAddFailed = failed) }
+        preferences.compressionSettings,
+    ) { base, grants, failed, compression -> base.copy(folders = grants, folderAddFailed = failed, compression = compression) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 
     fun addFolder(uri: Uri) {
@@ -71,6 +74,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setConfirmBeforeCommit(enabled: Boolean) {
         viewModelScope.launch { preferences.setConfirmBeforeCommit(enabled) }
+    }
+
+    fun setCompression(transform: (CompressionSettings) -> CompressionSettings) {
+        viewModelScope.launch { preferences.setCompressionSettings(transform(uiState.value.compression)) }
     }
 
     fun resetAllKeeps() {

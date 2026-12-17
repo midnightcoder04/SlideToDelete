@@ -12,6 +12,8 @@ import app.slidetodelete.data.db.BrowseDao
 import app.slidetodelete.data.db.MediaDao
 import app.slidetodelete.data.db.Migration2To3
 import app.slidetodelete.data.db.Migration3To4
+import app.slidetodelete.data.db.Migration4To5
+import app.slidetodelete.data.db.CompressDao
 import app.slidetodelete.data.db.AnalysisDao
 import app.slidetodelete.data.db.FileDao
 import app.slidetodelete.data.db.SwipeDao
@@ -31,7 +33,7 @@ object AppModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME)
-            .addMigrations(Migration2To3, Migration3To4)
+            .addMigrations(Migration2To3, Migration3To4, Migration4To5)
             .build()
 
     @Provides
@@ -48,6 +50,9 @@ object AppModule {
 
     @Provides
     fun provideFileDao(db: AppDatabase): FileDao = db.fileDao()
+
+    @Provides
+    fun provideCompressDao(db: AppDatabase): CompressDao = db.compressDao()
 
     @Provides
     fun provideClock(): Clock = Clock.systemDefaultZone()

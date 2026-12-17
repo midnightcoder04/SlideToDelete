@@ -94,24 +94,97 @@ object ContentHasher {
     private const val STREAM_BUFFER = 128 * 1024
 }
 
-/** One indexed item as far as duplicate hashing is concerned. */
+/**
+ * Where a cached hash came from (column `media_analysis.hash_source`, schema v5).
+ *
+ * On Android 10+ an app without ACCESS_MEDIA_LOCATION reads location-redacted bytes, so two photos that differ
+ * only in their GPS tags would hash alike. Only hashes read through `MediaStore.setRequireOriginal` are trusted.
+ */
+object HashSource {
+    /** Not hashed under the current rules (including every row from before schema v5, whose hashes were wiped). */
+    const val NONE = 0
+
+    /** Hashed from the original, unredacted bytes. The only source a duplicate may be claimed on. */
+    const val ORIGINAL = 1
+
+    /**
+     * Original bytes were withheld (ACCESS_MEDIA_LOCATION missing or revoked). Never reported as a duplicate; the
+     * duplicates view says how many items could not be checked. Retried once original access is available.
+     */
+    const val UNAVAILABLE = 2
+}
+
+/** What reading one item for hashing produced. */
+sealed interface HashRead {
+    data class Hashed(val hash: String) : HashRead
+
+    /** The original bytes could not be read (no original-media access); redacted bytes are never hashed. */
+    data object OriginalUnavailable : HashRead
+
+    /** The content could not be read at all. */
+    data object Failed : HashRead
+}
+
+/** One indexed item as far as duplicate hashing is concerned. [source] is one of [HashSource]. */
 data class HashEntry(
     val id: Long,
     val sizeBytes: Long,
     val partialHash: String?,
     val fullHash: String?,
     val failed: Boolean = false,
-)
+    val source: Int = HashSource.ORIGINAL,
+) {
+    /** Can take part in grouping at all: non-empty, readable, and not withheld. */
+    val hashable: Boolean get() = sizeBytes > 0 && !failed && source != HashSource.UNAVAILABLE
+}
+
+/**
+ * Rules for when an item may be hashed and when a hash may support an exact-duplicate claim (the carry-over fix
+ * for location redaction). Pure, so the decisions are unit-tested.
+ */
+object DuplicateEligibility {
+
+    /** A cached row must be reset to [HashSource.NONE] (and hashed again) when original bytes have become readable. */
+    fun needsRetry(source: Int, originalAvailable: Boolean): Boolean = originalAvailable && source == HashSource.UNAVAILABLE
+
+    /**
+     * Whether the analyzer may read the item now. Without original access nothing is read: hashing redacted bytes
+     * could make files that differ only in location look identical.
+     */
+    fun mayRead(originalAvailable: Boolean): Boolean = originalAvailable
+
+    /** The source recorded for a read result. */
+    fun sourceFor(read: HashRead): Int = when (read) {
+        is HashRead.Hashed -> HashSource.ORIGINAL
+        HashRead.OriginalUnavailable -> HashSource.UNAVAILABLE
+        HashRead.Failed -> HashSource.NONE
+    }
+
+    /** True when [entry]'s full hash may be used to claim an exact duplicate. */
+    fun canClaimDuplicate(entry: HashEntry): Boolean =
+        entry.hashable && entry.source == HashSource.ORIGINAL && entry.fullHash != null
+
+    /**
+     * Items that share their size with another item but could not be checked because original bytes were withheld:
+     * shown as a count, never silently dropped.
+     */
+    fun unverifiable(entries: Collection<HashEntry>): List<Long> {
+        val candidates = entries.filter { it.sizeBytes > 0 && !it.failed }
+        val sizeCounts = candidates.groupingBy { it.sizeBytes }.eachCount()
+        return candidates.filter { it.source == HashSource.UNAVAILABLE && (sizeCounts[it.sizeBytes] ?: 0) > 1 }.map { it.id }.sorted()
+    }
+}
 
 /**
  * Exact-duplicate grouping in three stages, so most files are never read: group by size, then by partial hash
- * within size collisions, then by full hash within partial collisions. Zero-byte and failed items never match.
+ * within size collisions, then by full hash within partial collisions. Zero-byte, failed and withheld
+ * ([HashSource.UNAVAILABLE]) items never match, and only hashes of original bytes ([HashSource.ORIGINAL]) count.
  */
 object DuplicateGrouper {
 
     /** Items that share their size with another readable item and have no partial hash yet. */
     fun needingPartial(entries: Collection<HashEntry>): List<Long> =
-        entries.filter { it.sizeBytes > 0 && !it.failed }
+        entries.filter { it.hashable }
             .groupBy { it.sizeBytes }
             .values.filter { it.size > 1 }
             .flatMap { group -> group.filter { it.partialHash == null }.map { it.id } }
@@ -119,7 +192,7 @@ object DuplicateGrouper {
 
     /** Items that share size and partial hash with another item and have no full hash yet. */
     fun needingFull(entries: Collection<HashEntry>): List<Long> =
-        entries.filter { it.sizeBytes > 0 && !it.failed && it.partialHash != null }
+        entries.filter { it.hashable && it.source == HashSource.ORIGINAL && it.partialHash != null }
             .groupBy { it.sizeBytes to it.partialHash }
             .values.filter { it.size > 1 }
             .flatMap { group -> group.filter { it.fullHash == null }.map { it.id } }
@@ -127,7 +200,7 @@ object DuplicateGrouper {
 
     /** Groups of two or more items with the same size and full hash, each sorted by id, largest groups first. */
     fun groups(entries: Collection<HashEntry>): List<List<Long>> =
-        entries.filter { it.sizeBytes > 0 && !it.failed && it.fullHash != null }
+        entries.filter(DuplicateEligibility::canClaimDuplicate)
             .groupBy { it.sizeBytes to it.fullHash }
             .values.filter { it.size > 1 }
             .map { group -> group.map { it.id }.sorted() }

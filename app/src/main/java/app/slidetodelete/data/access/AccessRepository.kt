@@ -1,10 +1,13 @@
 package app.slidetodelete.data.access
 
+import android.Manifest
 import android.app.Activity
+import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Process
 import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.ContextCompat
@@ -48,6 +51,33 @@ class AccessRepository @Inject constructor(
     /** Synchronous check for workers and other non-UI callers. */
     fun hasMediaAccess(): Boolean = resolveMedia(requestedBefore = true, activity = null).hasAccess
 
+    /**
+     * True when original media bytes (with location metadata) can be read through `MediaStore.setRequireOriginal`.
+     * Needed for exact-duplicate hashing and for keeping GPS data in compressed copies.
+     */
+    fun hasOriginalMediaAccess(): Boolean =
+        ContextCompat.checkSelfPermission(context, MediaPermissions.ACCESS_MEDIA_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Usage access: the app op the "Usage access" settings page toggles. MODE_DEFAULT falls back to the permission
+     * check, as the platform does.
+     */
+    fun hasUsageAccess(): Boolean {
+        val ops = context.getSystemService(AppOpsManager::class.java) ?: return false
+        return when (ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)) {
+            AppOpsManager.MODE_ALLOWED -> true
+            AppOpsManager.MODE_DEFAULT ->
+                ContextCompat.checkSelfPermission(context, Manifest.permission.PACKAGE_USAGE_STATS) == PackageManager.PERMISSION_GRANTED
+            else -> false
+        }
+    }
+
+    /** The system "Usage access" page, opened at this app where the platform supports it. */
+    fun usageAccessIntents(): List<Intent> = listOf(
+        Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, "package:${context.packageName}".toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+
     /** Tier 3 is granted (never true in the `play` flavor). */
     fun hasAllFilesAccess(): Boolean = BuildConfig.ALL_FILES && allFiles.supported && allFiles.isGranted()
 
@@ -66,8 +96,7 @@ class AccessRepository @Inject constructor(
                     AccessTier.FOLDER_PICK -> if (hasFolderGrants()) AccessStatus.GRANTED else AccessStatus.NOT_REQUESTED
                     // UNAVAILABLE whenever BuildConfig.ALL_FILES is false (the `play` flavor).
                     AccessTier.ALL_FILES -> resolveAllFiles()
-                    // Phase 5.
-                    AccessTier.USAGE_ACCESS -> AccessStatus.UNAVAILABLE
+                    AccessTier.USAGE_ACCESS -> if (hasUsageAccess()) AccessStatus.GRANTED else AccessStatus.NOT_REQUESTED
                 }
             },
         )

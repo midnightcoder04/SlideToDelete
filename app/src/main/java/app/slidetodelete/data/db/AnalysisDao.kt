@@ -28,7 +28,10 @@ data class AnalysisTargetRow(
 /** An indexed item with its (stamp-valid) analysis and decision flags, for the smart-cleanup computations. */
 data class SmartRow(
     @Embedded val media: MediaEntity,
+    /** Only set when hashed from original bytes. */
     @ColumnInfo(name = "full_hash") val fullHash: String?,
+    /** `HashSource`, or null without an analysis row. */
+    @ColumnInfo(name = "hash_source") val hashSource: Int?,
     val dhash: Long?,
     val sharpness: Double?,
     val luminance: Double?,

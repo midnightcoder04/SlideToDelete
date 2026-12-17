@@ -1,5 +1,6 @@
 package app.slidetodelete
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -25,6 +26,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) handleOpenRequest(intent)
         setContent {
             SlideToDeleteTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -34,7 +36,12 @@ class MainActivity : ComponentActivity() {
                         is RootUiState.Ready -> {
                             // Decided once; afterwards onboarding navigates to home itself.
                             val startAtHome = rememberSaveable { s.hasMediaAccess }
-                            AppNavHost(startDestination = if (startAtHome) AppRoute.Home else AppRoute.Onboarding)
+                            val pendingRoute by viewModel.pendingRoute.collectAsStateWithLifecycle()
+                            AppNavHost(
+                                startDestination = if (startAtHome) AppRoute.Home else AppRoute.Onboarding,
+                                pendingRoute = pendingRoute,
+                                onPendingRouteHandled = viewModel::onPendingRouteHandled,
+                            )
                         }
                     }
                 }
@@ -42,8 +49,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleOpenRequest(intent)
+    }
+
+    /** A notification asked to open a screen (e.g. compression results). Handled once. */
+    private fun handleOpenRequest(intent: Intent?) {
+        if (intent?.getStringExtra(EXTRA_OPEN) == OPEN_COMPRESS) {
+            intent.removeExtra(EXTRA_OPEN)
+            viewModel.openRoute(AppRoute.Compress())
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         viewModel.onResume(this)
+    }
+
+    companion object {
+        const val EXTRA_OPEN = "app.slidetodelete.OPEN"
+        const val OPEN_COMPRESS = "compress"
     }
 }

@@ -15,6 +15,7 @@ import app.slidetodelete.data.browse.CustomDeckRepository
 import app.slidetodelete.data.browse.FilterSpec
 import app.slidetodelete.data.browse.SavedFilter
 import app.slidetodelete.data.browse.Selection
+import app.slidetodelete.data.compress.CompressionRepository
 import app.slidetodelete.data.browse.ShareBatch
 import app.slidetodelete.data.db.BrowseRow
 import app.slidetodelete.data.db.FilterSummaryRow
@@ -68,6 +69,7 @@ sealed interface BrowseEntry {
 /** One-shot effects the screen performs (navigation, share sheet, snackbars). */
 sealed interface BrowseEvent {
     data class OpenDeck(val deckId: DeckId) : BrowseEvent
+    data class Compress(val selectionSet: String) : BrowseEvent
     data class Share(val batch: ShareBatch) : BrowseEvent
     data class Staged(val count: Int) : BrowseEvent
     data class Kept(val count: Int) : BrowseEvent
@@ -112,6 +114,7 @@ class BrowseViewModel @Inject constructor(
     private val repository: BrowseRepository,
     private val customDecks: CustomDeckRepository,
     private val preferences: UserPreferencesRepository,
+    private val compression: CompressionRepository,
     swipeRepository: SwipeRepository,
     private val clock: Clock,
 ) : ViewModel() {
@@ -259,6 +262,16 @@ class BrowseViewModel @Inject constructor(
     fun shareSelected() = bulk { sel, (q, filter) ->
         val batch = repository.shareBatch(sel, filter, q.sort, SHARE_LIMIT)
         _events.send(if (batch.items.isEmpty()) BrowseEvent.NothingSelected else BrowseEvent.Share(batch))
+    }
+
+    /** Hands the selection to the Compress screen (estimates and presets there; nothing runs yet). */
+    fun compressSelected() = bulk { sel, (q, filter) ->
+        val ids = repository.selectedIds(sel, filter, q.sort)
+        if (ids.isEmpty()) {
+            _events.send(BrowseEvent.NothingSelected)
+        } else {
+            _events.send(BrowseEvent.Compress(compression.writeSelection(ids)))
+        }
     }
 
     private fun bulk(action: suspend (Selection, Pair<BrowseQuery, MediaFilter>) -> Unit) {

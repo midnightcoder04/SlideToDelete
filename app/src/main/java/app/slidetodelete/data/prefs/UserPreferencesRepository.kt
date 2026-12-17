@@ -6,6 +6,13 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import app.slidetodelete.data.compress.CompressionSettings
+import app.slidetodelete.data.compress.OriginalHandling
+import app.slidetodelete.data.compress.PhotoMaxDimension
+import app.slidetodelete.data.compress.PhotoPreset
+import app.slidetodelete.data.compress.QueueMode
+import app.slidetodelete.data.compress.VideoPreset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -79,6 +86,35 @@ class UserPreferencesRepository @Inject constructor(
         dataStore.edit { it[Keys.SMART_ANALYSIS_ENABLED] = true }
     }
 
+    // --- Compression ----------------------------------------------------------------------------------
+
+    val compressionSettings: Flow<CompressionSettings> = dataStore.data.map {
+        CompressionSettings(
+            videoPreset = VideoPreset.fromKey(it[Keys.COMPRESS_VIDEO_PRESET]),
+            photoPreset = PhotoPreset.fromKey(it[Keys.COMPRESS_PHOTO_PRESET]),
+            photoMaxDimension = PhotoMaxDimension.fromKey(it[Keys.COMPRESS_PHOTO_MAX]),
+            originals = OriginalHandling.fromKey(it[Keys.COMPRESS_ORIGINALS]),
+        )
+    }
+
+    suspend fun setCompressionSettings(settings: CompressionSettings) {
+        dataStore.edit {
+            it[Keys.COMPRESS_VIDEO_PRESET] = settings.videoPreset.key
+            it[Keys.COMPRESS_PHOTO_PRESET] = settings.photoPreset.key
+            it[Keys.COMPRESS_PHOTO_MAX] = settings.photoMaxDimension.key
+            it[Keys.COMPRESS_ORIGINALS] = settings.originals.key
+        }
+    }
+
+    /** The compression queue's control mode (pause, low space, cancel). */
+    val compressQueueMode: Flow<QueueMode> = dataStore.data.map { prefs ->
+        QueueMode.entries.firstOrNull { it.name == prefs[Keys.COMPRESS_QUEUE_MODE] } ?: QueueMode.ACTIVE
+    }
+
+    suspend fun setCompressQueueMode(mode: QueueMode) {
+        dataStore.edit { it[Keys.COMPRESS_QUEUE_MODE] = mode.name }
+    }
+
     private object Keys {
         val MEDIA_PERMISSION_REQUESTED = booleanPreferencesKey("media_permission_requested")
         val SKIP_TRASH = booleanPreferencesKey("skip_trash")
@@ -87,6 +123,11 @@ class UserPreferencesRepository @Inject constructor(
         val ITEMS_REMOVED = longPreferencesKey("lifetime_items_removed")
         val BROWSE_COLUMNS = intPreferencesKey("browse_columns")
         val SMART_ANALYSIS_ENABLED = booleanPreferencesKey("smart_analysis_enabled")
+        val COMPRESS_VIDEO_PRESET = stringPreferencesKey("compress_video_preset")
+        val COMPRESS_PHOTO_PRESET = stringPreferencesKey("compress_photo_preset")
+        val COMPRESS_PHOTO_MAX = stringPreferencesKey("compress_photo_max_dimension")
+        val COMPRESS_ORIGINALS = stringPreferencesKey("compress_originals")
+        val COMPRESS_QUEUE_MODE = stringPreferencesKey("compress_queue_mode")
     }
 
     companion object {

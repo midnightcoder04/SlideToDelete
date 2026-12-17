@@ -23,10 +23,10 @@ import org.junit.Test
 import java.time.Instant
 import java.time.ZoneOffset
 
-/** The id-set filter and the smart-cleanup row query, run against the exported v4 schema. */
+/** The id-set filter and the smart-cleanup row query, run against the exported v5 schema. */
 class SmartQueriesTest {
 
-    private val db = SchemaDb(4)
+    private val db = SchemaDb(5)
 
     @After fun tearDown() = db.close()
 
@@ -66,8 +66,8 @@ class SmartQueriesTest {
         db.media(1, size = 100, modifiedSeconds = 10)
         db.media(2, size = 200, modifiedSeconds = 20, path = "Pictures/Screenshots/")
         db.exec(
-            "INSERT INTO media_analysis (media_id, size_bytes, date_modified_seconds, full_hash, hash_failed, visual_state, dhash, " +
-                "sharpness, luminance, updated_at_millis) VALUES (1, 100, 10, 'F', 0, 1, 7, 50.0, 90.0, 1)",
+            "INSERT INTO media_analysis (media_id, size_bytes, date_modified_seconds, full_hash, hash_failed, hash_source, visual_state, dhash, " +
+                "sharpness, luminance, updated_at_millis) VALUES (1, 100, 10, 'F', 0, 1, 1, 7, 50.0, 90.0, 1)",
         )
         // Stale: the file changed after analysis.
         db.exec(
@@ -80,6 +80,23 @@ class SmartQueriesTest {
                 getLong(columnIndex("is_photo")), getLong(columnIndex("is_screenshot")), getLong(columnIndex("is_staged")))
         }.sortedBy { it[0] as Long }
         assertEquals(listOf(listOf(1L, "F", 1L, 0L, 0L), listOf(2L, null, 0L, 1L, 1L)), rows)
+    }
+
+    @Test fun fullHashIsOnlyExposedWhenReadFromOriginalBytes() {
+        db.media(1, size = 100)
+        db.media(2, size = 100)
+        db.media(3, size = 100)
+        // 1: original bytes; 2: legacy/unknown source; 3: original withheld.
+        listOf(1 to 1, 2 to 0, 3 to 2).forEach { (id, source) ->
+            db.exec(
+                "INSERT INTO media_analysis (media_id, size_bytes, date_modified_seconds, full_hash, hash_failed, hash_source, " +
+                    "visual_state, updated_at_millis) VALUES ($id, 100, 0, 'F', 0, $source, 1, 1)",
+            )
+        }
+        val rows = db.query(SmartQueries.rows()) {
+            listOf(getLong(0), if (isNull(columnIndex("full_hash"))) null else getText(columnIndex("full_hash")), getLong(columnIndex("hash_source")))
+        }.sortedBy { it[0] as Long }
+        assertEquals(listOf(listOf(1L, "F", 1L), listOf(2L, null, 0L), listOf(3L, null, 2L)), rows)
     }
 
     private fun androidx.sqlite.SQLiteStatement.columnIndex(name: String): Int =
@@ -113,7 +130,7 @@ class SmartAnalysisTest {
                 id, type, "content://x/$id", "f$id.jpg", size, taken, added, 0, 1, "b", path,
                 if (type == MediaType.IMAGE) "image/jpeg" else "video/mp4", 100, 100, duration,
             ),
-            fullHash = hash, dhash = dhash, sharpness = sharpness, luminance = luminance, visualState = visual,
+            fullHash = hash, hashSource = if (hash != null) 1 else null, dhash = dhash, sharpness = sharpness, luminance = luminance, visualState = visual,
             isPhoto = photo, isScreenshot = screenshot, isRecording = false, isKept = kept, isStaged = staged,
         )
     }

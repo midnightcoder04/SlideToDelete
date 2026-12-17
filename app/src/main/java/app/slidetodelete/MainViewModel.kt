@@ -6,7 +6,10 @@ import androidx.lifecycle.viewModelScope
 import app.slidetodelete.data.access.AccessRepository
 import app.slidetodelete.data.media.MediaIndexScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
+import app.slidetodelete.navigation.AppRoute
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
@@ -28,6 +31,19 @@ class MainViewModel @Inject constructor(
         combine(accessRepository.resolved, accessRepository.state) { resolved, state ->
             if (!resolved) RootUiState.Loading else RootUiState.Ready(state.media.hasAccess)
         }.stateIn(viewModelScope, SharingStarted.Eagerly, RootUiState.Loading)
+
+    private val _pendingRoute = MutableStateFlow<AppRoute?>(null)
+
+    /** A screen to open once (from a notification); cleared by [onPendingRouteHandled]. */
+    val pendingRoute: StateFlow<AppRoute?> = _pendingRoute.asStateFlow()
+
+    fun openRoute(route: AppRoute) {
+        _pendingRoute.value = route
+    }
+
+    fun onPendingRouteHandled() {
+        _pendingRoute.value = null
+    }
 
     /**
      * Grants can change in system settings while we are in the background (and on Android 14+ the

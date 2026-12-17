@@ -38,6 +38,7 @@ import app.slidetodelete.data.analysis.AnalysisProgress
 import app.slidetodelete.data.smart.SmartCard
 import app.slidetodelete.flavor.FlavorUi
 import app.slidetodelete.navigation.AppRoute
+import app.slidetodelete.ui.access.OriginalMediaAccessEffect
 import app.slidetodelete.ui.access.rememberFolderPicker
 import app.slidetodelete.ui.components.formatItemCount
 import app.slidetodelete.ui.components.formatSize
@@ -55,6 +56,7 @@ fun SmartHubRoute(
         onPauseOrDispose { }
     }
     val pickFolder = rememberFolderPicker(viewModel::onFolderPicked)
+    OriginalMediaAccessEffect(needed = viewModel.needsOriginalAccess(), onResult = viewModel::onOriginalAccessResult)
     SmartHubScreen(
         state = state,
         onBack = onBack,

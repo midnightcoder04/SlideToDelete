@@ -43,7 +43,15 @@ sealed interface AppRoute {
     @Serializable data class SmartFiles(val card: String) : AppRoute
 
     // Phase 5
-    @Serializable data object Compress : AppRoute
+    /**
+     * Compression: candidates ranked by estimated savings, the queue and finished results. [selectionSet] is a
+     * `smart_set_member` key of items handed over from Browse or a smart cleanup view, shown pre-selected.
+     */
+    @Serializable data class Compress(val selectionSet: String? = null) : AppRoute
+
+    /** Installed apps by size and last use (needs usage access). */
     @Serializable data object UnusedApps : AppRoute
+
+    /** Treemap of storage by folder or type. */
     @Serializable data object StorageMap : AppRoute
 }

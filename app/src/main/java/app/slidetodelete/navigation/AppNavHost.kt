@@ -1,18 +1,18 @@
 package app.slidetodelete.navigation
 
-import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
-import androidx.navigation.NavGraphBuilder
+import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import app.slidetodelete.R
+import app.slidetodelete.feature.apps.AppsRoute
 import app.slidetodelete.feature.browse.BrowseRoute
+import app.slidetodelete.feature.map.StorageMapRoute
+import app.slidetodelete.feature.compress.CompressRoute
 import app.slidetodelete.feature.browse.FoldersRoute
 import app.slidetodelete.feature.home.HomeRoute
 import app.slidetodelete.feature.home.OnboardingRoute
-import app.slidetodelete.feature.placeholder.PlaceholderScreen
 import app.slidetodelete.feature.settings.SettingsRoute
 import app.slidetodelete.feature.smart.FilesCleanupRoute
 import app.slidetodelete.feature.smart.SmartHubRoute
@@ -26,6 +26,8 @@ import app.slidetodelete.feature.trash.TrashRoute
 @Composable
 fun AppNavHost(
     startDestination: AppRoute,
+    pendingRoute: AppRoute? = null,
+    onPendingRouteHandled: () -> Unit = {},
     navController: NavHostController = rememberNavController(),
 ) {
     NavHost(navController = navController, startDestination = startDestination) {
@@ -62,6 +64,7 @@ fun AppNavHost(
                 onOpenDeck = { deck -> navController.navigate(AppRoute.SwipeDeck(deck.key)) },
                 onReview = { navController.navigate(AppRoute.Review) },
                 onFolders = { navController.navigate(AppRoute.Folders) },
+                onCompress = { set -> navController.navigate(AppRoute.Compress(selectionSet = set)) },
             )
         }
         composable<AppRoute.Folders> {
@@ -98,16 +101,20 @@ fun AppNavHost(
         }
         with(FlavorUi) { flavorDestinations(navController) }
 
-        // Later phases replace these placeholders with their feature screens.
-        placeholder<AppRoute.Compress>(R.string.feature_compress_title, navController)
-        placeholder<AppRoute.UnusedApps>(R.string.feature_apps_title, navController)
-        placeholder<AppRoute.StorageMap>(R.string.feature_map_title, navController)
+        composable<AppRoute.Compress> { CompressRoute(onBack = { navController.popBackStack() }) }
+        composable<AppRoute.UnusedApps> { AppsRoute(onBack = { navController.popBackStack() }) }
+        composable<AppRoute.StorageMap> {
+            StorageMapRoute(
+                onBack = { navController.popBackStack() },
+                onNavigate = { route -> navController.navigate(route) },
+            )
+        }
     }
-}
-
-private inline fun <reified T : AppRoute> NavGraphBuilder.placeholder(
-    @StringRes title: Int,
-    navController: NavHostController,
-) {
-    composable<T> { PlaceholderScreen(title = title, onBack = { navController.popBackStack() }) }
+    // Runs after the graph is set: a screen requested from outside (a notification), opened once.
+    LaunchedEffect(pendingRoute) {
+        if (pendingRoute != null) {
+            navController.navigate(pendingRoute) { launchSingleTop = true }
+            onPendingRouteHandled()
+        }
+    }
 }

@@ -10,7 +10,8 @@ import androidx.room.PrimaryKey
  * rows, so nothing is reused after a file changes. Rows whose media left the index are pruned by the analyzer.
  *
  * Hashes are computed lazily: [partialHash] only for items that share their size with another item,
- * [fullHash] only for items that also share the partial hash. A duplicate is only ever claimed on [fullHash].
+ * [fullHash] only for items that also share the partial hash. A duplicate is only ever claimed on [fullHash], and
+ * only when [hashSource] is `HashSource.ORIGINAL` (schema v5: hashes of location-redacted bytes are not trusted).
  */
 @Entity(tableName = "media_analysis")
 data class MediaAnalysisEntity(
@@ -21,6 +22,8 @@ data class MediaAnalysisEntity(
     @ColumnInfo(name = "full_hash") val fullHash: String? = null,
     /** Reading the content failed for this stamp; not retried until the file changes. */
     @ColumnInfo(name = "hash_failed") val hashFailed: Boolean = false,
+    /** One of `HashSource`; added in schema v5, where every older hash was wiped. */
+    @ColumnInfo(name = "hash_source", defaultValue = "0") val hashSource: Int = 0,
     /** One of [VisualState]. */
     @ColumnInfo(name = "visual_state") val visualState: Int = VisualState.PENDING,
     /** 64-bit difference hash; null for non-photos, failures and flat images (no usable structure). */

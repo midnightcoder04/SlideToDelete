@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.provider.MediaStore
 import android.util.Size
 import androidx.core.graphics.scale
 import androidx.core.net.toUri
@@ -39,10 +40,31 @@ class MediaContentReader @Inject constructor(
         }
     }
 
-    fun partialHash(uri: String): String? = withSource(uri) { ContentHasher.partialHash(it) }
+    /**
+     * Hashes read the original bytes (`MediaStore.setRequireOriginal`), never the location-redacted view Android
+     * serves without ACCESS_MEDIA_LOCATION. If the original is refused the item is reported as
+     * [HashRead.OriginalUnavailable] rather than hashed from redacted bytes.
+     */
+    fun partialHash(uri: String): HashRead = hashOriginal(uri) { ContentHasher.partialHash(it) }
 
-    fun fullHash(uri: String, checkCancelled: () -> Unit): String? =
-        withSource(uri) { ContentHasher.fullHash(it, checkCancelled) }
+    fun fullHash(uri: String, checkCancelled: () -> Unit): HashRead =
+        hashOriginal(uri) { ContentHasher.fullHash(it, checkCancelled) }
+
+    private fun hashOriginal(uri: String, hash: (ByteSource) -> String): HashRead {
+        val original = try {
+            MediaStore.setRequireOriginal(uri.toUri())
+        } catch (_: IllegalArgumentException) {
+            return HashRead.Failed // Not a MediaStore item.
+        }
+        return try {
+            withSource(original, hash)?.let { HashRead.Hashed(it) } ?: HashRead.Failed
+        } catch (_: UnsupportedOperationException) {
+            // MediaProvider refuses requireOriginal without ACCESS_MEDIA_LOCATION.
+            HashRead.OriginalUnavailable
+        } catch (_: SecurityException) {
+            HashRead.OriginalUnavailable
+        }
+    }
 
     /**
      * Prefers MediaStore's cached thumbnail (cheap, already downscaled); falls back to a sampled decode of the
@@ -96,8 +118,9 @@ class MediaContentReader @Inject constructor(
         return current
     }
 
-    private fun <T> withSource(uri: String, block: (ByteSource) -> T): T? = try {
-        resolver.openFileDescriptor(uri.toUri(), "r")?.use { pfd ->
+    /** Opens [uri] read-only. IO failures give null; SecurityException and UnsupportedOperationException propagate. */
+    private fun <T> withSource(uri: android.net.Uri, block: (ByteSource) -> T): T? = try {
+        resolver.openFileDescriptor(uri, "r")?.use { pfd ->
             FileInputStream(pfd.fileDescriptor).use { stream ->
                 val channel = stream.channel
                 val source = object : ByteSource {
@@ -109,8 +132,6 @@ class MediaContentReader @Inject constructor(
             }
         }
     } catch (_: IOException) {
-        null
-    } catch (_: SecurityException) {
         null
     } catch (_: IllegalArgumentException) {
         null

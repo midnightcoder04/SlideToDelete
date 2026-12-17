@@ -1,6 +1,7 @@
 package app.slidetodelete.data.analysis
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -92,5 +93,56 @@ class DuplicateHashingTest {
         assertEquals(setOf(1L, 2L, 3L), needFull)
         entries = entries.map { if (it.id in needFull) it.copy(fullHash = ContentHasher.fullHash(ByteArraySource(files.getValue(it.id)))) else it }
         assertEquals(listOf(listOf(1L, 2L)), DuplicateGrouper.groups(entries))
+    }
+
+    // --- Carry-over: duplicates only on original (unredacted) bytes --------------------------------
+
+    @Test fun onlyHashesOfOriginalBytesCanClaimADuplicate() {
+        val entries = listOf(
+            HashEntry(1, 100, "p", "F", source = HashSource.ORIGINAL),
+            HashEntry(2, 100, "p", "F", source = HashSource.NONE), // legacy hash: possibly of redacted bytes
+            HashEntry(3, 100, "p", "F", source = HashSource.UNAVAILABLE),
+        )
+        assertTrue(DuplicateGrouper.groups(entries).isEmpty())
+        assertTrue(DuplicateEligibility.canClaimDuplicate(entries[0]))
+        assertFalse(DuplicateEligibility.canClaimDuplicate(entries[1]))
+        assertFalse(DuplicateEligibility.canClaimDuplicate(entries[2]))
+        val withSecondOriginal = entries + HashEntry(4, 100, "p", "F", source = HashSource.ORIGINAL)
+        assertEquals(listOf(listOf(1L, 4L)), DuplicateGrouper.groups(withSecondOriginal))
+    }
+
+    @Test fun withheldItemsAreNeitherReadNorMatchedButAreCounted() {
+        val entries = listOf(
+            HashEntry(1, 100, null, null, source = HashSource.UNAVAILABLE),
+            HashEntry(2, 100, null, null, source = HashSource.UNAVAILABLE),
+            HashEntry(3, 200, null, null, source = HashSource.UNAVAILABLE), // unique size: could not be a duplicate anyway
+            HashEntry(4, 300, "p", null, source = HashSource.ORIGINAL),
+            HashEntry(5, 300, null, null, source = HashSource.UNAVAILABLE),
+        )
+        assertTrue(DuplicateGrouper.needingPartial(entries).isEmpty())
+        assertTrue(DuplicateGrouper.needingFull(entries).isEmpty())
+        assertTrue(DuplicateGrouper.groups(entries).isEmpty())
+        assertEquals(listOf(1L, 2L, 5L), DuplicateEligibility.unverifiable(entries))
+    }
+
+    @Test fun redactedBytesAreNeverHashedAndWithheldRowsAreRetriedOnceAccessExists() {
+        assertFalse(DuplicateEligibility.mayRead(originalAvailable = false))
+        assertTrue(DuplicateEligibility.mayRead(originalAvailable = true))
+        assertTrue(DuplicateEligibility.needsRetry(HashSource.UNAVAILABLE, originalAvailable = true))
+        assertFalse(DuplicateEligibility.needsRetry(HashSource.UNAVAILABLE, originalAvailable = false))
+        assertFalse(DuplicateEligibility.needsRetry(HashSource.ORIGINAL, originalAvailable = true))
+        assertFalse(DuplicateEligibility.needsRetry(HashSource.NONE, originalAvailable = true))
+        assertEquals(HashSource.ORIGINAL, DuplicateEligibility.sourceFor(HashRead.Hashed("x")))
+        assertEquals(HashSource.UNAVAILABLE, DuplicateEligibility.sourceFor(HashRead.OriginalUnavailable))
+        assertEquals(HashSource.NONE, DuplicateEligibility.sourceFor(HashRead.Failed))
+    }
+
+    @Test fun twoFilesDifferingOnlyInLocationAreNotDuplicatesWhenReadInFull() {
+        // Simulates what redaction hides: identical except for a few GPS bytes in the header.
+        val original = bytes(200_000, 6)
+        val otherPlace = original.copyOf().also { it[40] = (it[40] + 1).toByte() }
+        val a = HashEntry(1, original.size.toLong(), ContentHasher.partialHash(ByteArraySource(original)), ContentHasher.fullHash(ByteArraySource(original)))
+        val b = HashEntry(2, otherPlace.size.toLong(), ContentHasher.partialHash(ByteArraySource(otherPlace)), ContentHasher.fullHash(ByteArraySource(otherPlace)))
+        assertTrue(DuplicateGrouper.groups(listOf(a, b)).isEmpty())
     }
 }

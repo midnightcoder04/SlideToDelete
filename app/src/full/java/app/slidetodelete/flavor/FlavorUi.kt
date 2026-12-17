@@ -88,6 +88,16 @@ object FlavorUi {
         }
     }
 
+    /** Storage map coverage line when the whole shared storage is scanned. */
+    @Composable
+    fun MapAllFilesNote() {
+        Text(
+            stringResource(R.string.map_coverage_all),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
     @Composable
     fun AllFilesPrompt(onClick: () -> Unit) {
         OutlinedButton(onClick = onClick) { Text(stringResource(R.string.all_files_prompt)) }

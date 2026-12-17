@@ -68,7 +68,7 @@ class SmartHubViewModel @Inject constructor(
     private val scheduler: MediaAnalysisScheduler,
     private val files: FilesRepository,
     private val grants: FolderGrantRepository,
-    access: AccessRepository,
+    private val access: AccessRepository,
     allFiles: AllFilesAccess,
     preferences: UserPreferencesRepository,
     mediaDao: MediaDao,
@@ -107,6 +107,14 @@ class SmartHubViewModel @Inject constructor(
             .onEach { scheduler.requestNow() }
             .launchIn(viewModelScope)
         scanFilesIfNeeded()
+    }
+
+    /** Media is readable but original bytes are not: ask for ACCESS_MEDIA_LOCATION (no extra dialog). */
+    fun needsOriginalAccess(): Boolean = access.hasMediaAccess() && !access.hasOriginalMediaAccess()
+
+    /** Withheld items are retried by the next analysis run once access exists. */
+    fun onOriginalAccessResult() {
+        viewModelScope.launch { scheduler.requestNow() }
     }
 
     fun pauseAnalysis() = scheduler.cancel()

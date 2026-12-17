@@ -19,4 +19,7 @@ object FlavorUi {
     @Suppress("UNUSED_PARAMETER")
     @Composable
     fun AllFilesPrompt(onClick: () -> Unit) = Unit
+
+    @Composable
+    fun MapAllFilesNote() = Unit
 }

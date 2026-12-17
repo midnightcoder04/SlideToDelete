@@ -43,8 +43,10 @@ fun SmartCard.bodyRes(): Int = when (this) {
 /** Label for a Browse filter chip showing a stored smart-cleanup result. */
 @Composable
 @ReadOnlyComposable
-fun smartSetLabel(setKey: String): String =
-    SmartCard.fromSetKey(setKey)?.let { stringResource(it.titleRes()) } ?: stringResource(R.string.feature_smart_title)
+fun smartSetLabel(setKey: String): String = when {
+    setKey.startsWith(app.slidetodelete.data.map.StorageMapRepository.SET_PREFIX) -> stringResource(R.string.feature_map_title)
+    else -> SmartCard.fromSetKey(setKey)?.let { stringResource(it.titleRes()) } ?: stringResource(R.string.feature_smart_title)
+}
 
 @StringRes
 fun ChatApp.labelRes(): Int = when (this) {

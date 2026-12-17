@@ -94,6 +94,7 @@ fun BrowseRoute(
     onOpenDeck: (DeckId) -> Unit,
     onReview: () -> Unit,
     onFolders: () -> Unit,
+    onCompress: (String) -> Unit,
     viewModel: BrowseViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -103,12 +104,14 @@ fun BrowseRoute(
     val resources = LocalResources.current
     val openDeck by rememberUpdatedState(onOpenDeck)
     val review by rememberUpdatedState(onReview)
+    val compress by rememberUpdatedState(onCompress)
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             val count = { n: Int -> NumberFormat.getIntegerInstance().format(n) }
             when (event) {
                 is BrowseEvent.OpenDeck -> openDeck(event.deckId)
+                is BrowseEvent.Compress -> compress(event.selectionSet)
                 is BrowseEvent.Share -> {
                     context.startActivity(shareIntent(event.batch.items, resources.getString(R.string.browse_share_title)))
                     if (event.batch.totalSelected > event.batch.items.size) {
@@ -160,6 +163,7 @@ fun BrowseRoute(
             onStage = viewModel::stageSelected,
             onKeep = viewModel::keepSelected,
             onShare = viewModel::shareSelected,
+            onCompress = viewModel::compressSelected,
             onSwipe = viewModel::swipeThisFilter,
             onSave = viewModel::saveFilter,
             onApplySaved = viewModel::applySaved,
@@ -186,6 +190,7 @@ class BrowseActions(
     val onStage: () -> Unit,
     val onKeep: () -> Unit,
     val onShare: () -> Unit,
+    val onCompress: () -> Unit,
     val onSwipe: () -> Unit,
     val onSave: (String) -> Unit,
     val onApplySaved: (SavedFilter) -> Unit,
@@ -655,6 +660,9 @@ private fun SelectionBar(state: BrowseUiState, actions: BrowseActions) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = actions.onShare, enabled = enabled) {
                     Icon(painterResource(R.drawable.ic_share), contentDescription = stringResource(R.string.browse_action_share))
+                }
+                IconButton(onClick = actions.onCompress, enabled = enabled) {
+                    Icon(painterResource(R.drawable.ic_compress), contentDescription = stringResource(R.string.browse_action_compress))
                 }
                 OutlinedButton(onClick = actions.onKeep, enabled = enabled, modifier = Modifier.weight(1f)) {
                     Text(stringResource(R.string.browse_action_keep), maxLines = 1)

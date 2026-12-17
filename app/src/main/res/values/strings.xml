@@ -15,7 +15,6 @@
     <string name="action_delete">Delete</string>
     <string name="action_save">Save</string>
     <string name="action_apply">Apply</string>
-    <string name="coming_soon_body">This part of SlideToDelete is not built yet. It will arrive in a later update.</string>
 
     <!-- Size units: %1$s is a localised number -->
     <string name="size_b">%1$s B</string>
@@ -513,7 +512,15 @@
     <string name="smart_chat_app_instagram">Instagram</string>
     <!-- %1$s app name, %2$s item count, %3$s size -->
     <string name="smart_chat_breakdown_row">%1$s · %2$s · %3$s</string>
-    <string name="smart_compress_soon">Compressing videos arrives in a later update.</string>
+    <string name="smart_compress_hint">Compressing keeps the video and makes the file smaller. You choose the quality and see the estimate before anything runs.</string>
+    <!-- %1$s item count, e.g. "3 videos" -->
+    <string name="smart_compress_selected">Compress %1$s…</string>
+    <!-- %1$s item count -->
+    <string name="smart_compress_all">Compress all %1$s…</string>
+    <plurals name="smart_duplicates_unverifiable">
+        <item quantity="one">%1$s of the same size could not be checked: Android withheld its original bytes, so it is not counted as a duplicate. Allow photo location access to include it.</item>
+        <item quantity="other">%1$s of the same size could not be checked: Android withheld their original bytes, so they are not counted as duplicates. Allow photo location access to include them.</item>
+    </plurals>
 
     <!-- Downloads and empty folders -->
     <string name="files_tab_apks">Installers</string>
@@ -594,4 +601,211 @@
     <!-- Browse: smart result filter chip -->
     <!-- %1$s smart cleanup card title -->
     <string name="browse_chip_smart">From: %1$s</string>
+
+    <!-- Browse: compress the selection -->
+    <string name="browse_action_compress">Compress</string>
+
+    <!-- Compression -->
+    <string name="compress_channel_name">Compression</string>
+    <string name="compress_channel_body">Progress and results of compressing videos and photos.</string>
+    <string name="compress_notification_title">Compressing</string>
+    <string name="compress_notification_preparing">Getting ready…</string>
+    <!-- %1$s file name, %2$s number of items left including this one -->
+    <string name="compress_notification_item_of">%1$s (%2$s left)</string>
+    <string name="compress_notification_stopped_title">Compression stopped</string>
+    <string name="compress_notification_low_space">Free space is low, so compression stopped before the next item. The remaining items are still queued; free some space and resume.</string>
+    <string name="compress_notification_paused">Compression is paused.</string>
+    <string name="compress_notification_done_title">Compression finished</string>
+    <!-- %1$s count, %2$s size saved -->
+    <plurals name="compress_notification_finished">
+        <item quantity="one">%1$s item compressed, %2$s saved. Open the app to deal with the original.</item>
+        <item quantity="other">%1$s items compressed, %2$s saved. Open the app to deal with the originals.</item>
+    </plurals>
+    <string name="compress_action_pause">Pause</string>
+    <string name="compress_action_resume">Resume</string>
+    <string name="compress_needs_location">Android is not letting SlideToDelete read photo and video location data. Without it a compressed copy would lose its location, so those items are skipped. Allow access to photo locations in the app\'s permission settings.</string>
+    <!-- %1$s item count, %2$s estimated saving -->
+    <string name="compress_start">Compress %1$s · save about %2$s</string>
+    <plurals name="compress_queued">
+        <item quantity="one">%1$s item queued</item>
+        <item quantity="other">%1$s items queued</item>
+    </plurals>
+    <string name="compress_queue_title">Queue</string>
+    <string name="compress_queue_paused">Paused.</string>
+    <string name="compress_queue_low_space">Stopped: free space is low. Free some space, then resume.</string>
+    <string name="compress_queue_waiting">Starting…</string>
+    <plurals name="compress_queue_waiting_count">
+        <item quantity="one">%1$s item waiting</item>
+        <item quantity="other">%1$s items waiting</item>
+    </plurals>
+    <string name="compress_queue_safety">Originals are never changed. A copy is written next to each one and checked before anything else happens. You can leave the app while this runs.</string>
+    <!-- %1$s count, %2$s size the copies save -->
+    <plurals name="compress_originals_waiting">
+        <item quantity="one">%1$s compressed copy is saved and checked. Move its original to the trash to free %2$s. You can restore it from the trash for 30 days.</item>
+        <item quantity="other">%1$s compressed copies are saved and checked. Move their originals to the trash to free %2$s. You can restore them from the trash for 30 days.</item>
+    </plurals>
+    <string name="compress_trash_originals">Move originals to trash</string>
+    <!-- %1$s count, %2$s size freed -->
+    <plurals name="compress_originals_trashed">
+        <item quantity="one">%1$s original moved to the trash, %2$s freed</item>
+        <item quantity="other">%1$s originals moved to the trash, %2$s freed</item>
+    </plurals>
+    <string name="compress_trash_cancelled">Nothing was moved to the trash.</string>
+    <string name="compress_nothing_to_trash">No originals are waiting. If a compressed copy was deleted, its original is kept.</string>
+    <string name="compress_results_title">Results</string>
+    <!-- %1$s total saved -->
+    <string name="compress_results_saved">Copies are %1$s smaller in total</string>
+    <string name="compress_clear_finished">Clear</string>
+    <!-- %1$s original size, %2$s new size, %3$s saved -->
+    <string name="compress_result_done">%1$s → %2$s (−%3$s)</string>
+    <string name="compress_original_waiting">original waiting for trash</string>
+    <string name="compress_original_trashed">original in trash</string>
+    <string name="compress_original_kept">original kept</string>
+    <!-- %1$s reason -->
+    <string name="compress_result_skipped">Skipped: %1$s</string>
+    <!-- %1$s reason -->
+    <string name="compress_result_failed">Failed: %1$s. The original is untouched.</string>
+    <string name="compress_result_cancelled">Cancelled. The original is untouched.</string>
+    <string name="compress_presets_title">Quality</string>
+    <string name="compress_video_quality">Videos</string>
+    <string name="compress_photo_quality">Photos</string>
+    <string name="compress_photo_max">Largest photo size</string>
+    <string name="compress_preset_balanced">Balanced</string>
+    <string name="compress_preset_smaller">Smaller</string>
+    <string name="compress_preset_smallest">Smallest</string>
+    <string name="compress_preset_balanced_body">Same resolution, lower bitrate.</string>
+    <string name="compress_preset_smaller_body">Up to 1080p, lower bitrate.</string>
+    <string name="compress_preset_smallest_body">Up to 720p, lowest bitrate.</string>
+    <string name="compress_photo_high">High (85)</string>
+    <string name="compress_photo_medium">Medium (75)</string>
+    <string name="compress_photo_low">Low (60)</string>
+    <string name="compress_photo_max_original">Keep size</string>
+    <!-- %1$s pixels on the long edge -->
+    <string name="compress_photo_max_px">%1$s px</string>
+    <string name="compress_originals_note_trash">After a copy is saved and checked, you can move its original to the trash (restorable for 30 days). Change this in Settings.</string>
+    <string name="compress_originals_note_keep">Originals are kept next to their compressed copies. Change this in Settings.</string>
+    <plurals name="compress_handed_over">
+        <item quantity="one">%1$s item handed over.</item>
+        <item quantity="other">%1$s items handed over.</item>
+    </plurals>
+    <plurals name="compress_handed_over_dropped">
+        <item quantity="one">%1$s is not listed: already small, not supported, or already compressed.</item>
+        <item quantity="other">%1$s are not listed: already small, not supported, or already compressed.</item>
+    </plurals>
+    <!-- %1$s count -->
+    <string name="compress_tab_videos">Videos (%1$s)</string>
+    <!-- %1$s count -->
+    <string name="compress_tab_photos">Photos (%1$s)</string>
+    <string name="compress_no_candidates">Nothing here would get meaningfully smaller with these settings.</string>
+    <!-- %1$s current size, %2$s estimated size -->
+    <string name="compress_estimate">%1$s → about %2$s</string>
+    <!-- %1$s estimated saving -->
+    <string name="compress_saving">−%1$s</string>
+    <string name="compress_skip_gone">the file is gone</string>
+    <string name="compress_skip_changed">the file changed after it was queued</string>
+    <string name="compress_skip_format">format not supported (only JPEG and PNG photos)</string>
+    <string name="compress_skip_animated">animated image</string>
+    <string name="compress_skip_motion">motion photo (the video part would be lost)</string>
+    <string name="compress_skip_transparency">has transparency</string>
+    <string name="compress_skip_small">already small</string>
+    <string name="compress_skip_not_worth">would not get meaningfully smaller</string>
+    <string name="compress_skip_not_smaller">the result was not at least 10 percent smaller, so it was discarded</string>
+    <string name="compress_skip_unreadable">could not be read</string>
+    <string name="compress_skip_hdr">HDR video this phone can neither keep as HDR nor convert without washed-out colours</string>
+    <string name="compress_skip_location">location data is not readable, so the copy would lose it</string>
+    <string name="compress_skip_folder">Android does not allow new files in this folder</string>
+    <string name="compress_fail_encoder">the encoder reported an error</string>
+    <string name="compress_fail_verify">the result did not pass the checks and was discarded</string>
+    <string name="compress_fail_write">the copy could not be saved</string>
+    <string name="compress_fail_interrupted">the app was stopped while compressing</string>
+    <string name="compress_fail_unexpected">something unexpected went wrong</string>
+
+    <!-- Settings: compression -->
+    <string name="settings_section_compression">Compression</string>
+    <string name="settings_compress_trash_originals">Offer to trash originals</string>
+    <string name="settings_compress_trash_originals_body">After a compressed copy is saved and checked, its original can be moved to the trash (restorable for 30 days). Off keeps both files.</string>
+
+    <!-- Unused and large apps -->
+    <string name="apps_access_title">Usage access</string>
+    <string name="apps_access_explain_1">To show how much space each app takes and when you last used it, Android asks you to turn on usage access for SlideToDelete.</string>
+    <string name="apps_access_explain_2">It is only used to read app sizes and last-used dates on this phone. Nothing leaves your phone: the app has no internet access.</string>
+    <string name="apps_access_explain_3">Android opens its Usage access page next. Find SlideToDelete there, turn it on, then come back. You can turn it off at any time.</string>
+    <string name="apps_access_open">Open settings</string>
+    <!-- %1$s number of apps, %2$s total size -->
+    <plurals name="apps_summary">
+        <item quantity="one">%1$s app · %2$s</item>
+        <item quantity="other">%1$s apps · %2$s</item>
+    </plurals>
+    <!-- %1$s total cache size -->
+    <string name="apps_cache_total">Cache across these apps: %1$s</string>
+    <string name="apps_cache_note">For information only. Android does not let one app clear another app\'s cache. You can clear an app\'s cache yourself from its Storage &amp; cache page.</string>
+    <string name="apps_sort">Sort</string>
+    <string name="apps_sort_size">Size</string>
+    <string name="apps_sort_last_used">Least recently used</string>
+    <string name="apps_sort_score">Large and unused</string>
+    <string name="apps_idle">Not used in</string>
+    <string name="apps_idle_any">Any time</string>
+    <!-- %1$s number of days -->
+    <string name="apps_idle_days">%1$s days</string>
+    <string name="apps_show_system">Show system apps</string>
+    <string name="apps_empty">No apps match these filters.</string>
+    <!-- %1$s app size, %2$s data size, %3$s cache size -->
+    <string name="apps_breakdown">App %1$s · Data %2$s (of which cache %3$s)</string>
+    <string name="apps_storage_note">Android has no direct link to another app\'s storage page: \"Clear cache or data\" opens the app\'s info page, then tap Storage &amp; cache.</string>
+    <string name="apps_storage">Clear cache or data</string>
+    <string name="apps_info">App info</string>
+    <string name="apps_uninstall">Uninstall</string>
+    <string name="apps_used_today">Used today</string>
+    <!-- %1$s number of days, %2$s date -->
+    <plurals name="apps_last_used">
+        <item quantity="one">Last used %1$s day ago (%2$s)</item>
+        <item quantity="other">Last used %1$s days ago (%2$s)</item>
+    </plurals>
+    <!-- %1$s install date -->
+    <string name="apps_no_use_recorded">No use recorded since install (%1$s)</string>
+
+    <!-- Storage map -->
+    <string name="map_rescan">Rescan</string>
+    <!-- %1$s number of folders scanned so far -->
+    <string name="map_scanning">Scanning… %1$s folders</string>
+    <string name="map_by_folder">By folder</string>
+    <string name="map_by_type">By type</string>
+    <string name="map_empty">Nothing to show here.</string>
+    <string name="map_open_browse">Open photos and videos in Browse</string>
+    <string name="map_largest">Largest files here</string>
+    <!-- %1$s file type -->
+    <string name="map_largest_kind">Largest %1$s here</string>
+    <!-- %1$s count, %2$s size -->
+    <string name="map_stage_selected">Stage %1$s for deletion · %2$s</string>
+    <!-- %1$s mapped size, %2$s used storage, %3$s percent -->
+    <string name="map_coverage_share">This map shows %1$s of the %2$s in use (%3$s%%).</string>
+    <!-- %1$s size -->
+    <string name="map_apps_bytes">Apps and their data: %1$s</string>
+    <!-- %1$s size -->
+    <string name="map_other_bytes">The rest, %1$s, is the system, other apps\' private files and files SlideToDelete cannot see.</string>
+    <!-- %1$s size -->
+    <string name="map_other_bytes_with_apps">The rest, %1$s, is apps and their data, the system, and files SlideToDelete cannot see. Allow usage access (Unused apps) to split out apps.</string>
+    <string name="map_coverage_media">Showing photos and videos. Add folders in Settings to include other files from them.</string>
+    <string name="map_coverage_folders">Showing photos and videos plus the folders you added in Settings.</string>
+    <string name="map_add_folders">Add folders</string>
+    <string name="map_root">Storage</string>
+    <string name="map_up">Up</string>
+    <string name="map_files_here">Files in this folder</string>
+    <string name="map_other_folders">Other folders</string>
+    <!-- %1$d number of tiles -->
+    <plurals name="map_treemap_description">
+        <item quantity="one">Storage map with %1$d area. Tap a folder to open it.</item>
+        <item quantity="other">Storage map with %1$d areas. Tap a folder to open it.</item>
+    </plurals>
+    <!-- %1$s type, %2$s size -->
+    <string name="map_legend_item">%1$s %2$s</string>
+    <!-- %1$s folder -->
+    <string name="map_not_stageable">%1$s · photo or video outside the media library, not stageable here</string>
+    <string name="map_kind_image">Images</string>
+    <string name="map_kind_video">Videos</string>
+    <string name="map_kind_audio">Audio</string>
+    <string name="map_kind_document">Documents</string>
+    <string name="map_kind_archive">Archives</string>
+    <string name="map_kind_apk">APKs</string>
+    <string name="map_kind_other">Other</string>
 </resources>

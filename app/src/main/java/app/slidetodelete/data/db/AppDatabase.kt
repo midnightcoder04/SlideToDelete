@@ -11,6 +11,8 @@ import androidx.room.RoomDatabase
  * - v3: adds custom_deck (saved browser filters, "swipe this filter" decks); see [Migration2To3].
  * - v4: adds media_analysis (cached smart-cleanup signals), smart_set_member (id-set results), staged_file
  *   (staged non-media files) and file_trash (app-managed trash records); see [Migration3To4].
+ * - v5: adds media_analysis.hash_source (hashes only trusted when read from original bytes; every older hash is
+ *   wiped) and compress_job (the compression queue); see [Migration4To5].
  */
 @Database(
     entities = [
@@ -24,8 +26,9 @@ import androidx.room.RoomDatabase
         SmartSetMemberEntity::class,
         StagedFileEntity::class,
         FileTrashEntity::class,
+        CompressJobEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
     autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
@@ -35,6 +38,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun browseDao(): BrowseDao
     abstract fun analysisDao(): AnalysisDao
     abstract fun fileDao(): FileDao
+    abstract fun compressDao(): CompressDao
 
     companion object {
         const val NAME = "slidetodelete.db"

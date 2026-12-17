@@ -2,6 +2,7 @@ package app.slidetodelete.feature.settings
 
 import android.content.ActivityNotFoundException
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,11 +10,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,6 +48,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.slidetodelete.R
 import app.slidetodelete.data.access.AccessStatus
 import app.slidetodelete.data.access.FolderGrant
+import app.slidetodelete.data.compress.CompressionSettings
+import app.slidetodelete.data.compress.OriginalHandling
+import app.slidetodelete.data.compress.PhotoMaxDimension
+import app.slidetodelete.data.compress.PhotoPreset
+import app.slidetodelete.data.compress.VideoPreset
+import app.slidetodelete.feature.compress.photoMaxLabel
+import app.slidetodelete.feature.compress.photoPresetLabel
+import app.slidetodelete.feature.compress.videoPresetLabel
 import app.slidetodelete.flavor.FlavorUi
 import app.slidetodelete.ui.access.rememberFolderPicker
 import app.slidetodelete.ui.components.formatItemCount
@@ -83,6 +95,7 @@ fun SettingsRoute(
             }
         },
         onResetKeeps = viewModel::resetAllKeeps,
+        compression = { CompressionSection(state.compression, viewModel::setCompression) },
     )
 }
 
@@ -96,6 +109,7 @@ fun SettingsScreen(
     onConfirmBeforeCommitChange: (Boolean) -> Unit,
     onOpenManageMedia: () -> Unit,
     onResetKeeps: () -> Unit,
+    compression: @Composable () -> Unit = {},
 ) {
     var confirmSkipTrash by rememberSaveable { mutableStateOf(false) }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
@@ -144,6 +158,9 @@ fun SettingsScreen(
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             folders()
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            compression()
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             SectionTitle(stringResource(R.string.settings_section_swipe))
@@ -325,5 +342,32 @@ private fun FolderAccessSection(
     )
     if (state.allFiles != AccessStatus.UNAVAILABLE) {
         FlavorUi.AllFilesSettingsRow(state.allFiles, onAllFiles)
+    }
+}
+
+/** Defaults for new compression batches and what happens to originals. */
+@Composable
+private fun CompressionSection(settings: CompressionSettings, onChange: ((CompressionSettings) -> CompressionSettings) -> Unit) {
+    SectionTitle(stringResource(R.string.settings_section_compression))
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(R.string.compress_video_quality), style = MaterialTheme.typography.labelLarge)
+        SettingsChips(VideoPreset.entries, settings.videoPreset, { stringResource(videoPresetLabel(it)) }) { p -> onChange { it.copy(videoPreset = p) } }
+        Text(stringResource(R.string.compress_photo_quality), style = MaterialTheme.typography.labelLarge)
+        SettingsChips(PhotoPreset.entries, settings.photoPreset, { stringResource(photoPresetLabel(it)) }) { p -> onChange { it.copy(photoPreset = p) } }
+        Text(stringResource(R.string.compress_photo_max), style = MaterialTheme.typography.labelLarge)
+        SettingsChips(PhotoMaxDimension.entries, settings.photoMaxDimension, { photoMaxLabel(it) }) { p -> onChange { it.copy(photoMaxDimension = p) } }
+    }
+    SwitchRow(
+        title = stringResource(R.string.settings_compress_trash_originals),
+        body = stringResource(R.string.settings_compress_trash_originals_body),
+        checked = settings.originals == OriginalHandling.TRASH,
+        onCheckedChange = { trash -> onChange { it.copy(originals = if (trash) OriginalHandling.TRASH else OriginalHandling.KEEP_BOTH) } },
+    )
+}
+
+@Composable
+private fun <T> SettingsChips(options: List<T>, selected: T, label: @Composable (T) -> String, onSelect: (T) -> Unit) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(options) { option -> FilterChip(selected = option == selected, onClick = { onSelect(option) }, label = { Text(label(option)) }) }
     }
 }

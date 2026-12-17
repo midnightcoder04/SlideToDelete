@@ -14,6 +14,34 @@
     <!-- Tier 1b (Android 12+, optional special access): lets trash/delete requests skip the per-batch
          confirmation dialog. Granted by the user in system settings; the app still uses the same request API. -->
     <uses-permission android:name="android.permission.MANAGE_MEDIA" />
+    <!-- Tier 1 companion: read original (unredacted) media bytes via MediaStore.setRequireOriginal, so duplicates
+         are only claimed on identical original bytes and compressed copies keep their GPS data. Granted together
+         with media access; requested alongside it. -->
+    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
+
+    <!-- Compression runs as WorkManager foreground work with a progress notification:
+         mediaProcessing on Android 15+, dataSync before. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
+    <!-- Android 13+: the compression progress/finished notifications. Asked when a batch is started. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Usage access (special access the user grants in system settings): app sizes and last-used dates for the
+         unused-apps view. Never granted automatically. -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+    <!-- Lets the unused-apps view open the system uninstall confirmation (ACTION_DELETE). The system always asks. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+
+    <!-- Package visibility for the unused-apps view: only apps with a launcher icon (no all-packages visibility permission). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
 
     <application
         android:name=".SlideToDeleteApp"
@@ -35,6 +63,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- WorkManager's foreground service hosts the compression worker. -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync|mediaProcessing"
+            tools:node="merge" />
+
+        <!-- Pause / cancel buttons of the compression notification; only reachable through our PendingIntents. -->
+        <receiver
+            android:name=".data.compress.CompressionActionReceiver"
+            android:exported="false" />
 
         <!-- WorkManager is initialised on demand by SlideToDeleteApp (Configuration.Provider) so Hilt can inject workers. -->
         <provider

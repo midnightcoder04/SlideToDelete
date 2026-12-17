@@ -11,6 +11,13 @@ object MediaPermissions {
     const val READ_MEDIA_VIDEO = "android.permission.READ_MEDIA_VIDEO"
     const val READ_MEDIA_VISUAL_USER_SELECTED = "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
 
+    /**
+     * Lets the app read media with its location metadata intact (`MediaStore.setRequireOriginal`). Without it
+     * Android 10+ hands out location-redacted bytes, which breaks exact-duplicate hashing and drops GPS data from
+     * compressed copies. It is granted together with media access but has to be requested explicitly.
+     */
+    const val ACCESS_MEDIA_LOCATION = "android.permission.ACCESS_MEDIA_LOCATION"
+
     private const val TIRAMISU = 33
     private const val UPSIDE_DOWN_CAKE = 34
 
@@ -21,11 +28,13 @@ object MediaPermissions {
     /**
      * Permissions to pass to the system request on [sdkInt]. On 14+ USER_SELECTED is requested too so
      * the system offers "Select photos" natively instead of falling back to compatibility mode; asking again
-     * while in the partial state re-opens the dialog where the user can pick "Allow all".
+     * while in the partial state re-opens the dialog where the user can pick "Allow all". ACCESS_MEDIA_LOCATION
+     * rides along: it adds no extra dialog and is what makes original (unredacted) bytes readable.
      */
     fun permissionsToRequest(sdkInt: Int): Array<String> =
         (fullAccessPermissions(sdkInt) +
-            if (sdkInt >= UPSIDE_DOWN_CAKE) listOf(READ_MEDIA_VISUAL_USER_SELECTED) else emptyList())
+            (if (sdkInt >= UPSIDE_DOWN_CAKE) listOf(READ_MEDIA_VISUAL_USER_SELECTED) else emptyList()) +
+            ACCESS_MEDIA_LOCATION)
             .toTypedArray()
 
     /**
