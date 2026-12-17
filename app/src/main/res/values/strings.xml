@@ -12,6 +12,9 @@
     <string name="action_reset">Reset</string>
     <string name="action_move_to_trash">Move to trash</string>
     <string name="action_delete_permanently">Delete permanently</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_save">Save</string>
+    <string name="action_apply">Apply</string>
     <string name="coming_soon_body">This part of SlideToDelete is not built yet. It will arrive in a later update.</string>
 
     <!-- Size units: %1$s is a localised number -->
@@ -54,6 +57,7 @@
     <string name="home_folders_title">Largest folders</string>
     <string name="home_folder_unknown">Unnamed folder</string>
     <string name="home_folder_details">%1$s · %2$s</string>
+    <string name="home_folders_see_all">See all</string>
 
     <string name="home_cleanup_title">Clean up</string>
 
@@ -89,6 +93,9 @@
     <string name="deck_section_quick">Quick decks</string>
     <string name="deck_section_folders">Folders</string>
     <string name="deck_section_months">Months</string>
+    <string name="deck_section_saved">Saved filters</string>
+    <!-- Title of a swipe deck opened from an unsaved browser filter -->
+    <string name="deck_custom_unsaved">Filtered items</string>
     <string name="deck_all">All photos and videos</string>
     <string name="deck_all_body">Newest first</string>
     <string name="deck_screenshots">Screenshots</string>
@@ -186,6 +193,154 @@
         <item quantity="other">Cancelled. %1$s items are still staged.</item>
     </plurals>
     <string name="review_failed">Could not remove the items. They are still staged.</string>
+
+    <!-- Viewer -->
+    <string name="viewer_details">Details</string>
+
+    <!-- Browser -->
+    <string name="browse_search">Search file names</string>
+    <string name="browse_search_hint">Search file names</string>
+    <string name="browse_search_close">Close search</string>
+    <string name="browse_sort">Sort</string>
+    <string name="browse_sort_largest">Largest first</string>
+    <string name="browse_sort_smallest">Smallest first</string>
+    <string name="browse_sort_newest">Newest first</string>
+    <string name="browse_sort_oldest">Oldest first</string>
+    <string name="browse_sort_name">Name (A to Z)</string>
+    <string name="browse_sort_longest">Longest videos first</string>
+    <string name="browse_sort_folder">Folder</string>
+    <string name="browse_group_headers">Group by month or folder</string>
+    <string name="browse_selected_option">Selected</string>
+    <string name="browse_layout">Layout</string>
+    <string name="browse_layout_list">List</string>
+    <plurals name="browse_layout_columns">
+        <item quantity="one">%1$d per row</item>
+        <item quantity="other">%1$d per row</item>
+    </plurals>
+    <string name="browse_menu_saved">Saved filters</string>
+    <string name="browse_menu_save">Save this filter</string>
+    <string name="browse_menu_folders">Folders by size</string>
+    <string name="browse_menu_select_all">Select all</string>
+    <string name="browse_counting">Counting</string>
+    <string name="browse_swipe_these">Swipe these</string>
+    <string name="browse_empty">No photos or videos found yet.</string>
+    <string name="browse_empty_filtered">Nothing matches these filters.</string>
+
+    <string name="browse_filters">Filters</string>
+    <!-- %1$d is the number of active filters -->
+    <string name="browse_filters_count">Filters (%1$d)</string>
+    <string name="browse_clear">Clear</string>
+    <string name="browse_clear_all">Clear filters</string>
+    <!-- %1$s is a filter name such as "Size" -->
+    <string name="browse_clear_filter">Clear %1$s filter</string>
+    <string name="browse_filter_type">Type</string>
+    <string name="browse_filter_size">Size</string>
+    <string name="browse_filter_date">Date</string>
+    <string name="browse_filter_folder">Folder</string>
+    <string name="browse_filter_duration">Video length</string>
+    <string name="browse_filter_resolution">Resolution</string>
+    <string name="browse_filter_visibility">Kept and staged</string>
+    <plurals name="browse_chip_types">
+        <item quantity="one">%1$d type</item>
+        <item quantity="other">%1$d types</item>
+    </plurals>
+    <plurals name="browse_chip_folders">
+        <item quantity="one">%1$s folder</item>
+        <item quantity="other">%1$s folders</item>
+    </plurals>
+    <string name="browse_chip_hiding_kept">Hiding kept</string>
+    <string name="browse_chip_hiding_staged">Hiding staged</string>
+    <string name="browse_chip_hiding_both">Hiding kept and staged</string>
+
+    <string name="browse_kind_photos">Photos</string>
+    <string name="browse_kind_videos">Videos</string>
+    <string name="browse_kind_screenshots">Screenshots</string>
+    <string name="browse_kind_screen_recordings">Screen recordings</string>
+    <string name="browse_kind_gifs">GIFs</string>
+    <string name="browse_type_hint">Photos and videos here exclude screenshots, screen recordings and GIFs; pick those separately.</string>
+
+    <!-- %1$s is a size or duration -->
+    <string name="browse_over">Over %1$s</string>
+    <string name="browse_under">Under %1$s</string>
+    <!-- A range: %1$s to %2$s -->
+    <string name="browse_range">%1$s – %2$s</string>
+    <string name="browse_size_min_mb">Min MB</string>
+    <string name="browse_size_max_mb">Max MB</string>
+
+    <string name="browse_date_last_7_days">Last 7 days</string>
+    <string name="browse_date_last_30_days">Last 30 days</string>
+    <string name="browse_date_older_6_months">Older than 6 months</string>
+    <string name="browse_date_older_1_year">Older than 1 year</string>
+    <string name="browse_date_older_2_years">Older than 2 years</string>
+    <string name="browse_date_year">Year</string>
+    <string name="browse_date_month">Month</string>
+    <string name="browse_date_custom">Pick dates</string>
+    <!-- %1$s is a date -->
+    <string name="browse_date_since">Since %1$s</string>
+    <string name="browse_date_until">Until %1$s</string>
+
+    <string name="browse_duration_under_10s">Under 10 seconds</string>
+    <string name="browse_duration_over_1m">Over 1 minute</string>
+    <string name="browse_duration_over_5m">Over 5 minutes</string>
+    <string name="browse_duration_min_s">Min seconds</string>
+    <string name="browse_duration_max_s">Max seconds</string>
+    <string name="browse_duration_hint">A video length filter shows videos only.</string>
+
+    <string name="browse_resolution_4k">4K and larger videos</string>
+    <string name="browse_resolution_large_photos">Photos of 20 MP or more</string>
+    <string name="browse_resolution_small_images">Images under 1 MP</string>
+
+    <string name="browse_show_kept">Show items you kept</string>
+    <string name="browse_show_staged">Show items staged for deletion</string>
+    <string name="browse_visibility_hint">Kept and staged items are marked with a badge.</string>
+    <string name="browse_folders_empty">No folders yet.</string>
+
+    <string name="browse_select_item">Select</string>
+    <string name="browse_cell_selected">Selected</string>
+    <string name="browse_cell_unselected">Not selected</string>
+    <string name="browse_badge_kept">Kept</string>
+    <string name="browse_badge_staged">Staged for deletion</string>
+    <plurals name="browse_selected_count">
+        <item quantity="one">%1$s selected</item>
+        <item quantity="other">%1$s selected</item>
+    </plurals>
+    <string name="browse_clear_selection">Clear selection</string>
+    <string name="browse_invert_selection">Invert selection</string>
+    <string name="browse_action_stage">Stage for deletion</string>
+    <string name="browse_action_keep">Keep</string>
+    <string name="browse_action_share">Share</string>
+    <string name="browse_share_title">Share</string>
+    <!-- %1$s shared count, %2$s selected count -->
+    <string name="browse_share_capped">Shared the first %1$s of %2$s items.</string>
+    <string name="browse_nothing_selected">None of the selected items are available any more.</string>
+    <plurals name="browse_staged_done">
+        <item quantity="one">%1$s item staged for deletion</item>
+        <item quantity="other">%1$s items staged for deletion</item>
+    </plurals>
+    <plurals name="browse_kept_done">
+        <item quantity="one">%1$s item marked as kept</item>
+        <item quantity="other">%1$s items marked as kept</item>
+    </plurals>
+
+    <string name="browse_save_title">Save filter</string>
+    <string name="browse_rename_title">Rename filter</string>
+    <string name="browse_save_name">Name</string>
+    <string name="browse_rename">Rename</string>
+    <!-- %1$s is the saved filter's name -->
+    <string name="browse_saved_done">Saved \"%1$s\". It is also in the swipe deck list.</string>
+    <string name="browse_saved_hint">Saved filters also appear as swipe decks.</string>
+    <string name="browse_saved_empty">No saved filters yet. Set up filters and a sort order, then save them here.</string>
+    <!-- %1$s is the saved filter's name -->
+    <string name="browse_delete_saved_title">Delete \"%1$s\"?</string>
+    <string name="browse_delete_saved_body">The filter and its swipe deck progress are removed. Items you already staged or kept from it stay as they are. No photos or videos are deleted.</string>
+
+    <!-- Folder overview -->
+    <string name="folders_title">Folders</string>
+    <!-- %1$s folder count, %2$s total size -->
+    <plurals name="folders_summary">
+        <item quantity="one">%1$s folder, %2$s</item>
+        <item quantity="other">%1$s folders, %2$s</item>
+    </plurals>
 
     <!-- Trash -->
     <string name="trash_empty">The trash is empty.</string>

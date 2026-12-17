@@ -100,10 +100,16 @@ fun DeckPickerScreen(
             items(state.builtIns, key = { it.id.key }) { entry ->
                 DeckRow(entry, deckTitle(entry.id), deckDescription(entry.id), onClick = { onOpenDeck(entry.id) })
             }
+            if (state.saved.isNotEmpty()) {
+                item(key = "saved-header") { SectionHeader(stringResource(R.string.deck_section_saved)) }
+                items(state.saved, key = { it.id.key }) { entry ->
+                    DeckRow(entry, deckTitle(entry.id, entry.label), entry.description, onClick = { onOpenDeck(entry.id) })
+                }
+            }
             if (state.folders.isNotEmpty()) {
                 item(key = "folders-header") { SectionHeader(stringResource(R.string.deck_section_folders)) }
                 items(state.folders, key = { it.id.key }) { entry ->
-                    DeckRow(entry, deckTitle(entry.id, entry.folderName), null, onClick = { onOpenDeck(entry.id) })
+                    DeckRow(entry, deckTitle(entry.id, entry.label), null, onClick = { onOpenDeck(entry.id) })
                 }
             }
             if (state.months.isNotEmpty()) {

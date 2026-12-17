@@ -8,7 +8,9 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
 import androidx.work.WorkManager
 import app.slidetodelete.data.db.AppDatabase
+import app.slidetodelete.data.db.BrowseDao
 import app.slidetodelete.data.db.MediaDao
+import app.slidetodelete.data.db.Migration2To3
 import app.slidetodelete.data.db.SwipeDao
 import dagger.Module
 import dagger.Provides
@@ -25,13 +27,18 @@ object AppModule {
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): AppDatabase =
-        Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME).build()
+        Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME)
+            .addMigrations(Migration2To3)
+            .build()
 
     @Provides
     fun provideMediaDao(db: AppDatabase): MediaDao = db.mediaDao()
 
     @Provides
     fun provideSwipeDao(db: AppDatabase): SwipeDao = db.swipeDao()
+
+    @Provides
+    fun provideBrowseDao(db: AppDatabase): BrowseDao = db.browseDao()
 
     @Provides
     fun provideClock(): Clock = Clock.systemDefaultZone()

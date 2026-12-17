@@ -8,6 +8,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import app.slidetodelete.R
+import app.slidetodelete.feature.browse.BrowseRoute
+import app.slidetodelete.feature.browse.FoldersRoute
 import app.slidetodelete.feature.home.HomeRoute
 import app.slidetodelete.feature.home.OnboardingRoute
 import app.slidetodelete.feature.placeholder.PlaceholderScreen
@@ -50,11 +52,24 @@ fun AppNavHost(
             )
         }
         composable<AppRoute.Review> { ReviewRoute(onBack = { navController.popBackStack() }) }
+        composable<AppRoute.Browse> {
+            BrowseRoute(
+                onBack = { navController.popBackStack() },
+                onOpenDeck = { deck -> navController.navigate(AppRoute.SwipeDeck(deck.key)) },
+                onReview = { navController.navigate(AppRoute.Review) },
+                onFolders = { navController.navigate(AppRoute.Folders) },
+            )
+        }
+        composable<AppRoute.Folders> {
+            FoldersRoute(
+                onBack = { navController.popBackStack() },
+                onOpenFolder = { bucketId -> navController.navigate(AppRoute.Browse(bucketId)) },
+            )
+        }
         composable<AppRoute.Trash> { TrashRoute(onBack = { navController.popBackStack() }) }
         composable<AppRoute.Settings> { SettingsRoute(onBack = { navController.popBackStack() }) }
 
         // Later phases replace these placeholders with their feature screens.
-        placeholder<AppRoute.Browse>(R.string.feature_browse_title, navController)
         placeholder<AppRoute.SmartCleanup>(R.string.feature_smart_title, navController)
         placeholder<AppRoute.Compress>(R.string.feature_compress_title, navController)
         placeholder<AppRoute.UnusedApps>(R.string.feature_apps_title, navController)

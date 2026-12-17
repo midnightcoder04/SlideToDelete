@@ -9,18 +9,19 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** Display name of a deck. [folderName] is used for folder decks. */
+/** Display name of a deck. [label] is the folder name for folder decks and the saved name for saved filters. */
 @Composable
 @ReadOnlyComposable
-fun deckTitle(deckId: DeckId, folderName: String? = null): String = when (deckId) {
+fun deckTitle(deckId: DeckId, label: String? = null): String = when (deckId) {
     DeckId.All -> stringResource(R.string.deck_all)
     DeckId.Screenshots -> stringResource(R.string.deck_screenshots)
     DeckId.Videos -> stringResource(R.string.deck_videos)
     DeckId.Largest -> stringResource(R.string.deck_largest)
     DeckId.Random -> stringResource(R.string.deck_random)
-    is DeckId.Folder -> folderName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.home_folder_unknown)
+    is DeckId.Folder -> label?.takeIf { it.isNotBlank() } ?: stringResource(R.string.home_folder_unknown)
     is DeckId.Month -> formatMonth(YearMonth.of(deckId.year, deckId.month))
-    is DeckId.Custom -> deckId.name
+    // Unsaved "swipe this filter" decks have no name of their own.
+    is DeckId.Custom -> label?.takeIf { it.isNotBlank() } ?: stringResource(R.string.deck_custom_unsaved)
 }
 
 /** One-line explanation of a built-in deck for the picker. */

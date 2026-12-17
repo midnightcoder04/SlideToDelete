@@ -23,7 +23,11 @@ sealed interface AppRoute {
     @Serializable data object Settings : AppRoute
 
     // Phase 3
-    @Serializable data object Browse : AppRoute
+    /** Filterable grid of the library, optionally opened pre-filtered to one folder ([bucketId]). */
+    @Serializable data class Browse(val bucketId: Long? = null) : AppRoute
+
+    /** Every folder by total size; opening one goes to [Browse] filtered to it. */
+    @Serializable data object Folders : AppRoute
 
     // Phase 4
     @Serializable data object SmartCleanup : AppRoute

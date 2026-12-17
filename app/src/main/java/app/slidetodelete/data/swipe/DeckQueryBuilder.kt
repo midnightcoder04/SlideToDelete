@@ -18,19 +18,49 @@ object DeckQueryBuilder {
     private const val NOT_LATER =
         "NOT EXISTS (SELECT 1 FROM swipe_action a WHERE a.media_id = m.id AND a.deck_key = ? AND a.decision = 'LATER')"
 
+    // The fragments below are fixed SQL; every user-supplied value is bound as an argument. Nullable columns
+    // are COALESCEd so a NOT(...) around them never turns into NULL and silently drops rows.
+
     // Screenshot folders across OEMs: DCIM/Screenshots/, Pictures/Screenshots/, or a bucket named so.
     // LIKE is case-insensitive for ASCII in SQLite.
-    private const val SCREENSHOTS = "(m.relative_path LIKE '%Screenshots/%' OR m.bucket_name LIKE 'Screenshots')"
+    private const val SCREENSHOTS =
+        "(COALESCE(m.relative_path, '') LIKE '%Screenshots/%' OR COALESCE(m.bucket_name, '') LIKE 'Screenshots')"
+
+    // Screen recordings: Samsung "DCIM/Screen recordings/", Xiaomi/OnePlus "ScreenRecorder"/"Screenrecords",
+    // Pixel "Screen_recording_YYYYMMDD_..." or "screen-YYYYMMDD-HHMMSS..." in Movies/.
+    private const val SCREEN_RECORDINGS =
+        "(COALESCE(m.relative_path, '') LIKE '%Screen recordings/%' OR COALESCE(m.relative_path, '') LIKE '%ScreenRecord%' " +
+            "OR COALESCE(m.bucket_name, '') LIKE 'Screen recordings' OR m.display_name LIKE 'Screen_recording%' " +
+            "OR m.display_name LIKE 'screen-________-______%')"
+
+    private const val ANIMATED = "(COALESCE(m.mime_type, '') = 'image/gif')"
+
+    private fun kindClause(kind: MediaKind): String = when (kind) {
+        MediaKind.PHOTO -> "(m.media_type = 'IMAGE' AND NOT $SCREENSHOTS AND NOT $ANIMATED)"
+        MediaKind.VIDEO -> "(m.media_type = 'VIDEO' AND NOT $SCREEN_RECORDINGS)"
+        MediaKind.SCREENSHOT -> "(m.media_type = 'IMAGE' AND $SCREENSHOTS)"
+        MediaKind.SCREEN_RECORDING -> "(m.media_type = 'VIDEO' AND $SCREEN_RECORDINGS)"
+        MediaKind.ANIMATED -> "(m.media_type = 'IMAGE' AND $ANIMATED)"
+    }
 
     // Multiplicative hashing modulo the prime 2^31-1 with a per-session multiplier: id -> id * k mod p is a
     // bijection whose order differs per k, giving a stable shuffle SQLite can sort by. ids are MediaStore row
     // ids (well below 2^32) and k < 2^31, so the product fits in a signed 64-bit integer.
     private const val RANDOM_ORDER = "((m.id * ?) % 2147483647), m.id"
 
-    /** WHERE fragment (without the keyword) for [filter]; "1" when it matches everything. */
+    /**
+     * WHERE fragment (without the keyword) for [filter]; "1" when it matches everything. Clauses appear in a
+     * fixed order and [SqlQuery.args] follow their placeholders left to right.
+     */
     fun filterClause(filter: MediaFilter): SqlQuery {
         val parts = mutableListOf<String>()
         val args = mutableListOf<Any>()
+        fun bound(sql: String, value: Any?) {
+            if (value != null) {
+                parts += sql
+                args += value
+            }
+        }
         if (filter.types.isNotEmpty()) {
             val sorted = filter.types.sortedBy { it.ordinal }
             parts += "m.media_type IN (${placeholders(sorted.size)})"
@@ -41,15 +71,26 @@ object DeckQueryBuilder {
             parts += "m.bucket_id IN (${placeholders(sorted.size)})"
             args.addAll(sorted)
         }
-        filter.dateFromMillis?.let {
-            parts += "${MediaSql.EFFECTIVE_DATE} >= ?"
-            args += it
-        }
-        filter.dateToMillis?.let {
-            parts += "${MediaSql.EFFECTIVE_DATE} < ?"
-            args += it
-        }
+        bound("${MediaSql.EFFECTIVE_DATE} >= ?", filter.dateFromMillis)
+        bound("${MediaSql.EFFECTIVE_DATE} < ?", filter.dateToMillis)
         if (filter.screenshotsOnly) parts += SCREENSHOTS
+        if (filter.kinds.isNotEmpty()) {
+            parts += filter.kinds.sortedBy { it.ordinal }.joinToString(" OR ", prefix = "(", postfix = ")", transform = ::kindClause)
+        }
+        bound("m.size_bytes >= ?", filter.minSizeBytes)
+        bound("m.size_bytes < ?", filter.maxSizeBytes)
+        bound("m.duration_millis >= ?", filter.minDurationMillis)
+        bound("m.duration_millis < ?", filter.maxDurationMillis)
+        // Multi-argument MAX() is NULL when either dimension is unknown, so unknown sizes never match.
+        bound("MAX(m.width, m.height) >= ?", filter.minLongEdgePx)
+        bound("m.width * m.height >= ?", filter.minPixels)
+        bound("(m.width > 0 AND m.height > 0 AND m.width * m.height < ?)", filter.maxPixels)
+        filter.nameContains?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            parts += "m.display_name LIKE ? ESCAPE '\\'"
+            args += "%" + escapeLike(it) + "%"
+        }
+        if (filter.excludeKept) parts += NOT_KEPT
+        if (filter.excludeStaged) parts += NOT_STAGED
         return SqlQuery(if (parts.isEmpty()) "1" else parts.joinToString(" AND "), args)
     }
 
@@ -57,7 +98,24 @@ object DeckQueryBuilder {
         DeckOrder.NEWEST -> SqlQuery("${MediaSql.EFFECTIVE_DATE} DESC, m.id DESC", emptyList())
         DeckOrder.OLDEST -> SqlQuery("${MediaSql.EFFECTIVE_DATE} ASC, m.id ASC", emptyList())
         DeckOrder.LARGEST -> SqlQuery("m.size_bytes DESC, m.id DESC", emptyList())
+        DeckOrder.SMALLEST -> SqlQuery("m.size_bytes ASC, m.id ASC", emptyList())
+        DeckOrder.NAME -> SqlQuery("m.display_name COLLATE NOCASE ASC, m.id ASC", emptyList())
+        // Images (no duration) sort after every video.
+        DeckOrder.LONGEST -> SqlQuery("COALESCE(m.duration_millis, -1) DESC, m.size_bytes DESC, m.id DESC", emptyList())
+        // Named folders A-Z, items without a folder last; newest first inside a folder.
+        DeckOrder.FOLDER -> SqlQuery(
+            "(m.bucket_name IS NULL), m.bucket_name COLLATE NOCASE ASC, m.bucket_id ASC, ${MediaSql.EFFECTIVE_DATE} DESC, m.id DESC",
+            emptyList(),
+        )
         DeckOrder.RANDOM -> SqlQuery(RANDOM_ORDER, listOf(randomMultiplier(randomSeed)))
+    }
+
+    /** Escapes LIKE wildcards so user text matches literally (used with `ESCAPE '\'`). */
+    internal fun escapeLike(text: String): String = buildString(text.length) {
+        for (c in text) {
+            if (c == '\\' || c == '%' || c == '_') append('\\')
+            append(c)
+        }
     }
 
     /** The next [limit] items to swipe in this deck's session, in deck order. */

@@ -5,17 +5,25 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,7 +48,11 @@ import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import app.slidetodelete.R
 import app.slidetodelete.data.media.MediaItem
 import app.slidetodelete.data.media.MediaType
+import app.slidetodelete.ui.components.formatSize
+import app.slidetodelete.util.DurationFormat
 import coil3.compose.AsyncImage
+import java.text.DateFormat
+import java.util.Date
 import androidx.media3.common.MediaItem as PlayerMediaItem
 
 /**
@@ -79,9 +91,13 @@ fun LoopingVideo(uri: String, muted: Boolean, modifier: Modifier = Modifier, pla
     )
 }
 
-/** Full-screen view of one item: pinch-zoom and pan for photos (double-tap toggles zoom), sound on for videos. */
+/**
+ * Full-screen view of one item: pinch-zoom and pan for photos (double-tap toggles zoom), sound on for videos.
+ * With [showDetails] an info button toggles a panel with the file's name, size, date, resolution and folder.
+ */
 @Composable
-fun FullScreenViewer(item: MediaItem, onDismiss: () -> Unit) {
+fun FullScreenViewer(item: MediaItem, onDismiss: () -> Unit, showDetails: Boolean = false) {
+    var detailsOpen by rememberSaveable(item.id) { mutableStateOf(showDetails) }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -91,12 +107,48 @@ fun FullScreenViewer(item: MediaItem, onDismiss: () -> Unit) {
                 MediaType.IMAGE -> ZoomableImage(item.uri, Modifier.fillMaxSize())
                 MediaType.VIDEO -> LoopingVideo(item.uri, muted = false, modifier = Modifier.fillMaxSize())
             }
-            FilledTonalIconButton(
-                onClick = onDismiss,
-                modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(12.dp),
-            ) {
-                Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.action_close))
+            Row(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(12.dp)) {
+                if (showDetails) {
+                    FilledTonalIconButton(onClick = { detailsOpen = !detailsOpen }) {
+                        Icon(painterResource(R.drawable.ic_info), contentDescription = stringResource(R.string.viewer_details))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
+                FilledTonalIconButton(onClick = onDismiss) {
+                    Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.action_close))
+                }
             }
+            if (showDetails && detailsOpen) {
+                MediaDetails(item, Modifier.align(Alignment.BottomCenter))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MediaDetails(item: MediaItem, modifier: Modifier = Modifier) {
+    val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.effectiveDateMillis))
+    val lines = buildList {
+        add(formatSize(item.sizeBytes))
+        add(date)
+        if (item.width != null && item.height != null && item.width > 0 && item.height > 0) {
+            add(stringResource(R.string.swipe_resolution, item.width, item.height))
+        }
+        item.durationMillis?.let { add(DurationFormat.format(it)) }
+        item.mimeType?.let { add(it) }
+    }
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(Color.Black.copy(alpha = 0.7f))
+            .safeDrawingPadding()
+            .padding(16.dp),
+    ) {
+        Text(item.displayName, color = Color.White, style = MaterialTheme.typography.titleMedium)
+        Text(lines.joinToString(" · "), color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
+        val folder = item.relativePath ?: item.bucketName
+        if (!folder.isNullOrBlank()) {
+            Text(folder, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall)
         }
     }
 }

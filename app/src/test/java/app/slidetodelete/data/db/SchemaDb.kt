@@ -1,0 +1,117 @@
+package app.slidetodelete.data.db
+
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.SQLiteStatement
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
+import app.slidetodelete.data.media.MediaType
+import app.slidetodelete.data.swipe.SqlQuery
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
+
+/**
+ * An in-memory SQLite database created from one of the Room schemas exported to app/schemas, so tests run the
+ * app's real SQL against the real tables. Unit tests run with the module directory as working directory.
+ */
+class SchemaDb(version: Int) : AutoCloseable {
+
+    val connection: SQLiteConnection = BundledSQLiteDriver().open(":memory:")
+
+    init {
+        create(connection, version)
+    }
+
+    override fun close() = connection.close()
+
+    fun exec(sql: String) = connection.execSQL(sql)
+
+    fun media(
+        id: Long,
+        type: MediaType = MediaType.IMAGE,
+        size: Long = 100,
+        takenMillis: Long? = 1_000_000L + id,
+        name: String = "IMG_$id.jpg",
+        bucketId: Long? = 1,
+        bucketName: String? = "Camera",
+        path: String? = "DCIM/Camera/",
+        mime: String? = if (type == MediaType.IMAGE) "image/jpeg" else "video/mp4",
+        width: Int? = 4000,
+        height: Int? = 3000,
+        durationMillis: Long? = null,
+        addedSeconds: Long = 500,
+        modifiedSeconds: Long = 0,
+    ) {
+        connection.prepare(
+            "INSERT INTO media_item (id, media_type, uri, display_name, size_bytes, date_taken_millis, date_added_seconds, " +
+                "date_modified_seconds, bucket_id, bucket_name, relative_path, mime_type, width, height, duration_millis) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ).use { st ->
+            st.bindLong(1, id)
+            st.bindText(2, type.name)
+            st.bindText(3, "content://media/external/images/media/$id")
+            st.bindText(4, name)
+            st.bindLong(5, size)
+            st.bindNullable(6, takenMillis)
+            st.bindLong(7, addedSeconds)
+            st.bindLong(8, modifiedSeconds)
+            st.bindNullable(9, bucketId)
+            st.bindNullable(10, bucketName)
+            st.bindNullable(11, path)
+            st.bindNullable(12, mime)
+            st.bindNullable(13, width?.toLong())
+            st.bindNullable(14, height?.toLong())
+            st.bindNullable(15, durationMillis)
+            st.step()
+        }
+    }
+
+    fun keep(id: Long, deck: String = "all") =
+        exec("INSERT INTO keep_decision (media_id, decided_at_millis, deck_key) VALUES ($id, 1, '$deck')")
+
+    fun stage(id: Long, deck: String = "all") =
+        exec("INSERT INTO staged_deletion (media_id, staged_at_millis, deck_key) VALUES ($id, 1, '$deck')")
+
+    /** First column of every row as a Long. */
+    fun longs(q: SqlQuery): List<Long> = query(q) { getLong(0) }
+
+    fun <T> query(q: SqlQuery, row: SQLiteStatement.() -> T): List<T> = connection.prepare(q.sql).use { st ->
+        q.args.forEachIndexed { i, a -> st.bindArg(i + 1, a) }
+        buildList { while (st.step()) add(st.row()) }
+    }
+
+    fun longs(sql: String): List<Long> = longs(SqlQuery(sql, emptyList()))
+
+    companion object {
+        fun schemaFile(version: Int) = File("schemas/app.slidetodelete.data.db.AppDatabase/$version.json")
+
+        /** Creates every table and index of the exported schema [version] in [connection]. */
+        fun create(connection: SQLiteConnection, version: Int) {
+            val schema = Json.parseToJsonElement(schemaFile(version).readText()).jsonObject.getValue("database").jsonObject
+            for (entity in schema.getValue("entities").jsonArray) {
+                val e = entity.jsonObject
+                val table = e.getValue("tableName").jsonPrimitive.content
+                connection.execSQL(e.getValue("createSql").jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+                e["indices"]?.jsonArray?.forEach {
+                    connection.execSQL(it.jsonObject.getValue("createSql").jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+                }
+            }
+        }
+
+        fun SQLiteStatement.bindArg(index: Int, arg: Any) = when (arg) {
+            is Long -> bindLong(index, arg)
+            is Int -> bindLong(index, arg.toLong())
+            is String -> bindText(index, arg)
+            else -> error("unexpected arg type ${arg::class}")
+        }
+
+        private fun SQLiteStatement.bindNullable(index: Int, value: Any?) = when (value) {
+            null -> bindNull(index)
+            is Long -> bindLong(index, value)
+            is String -> bindText(index, value)
+            else -> error("unexpected value type ${value::class}")
+        }
+    }
+}

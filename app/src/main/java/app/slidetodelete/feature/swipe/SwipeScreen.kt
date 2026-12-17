@@ -113,7 +113,7 @@ fun SwipeScreen(
             TopAppBar(
                 title = {
                     Text(
-                        state.deckId?.let { deckTitle(it, state.folderName) } ?: stringResource(R.string.feature_swipe_title),
+                        state.deckId?.let { deckTitle(it, state.label) } ?: stringResource(R.string.feature_swipe_title),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

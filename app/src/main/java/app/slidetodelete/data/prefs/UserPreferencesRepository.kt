@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -64,11 +65,23 @@ class UserPreferencesRepository @Inject constructor(
         }
     }
 
+    /** Browser layout: 0 for the list, otherwise the number of grid columns. */
+    val browseColumns: Flow<Int> = dataStore.data.map { it[Keys.BROWSE_COLUMNS] ?: DEFAULT_BROWSE_COLUMNS }
+
+    suspend fun setBrowseColumns(columns: Int) {
+        dataStore.edit { it[Keys.BROWSE_COLUMNS] = columns }
+    }
+
     private object Keys {
         val MEDIA_PERMISSION_REQUESTED = booleanPreferencesKey("media_permission_requested")
         val SKIP_TRASH = booleanPreferencesKey("skip_trash")
         val CONFIRM_BEFORE_COMMIT = booleanPreferencesKey("confirm_before_commit")
         val BYTES_FREED = longPreferencesKey("lifetime_bytes_freed")
         val ITEMS_REMOVED = longPreferencesKey("lifetime_items_removed")
+        val BROWSE_COLUMNS = intPreferencesKey("browse_columns")
+    }
+
+    companion object {
+        const val DEFAULT_BROWSE_COLUMNS = 4
     }
 }

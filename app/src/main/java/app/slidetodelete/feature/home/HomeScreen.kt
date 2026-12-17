@@ -130,7 +130,13 @@ fun HomeScreen(
             item(key = "storage") { StorageCard(state.storage) }
             item(key = "media") { MediaCard(state.media) }
             if (state.largestFolders.isNotEmpty()) {
-                item(key = "folders") { FoldersCard(state.largestFolders) }
+                item(key = "folders") {
+                    FoldersCard(
+                        folders = state.largestFolders,
+                        onOpenFolder = { bucketId -> onNavigate(AppRoute.Browse(bucketId)) },
+                        onSeeAll = { onNavigate(AppRoute.Folders) },
+                    )
+                }
             }
             item(key = "cleanup-header") {
                 Text(
@@ -263,14 +269,25 @@ private fun MediaRow(label: String, summary: TypeSummary) {
 }
 
 @Composable
-private fun FoldersCard(folders: List<FolderSummary>) {
+private fun FoldersCard(folders: List<FolderSummary>, onOpenFolder: (Long) -> Unit, onSeeAll: () -> Unit) {
     Card {
         Column(Modifier.padding(16.dp)) {
-            Text(stringResource(R.string.home_folders_title), style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.home_folders_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onSeeAll) { Text(stringResource(R.string.home_folders_see_all)) }
+            }
             folders.forEach { folder ->
+                val bucketId = folder.bucketId
                 Row(
-                    Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .then(if (bucketId != null) Modifier.clickable { onOpenFolder(bucketId) } else Modifier)
+                        .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AsyncImage(

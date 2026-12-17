@@ -7,15 +7,30 @@ import java.time.ZoneId
 /** What a swipe does to an item. */
 enum class SwipeDecision { DELETE, KEEP, LATER }
 
-/** Order in which a deck presents its items. Every order has a deterministic tie-break on id. */
-enum class DeckOrder { NEWEST, OLDEST, LARGEST, RANDOM }
+/**
+ * Order in which a deck (or the browser) presents its items. Every order has a deterministic tie-break on id.
+ * Not persisted by ordinal; saved filters store the name, so new orders may be appended.
+ */
+enum class DeckOrder { NEWEST, OLDEST, LARGEST, RANDOM, SMALLEST, NAME, LONGEST, FOLDER }
 
 /**
- * Which indexed items a deck contains. Empty sets mean "no restriction". Dates are compared against the
- * item's effective date (date taken, else modified, else added) as epoch millis, [dateFromMillis] inclusive
- * and [dateToMillis] exclusive.
+ * Content kinds the browser filters on. Selected kinds are OR-ed together. They partition the library:
+ * [PHOTO] is every image that is neither a screenshot nor animated, [VIDEO] every video that is not a
+ * screen recording. Screenshots and screen recordings are recognised by folder or file name, animated
+ * images by MIME type (GIF only; animated WebP/HEIF cannot be told apart from the MIME type).
+ */
+enum class MediaKind { PHOTO, VIDEO, SCREENSHOT, SCREEN_RECORDING, ANIMATED }
+
+/**
+ * Which indexed items a deck (or the browser) contains. Every field is an independent restriction and they
+ * are AND-ed; empty sets and nulls mean "no restriction". Lower bounds are inclusive, upper bounds exclusive.
  *
- * Phase 3's browser builds one of these from its filter UI and feeds it in as a [DeckId.Custom] deck.
+ * Dates are compared against the item's effective date (date taken, else modified, else added) as epoch
+ * millis. Duration bounds only match videos (images have no duration). Pixel and edge bounds only match
+ * items whose dimensions are known.
+ *
+ * The browser builds one of these from its saved-filter spec (`data/browse/FilterSpec`) and feeds it in as a
+ * [DeckId.Custom] deck.
  */
 data class MediaFilter(
     val types: Set<MediaType> = emptySet(),
@@ -23,6 +38,23 @@ data class MediaFilter(
     val dateFromMillis: Long? = null,
     val dateToMillis: Long? = null,
     val screenshotsOnly: Boolean = false,
+    /** OR-ed content kinds. */
+    val kinds: Set<MediaKind> = emptySet(),
+    val minSizeBytes: Long? = null,
+    val maxSizeBytes: Long? = null,
+    val minDurationMillis: Long? = null,
+    val maxDurationMillis: Long? = null,
+    /** Longer of width and height, e.g. 3840 for 4K. */
+    val minLongEdgePx: Int? = null,
+    /** width × height. */
+    val minPixels: Long? = null,
+    val maxPixels: Long? = null,
+    /** Case-insensitive (ASCII) substring of the file name; matched literally, wildcards are escaped. */
+    val nameContains: String? = null,
+    /** Leave out items the user chose to keep. Deck queues always do this regardless. */
+    val excludeKept: Boolean = false,
+    /** Leave out items already staged for deletion. Deck queues always do this regardless. */
+    val excludeStaged: Boolean = false,
 )
 
 /** A deck's contents and order, resolved from its [DeckId]. */
@@ -54,9 +86,9 @@ sealed interface DeckId {
     }
 
     /**
-     * An arbitrary filter with an explicit order, for Phase 3's "swipe this filter". [name] is a caller-chosen
-     * stable identifier (e.g. a saved filter's id); the definition itself is supplied by the caller, see
-     * [DeckId.definition]. Not produced by any Phase 2 screen.
+     * An arbitrary filter with an explicit order. [name] identifies a row in the `custom_deck` table:
+     * `saved:<uuid>` for a named saved filter, `filter:<hash>` for an unsaved "swipe this filter" deck. The
+     * definition is looked up by `DeckResolver`, not by [DeckId.definition].
      */
     data class Custom(val name: String) : DeckId {
         override val key get() = "$CUSTOM_PREFIX$name"
@@ -91,8 +123,8 @@ sealed interface DeckId {
 
 /**
  * Resolves the filter and order for a built-in deck. Month boundaries use [zone] so they match the month
- * labels the picker groups by. [Custom] decks have no built-in definition and return null; their owner
- * (Phase 3) supplies one.
+ * labels the picker groups by. [DeckId.Custom] decks are stored in the database and return null here; use
+ * `DeckResolver`, which handles every kind of deck.
  */
 fun DeckId.definition(zone: ZoneId): DeckDefinition? = when (this) {
     DeckId.All -> DeckDefinition(this, MediaFilter(), DeckOrder.NEWEST)
