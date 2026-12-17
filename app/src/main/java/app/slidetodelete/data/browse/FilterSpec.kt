@@ -123,6 +123,11 @@ data class FilterSpec(
     val nameQuery: String = "",
     val hideKept: Boolean = false,
     val hideStaged: Boolean = false,
+    /**
+     * Restricts to a stored smart-cleanup result (`smart_set_member.set_key`, e.g. "smart:duplicates"). Null for
+     * ordinary filters, and then omitted from the JSON, so existing saved filters and deck hashes are unchanged.
+     */
+    val smartSet: String? = null,
 ) {
     val sizePreset: SizePreset? get() = SizePreset.entries.firstOrNull { it.minBytes == minSizeBytes && maxSizeBytes == null }
     val durationPreset: DurationPreset?
@@ -135,7 +140,7 @@ data class FilterSpec(
     val activeCount: Int
         get() = listOf(
             kinds.isNotEmpty(), hasSize, !date.isEmpty, bucketIds.isNotEmpty(), hasDuration, resolution != null,
-            nameQuery.isNotBlank(), hideKept || hideStaged,
+            nameQuery.isNotBlank(), hideKept || hideStaged, smartSet != null,
         ).count { it }
 
     fun toMediaFilter(now: Instant, zone: ZoneId): MediaFilter {
@@ -158,6 +163,7 @@ data class FilterSpec(
             minPixels = if (resolution == ResolutionPreset.PHOTO_LARGE) LARGE_PHOTO_PIXELS else null,
             maxPixels = if (resolution == ResolutionPreset.IMAGE_SMALL) SMALL_IMAGE_PIXELS else null,
             nameContains = nameQuery.trim().ifEmpty { null },
+            smartSetKey = smartSet,
             excludeKept = hideKept,
             excludeStaged = hideStaged,
         )

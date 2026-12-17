@@ -72,6 +72,13 @@ class UserPreferencesRepository @Inject constructor(
         dataStore.edit { it[Keys.BROWSE_COLUMNS] = columns }
     }
 
+    /** Set once the user opened smart cleanup; from then on analysis also catches up in the background. */
+    val smartAnalysisEnabled: Flow<Boolean> = dataStore.data.map { it[Keys.SMART_ANALYSIS_ENABLED] ?: false }
+
+    suspend fun setSmartAnalysisEnabled() {
+        dataStore.edit { it[Keys.SMART_ANALYSIS_ENABLED] = true }
+    }
+
     private object Keys {
         val MEDIA_PERMISSION_REQUESTED = booleanPreferencesKey("media_permission_requested")
         val SKIP_TRASH = booleanPreferencesKey("skip_trash")
@@ -79,6 +86,7 @@ class UserPreferencesRepository @Inject constructor(
         val BYTES_FREED = longPreferencesKey("lifetime_bytes_freed")
         val ITEMS_REMOVED = longPreferencesKey("lifetime_items_removed")
         val BROWSE_COLUMNS = intPreferencesKey("browse_columns")
+        val SMART_ANALYSIS_ENABLED = booleanPreferencesKey("smart_analysis_enabled")
     }
 
     companion object {

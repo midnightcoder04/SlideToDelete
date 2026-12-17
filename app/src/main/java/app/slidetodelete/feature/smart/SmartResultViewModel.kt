@@ -1,0 +1,307 @@
+package app.slidetodelete.feature.smart
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.navigation.toRoute
+import app.slidetodelete.data.analysis.AnalysisState
+import app.slidetodelete.data.analysis.MediaAnalysisScheduler
+import app.slidetodelete.data.browse.BrowseQuery
+import app.slidetodelete.data.browse.CustomDeckRepository
+import app.slidetodelete.data.browse.FilterSpec
+import app.slidetodelete.data.smart.AgePreset
+import app.slidetodelete.data.smart.ChatApp
+import app.slidetodelete.data.smart.ChatDirection
+import app.slidetodelete.data.smart.ChatItem
+import app.slidetodelete.data.smart.ChatMediaType
+import app.slidetodelete.data.smart.DuplicateGroup
+import app.slidetodelete.data.smart.Sensitivity
+import app.slidetodelete.data.smart.SimilarGroup
+import app.slidetodelete.data.smart.SmartAnalysis
+import app.slidetodelete.data.smart.SmartCard
+import app.slidetodelete.data.smart.SmartCleanupRepository
+import app.slidetodelete.data.smart.SmartItem
+import app.slidetodelete.data.smart.SmartSnapshot
+import app.slidetodelete.data.swipe.DeckOrder
+import app.slidetodelete.navigation.AppRoute
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.Clock
+import javax.inject.Inject
+
+/** Filters of the chat-media view; null means "all". */
+data class ChatFilter(val app: ChatApp? = null, val type: ChatMediaType? = null, val direction: ChatDirection? = null) {
+    fun matches(item: ChatItem) =
+        (app == null || item.chat.app == app) && (type == null || item.chat.type == type) &&
+            (direction == null || item.chat.direction == direction)
+}
+
+data class ChatBreakdown(val app: ChatApp, val count: Int, val bytes: Long)
+
+/** A row of a flat result list with an optional score (sharpness or luminance). */
+data class ListedItem(val item: SmartItem, val score: Double? = null)
+
+sealed interface SmartEvent {
+    data class Staged(val count: Int) : SmartEvent
+    data class Kept(val count: Int) : SmartEvent
+    data class Navigate(val route: Any) : SmartEvent
+    data object NothingSelected : SmartEvent
+}
+
+data class SmartResultUiState(
+    val card: SmartCard,
+    val loading: Boolean = true,
+    val analysis: AnalysisState = AnalysisState.Idle,
+    val photoCount: Int = 0,
+    val photosAnalyzed: Int = 0,
+    val duplicates: List<DuplicateGroup> = emptyList(),
+    /** Effective keeper per duplicate group (default or user override), by group hash. */
+    val keepers: Map<String, Long> = emptyMap(),
+    val similar: List<SimilarGroup> = emptyList(),
+    val items: List<ListedItem> = emptyList(),
+    val sensitivity: Float = 0.5f,
+    val agePreset: AgePreset = AgePreset.DAYS_30,
+    val chatFilter: ChatFilter = ChatFilter(),
+    val chatBreakdown: List<ChatBreakdown> = emptyList(),
+    /** Selected ids, already limited to what is on screen. */
+    val selected: Set<Long> = emptySet(),
+    val selectedBytes: Long = 0L,
+    val busy: Boolean = false,
+) {
+    /** Every item the view shows: what "Open in Browse" and "Swipe these" use. */
+    val visibleIds: List<Long>
+        get() = when (card) {
+            SmartCard.DUPLICATES -> duplicates.flatMap { g -> g.items.map { it.id } }
+            SmartCard.SIMILAR -> similar.flatMap { g -> g.items.map { it.id } }
+            else -> items.map { it.item.id }
+        }
+
+    val isEmpty: Boolean get() = !loading && visibleIds.isEmpty()
+
+    /** Items that can be selected: everything shown except duplicate keepers. */
+    val selectableCount: Int get() = visibleIds.size - keepers.size
+
+    /** Copies "Stage all duplicates" would stage, with the chosen keepers. */
+    val allDuplicateExtras: List<SmartItem>
+        get() = duplicates.flatMap { g -> g.removable(keepers[g.hash] ?: g.defaultKeeperId) }
+
+    val analysisComplete: Boolean get() = photosAnalyzed >= photoCount
+}
+
+@HiltViewModel
+class SmartResultViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
+    private val repository: SmartCleanupRepository,
+    private val customDecks: CustomDeckRepository,
+    scheduler: MediaAnalysisScheduler,
+    private val clock: Clock,
+) : ViewModel() {
+
+    val card: SmartCard = SmartCard.fromKey(savedStateHandle.toRoute<AppRoute.SmartResult>().card) ?: SmartCard.DUPLICATES
+
+    private data class Params(val sensitivity: Float, val agePreset: AgePreset, val chatFilter: ChatFilter)
+
+    private val params = MutableStateFlow(
+        Params(
+            sensitivity = if (card == SmartCard.DARK) Sensitivity.DEFAULT_DARK else Sensitivity.DEFAULT_BLUR,
+            agePreset = AgePreset.DAYS_30,
+            chatFilter = ChatFilter(),
+        ),
+    )
+    private val selection = MutableStateFlow<Set<Long>>(emptySet())
+    private val keeperOverrides = MutableStateFlow<Map<String, Long>>(emptyMap())
+    private val busy = MutableStateFlow(false)
+
+    /** Duplicate groups already pre-selected once; later snapshots only pre-select groups that are new. */
+    private val preselectedGroups = HashSet<String>()
+
+    private val _events = Channel<SmartEvent>(Channel.BUFFERED)
+    val events: Flow<SmartEvent> = _events.receiveAsFlow()
+
+    val uiState: StateFlow<SmartResultUiState> = combine(
+        repository.snapshot,
+        params,
+        combine(selection, keeperOverrides, busy) { s, k, b -> Triple(s, k, b) },
+        scheduler.state,
+    ) { snapshot, p, (sel, overrides, isBusy), analysis ->
+        build(snapshot, p, sel, overrides, isBusy, analysis)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SmartResultUiState(card))
+
+    init {
+        if (card == SmartCard.DUPLICATES) {
+            // "Pre-select all but one per group": every newly found group adds its extra copies to the selection.
+            repository.snapshot.filterNotNull().onEach { snapshot ->
+                val fresh = snapshot.duplicates.filter { preselectedGroups.add(it.hash) }
+                if (fresh.isNotEmpty()) {
+                    val overrides = keeperOverrides.value
+                    selection.update { sel -> sel + fresh.flatMap { g -> g.removable(overrides[g.hash] ?: g.defaultKeeperId).map { it.id } } }
+                }
+            }.launchIn(viewModelScope)
+        }
+    }
+
+    // --- Selection ---------------------------------------------------------------------------------
+
+    fun toggle(id: Long) {
+        if (id in uiState.value.keepers.values) return // pick another keeper first
+        selection.update { if (id in it) it - id else it + id }
+    }
+
+    fun selectAll() = selection.update { it + uiState.value.visibleIds - uiState.value.keepers.values.toSet() }
+
+    fun clearSelection() {
+        selection.value = emptySet()
+    }
+
+    fun setKeeper(group: DuplicateGroup, keeperId: Long) {
+        keeperOverrides.update { it + (group.hash to keeperId) }
+        selection.update { sel -> sel - group.items.map { it.id }.toSet() + group.removable(keeperId).map { it.id } }
+    }
+
+    fun keepBestOnly(group: SimilarGroup) =
+        selection.update { sel -> sel - group.items.map { it.id }.toSet() + group.allButBest().map { it.id } }
+
+    fun keepBestOnlyEverywhere() = uiState.value.similar.forEach(::keepBestOnly)
+
+    // --- Parameters --------------------------------------------------------------------------------
+
+    fun setSensitivity(value: Float) = params.update { it.copy(sensitivity = value) }
+
+    fun setAgePreset(preset: AgePreset) = params.update { it.copy(agePreset = preset) }
+
+    fun setChatFilter(filter: ChatFilter) = params.update { it.copy(chatFilter = filter) }
+
+    // --- Actions -----------------------------------------------------------------------------------
+
+    fun stageSelected() = act { ids ->
+        val n = repository.stage(ids, card)
+        selection.update { it - ids.toSet() }
+        SmartEvent.Staged(n)
+    }
+
+    fun keepSelected() = act { ids ->
+        val n = repository.keep(ids, card)
+        selection.update { it - ids.toSet() }
+        SmartEvent.Kept(n)
+    }
+
+    /** Stages every duplicate copy except each group's keeper (and anything the user kept). */
+    fun stageAllDuplicates() {
+        val ids = uiState.value.allDuplicateExtras.map { it.id }
+        if (ids.isEmpty() || busy.value) return
+        launchAction {
+            val n = repository.stage(ids, card)
+            selection.update { it - ids.toSet() }
+            SmartEvent.Staged(n)
+        }
+    }
+
+    fun openInBrowse() = launchAction {
+        val key = repository.writeSet(card, uiState.value.visibleIds)
+        SmartEvent.Navigate(AppRoute.Browse(smartSet = key))
+    }
+
+    fun swipeThese() = launchAction {
+        val key = repository.writeSet(card, uiState.value.visibleIds)
+        val deck = customDecks.deckFor(BrowseQuery(filter = FilterSpec(smartSet = key), sort = deckOrder()))
+        SmartEvent.Navigate(AppRoute.SwipeDeck(deck.key))
+    }
+
+    private fun act(block: suspend (List<Long>) -> SmartEvent) {
+        val ids = uiState.value.selected.toList()
+        if (ids.isEmpty()) {
+            viewModelScope.launch { _events.send(SmartEvent.NothingSelected) }
+            return
+        }
+        launchAction { block(ids) }
+    }
+
+    private fun launchAction(block: suspend () -> SmartEvent) {
+        if (busy.value) return
+        busy.value = true
+        viewModelScope.launch {
+            try {
+                _events.send(block())
+            } finally {
+                busy.value = false
+            }
+        }
+    }
+
+    private fun deckOrder(): DeckOrder = when (card) {
+        SmartCard.LARGE_VIDEOS, SmartCard.DUPLICATES, SmartCard.CHAT_MEDIA -> DeckOrder.LARGEST
+        SmartCard.LONG_VIDEOS -> DeckOrder.LONGEST
+        SmartCard.SCREENSHOTS, SmartCard.SCREEN_RECORDINGS, SmartCard.SIMILAR -> DeckOrder.OLDEST
+        else -> DeckOrder.NEWEST
+    }
+
+    // --- State -------------------------------------------------------------------------------------
+
+    private fun build(
+        snapshot: SmartSnapshot?,
+        p: Params,
+        selected: Set<Long>,
+        overrides: Map<String, Long>,
+        isBusy: Boolean,
+        analysis: AnalysisState,
+    ): SmartResultUiState {
+        val base = SmartResultUiState(
+            card = card,
+            loading = snapshot == null,
+            analysis = analysis,
+            sensitivity = p.sensitivity,
+            agePreset = p.agePreset,
+            chatFilter = p.chatFilter,
+            busy = isBusy,
+        )
+        snapshot ?: return base
+        val now = clock.instant()
+        val zone = clock.zone
+        val state = when (card) {
+            SmartCard.DUPLICATES -> base.copy(
+                duplicates = snapshot.duplicates,
+                keepers = snapshot.duplicates.associate { g -> g.hash to (overrides[g.hash]?.takeIf { id -> g.items.any { it.id == id } } ?: g.defaultKeeperId) },
+            )
+            SmartCard.SIMILAR -> base.copy(similar = snapshot.similar)
+            SmartCard.BLURRY -> base.copy(items = SmartAnalysis.blurry(snapshot, p.sensitivity).map { ListedItem(it.item, it.score) })
+            SmartCard.DARK -> base.copy(items = SmartAnalysis.dark(snapshot, p.sensitivity).map { ListedItem(it.item, it.score) })
+            SmartCard.SCREENSHOTS -> base.copy(items = SmartAnalysis.olderThan(snapshot.screenshots, p.agePreset, now, zone).map { ListedItem(it) })
+            SmartCard.SCREEN_RECORDINGS -> base.copy(items = SmartAnalysis.olderThan(snapshot.recordings, p.agePreset, now, zone).map { ListedItem(it) })
+            SmartCard.CHAT_MEDIA -> base.copy(
+                items = snapshot.chat.filter(p.chatFilter::matches).map { ListedItem(it.item) },
+                chatBreakdown = snapshot.chat.groupBy { it.chat.app }
+                    .map { (app, list) -> ChatBreakdown(app, list.size, list.sumOf { it.item.item.sizeBytes }) }
+                    .sortedByDescending { it.bytes },
+            )
+            SmartCard.LARGE_VIDEOS -> base.copy(items = snapshot.largeVideos.map { ListedItem(it) })
+            SmartCard.LONG_VIDEOS -> base.copy(items = snapshot.longVideos.map { ListedItem(it) })
+            SmartCard.DOWNLOADS, SmartCard.EMPTY_FOLDERS -> base
+        }
+        val sizes = HashMap<Long, Long>()
+        state.duplicates.forEach { g -> g.items.forEach { sizes[it.id] = it.item.sizeBytes } }
+        state.similar.forEach { g -> g.items.forEach { sizes[it.id] = it.item.sizeBytes } }
+        state.items.forEach { sizes[it.item.id] = it.item.item.sizeBytes }
+        // Only what is on screen can be acted on; selections hidden by a filter change are dropped. The keeper of a
+        // duplicate group can never be selected, so at least one copy of every file always stays.
+        val keeperIds = state.keepers.values.toSet()
+        val effective = selected.filterTo(HashSet()) { it in sizes && it !in keeperIds }
+        return state.copy(
+            photoCount = snapshot.photoCount,
+            photosAnalyzed = snapshot.photosAnalyzed,
+            selected = effective,
+            selectedBytes = effective.sumOf { sizes.getValue(it) },
+        )
+    }
+}

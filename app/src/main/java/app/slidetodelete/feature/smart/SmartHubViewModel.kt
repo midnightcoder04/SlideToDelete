@@ -1,0 +1,173 @@
+package app.slidetodelete.feature.smart
+
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.slidetodelete.data.access.AccessRepository
+import app.slidetodelete.data.access.AccessStatus
+import app.slidetodelete.data.access.AccessTier
+import app.slidetodelete.data.access.AllFilesAccess
+import app.slidetodelete.data.access.FolderGrantRepository
+import app.slidetodelete.data.analysis.AnalysisState
+import app.slidetodelete.data.analysis.MediaAnalysisScheduler
+import app.slidetodelete.data.db.MediaDao
+import app.slidetodelete.data.files.DownloadCategory
+import app.slidetodelete.data.files.FileAccessMode
+import app.slidetodelete.data.files.FilesRepository
+import app.slidetodelete.data.files.FilesScanState
+import app.slidetodelete.data.files.byCategory
+import app.slidetodelete.data.prefs.UserPreferencesRepository
+import app.slidetodelete.data.smart.AgePreset
+import app.slidetodelete.data.smart.CardSummary
+import app.slidetodelete.data.smart.SmartAnalysis
+import app.slidetodelete.data.smart.SmartCard
+import app.slidetodelete.data.smart.SmartCleanupRepository
+import app.slidetodelete.data.smart.SmartSnapshot
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.Clock
+import javax.inject.Inject
+
+/** One hub card. [summary] is null while loading or when a non-media card has not been scanned. */
+data class HubCard(
+    val card: SmartCard,
+    val summary: CardSummary?,
+    val scanning: Boolean = false,
+    /** Non-media card without the access it needs. */
+    val needsAccess: Boolean = false,
+)
+
+data class SmartHubUiState(
+    val loaded: Boolean = false,
+    val analysis: AnalysisState = AnalysisState.Idle,
+    val photoCount: Int = 0,
+    val photosAnalyzed: Int = 0,
+    val cards: List<HubCard> = emptyList(),
+    val fileMode: FileAccessMode = FileAccessMode.NONE,
+    /** False in the `play` flavor: the empty-folders card and all-files prompts are hidden. */
+    val allFilesSupported: Boolean = false,
+    val allFilesStatus: AccessStatus = AccessStatus.UNAVAILABLE,
+) {
+    val analysisComplete: Boolean get() = photosAnalyzed >= photoCount
+}
+
+@OptIn(FlowPreview::class)
+@HiltViewModel
+class SmartHubViewModel @Inject constructor(
+    private val repository: SmartCleanupRepository,
+    private val scheduler: MediaAnalysisScheduler,
+    private val files: FilesRepository,
+    private val grants: FolderGrantRepository,
+    access: AccessRepository,
+    allFiles: AllFilesAccess,
+    preferences: UserPreferencesRepository,
+    mediaDao: MediaDao,
+    private val clock: Clock,
+) : ViewModel() {
+
+    private val allFilesSupported = allFiles.supported
+
+    val uiState: StateFlow<SmartHubUiState> = combine(
+        repository.snapshot,
+        scheduler.state,
+        files.state,
+        access.state,
+        grants.grants,
+    ) { snapshot, analysis, fileState, accessState, _ ->
+        val mode = files.accessMode()
+        SmartHubUiState(
+            loaded = snapshot != null,
+            analysis = analysis,
+            photoCount = snapshot?.photoCount ?: 0,
+            photosAnalyzed = snapshot?.photosAnalyzed ?: 0,
+            cards = cards(snapshot, fileState, mode, accessState[AccessTier.ALL_FILES]),
+            fileMode = mode,
+            allFilesSupported = allFilesSupported,
+            allFilesStatus = accessState[AccessTier.ALL_FILES],
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SmartHubUiState(allFilesSupported = allFilesSupported))
+
+    init {
+        viewModelScope.launch {
+            preferences.setSmartAnalysisEnabled()
+            scheduler.requestNow()
+        }
+        // New photos while the hub is open: analyse them now rather than at the next charge.
+        mediaDao.observeCount().distinctUntilChanged().drop(1).debounce(RESCAN_DEBOUNCE_MILLIS)
+            .onEach { scheduler.requestNow() }
+            .launchIn(viewModelScope)
+        scanFilesIfNeeded()
+    }
+
+    fun pauseAnalysis() = scheduler.cancel()
+
+    fun resumeAnalysis() {
+        viewModelScope.launch { scheduler.requestNow() }
+    }
+
+    fun scanDownloads() {
+        viewModelScope.launch { files.scanDownloads() }
+    }
+
+    fun scanEmptyFolders() {
+        viewModelScope.launch { files.scanEmptyFolders() }
+    }
+
+    /** Persists a folder picked in the system picker and scans it. */
+    fun onFolderPicked(uri: Uri) {
+        if (grants.add(uri)) scanDownloads()
+    }
+
+    /** Called on resume: access may have changed in system settings. */
+    fun onResume() = scanFilesIfNeeded()
+
+    private fun scanFilesIfNeeded() {
+        val state = files.state.value
+        val mode = files.accessMode()
+        if (mode != FileAccessMode.NONE && !state.scanningDownloads && (state.downloads == null || state.downloads.mode != mode)) {
+            scanDownloads()
+        }
+        if (mode == FileAccessMode.ALL_FILES && !state.scanningEmptyFolders && state.emptyFolders == null) scanEmptyFolders()
+    }
+
+    private fun cards(snapshot: SmartSnapshot?, fileState: FilesScanState, mode: FileAccessMode, allFiles: AccessStatus): List<HubCard> {
+        val now = clock.instant()
+        val zone = clock.zone
+        return SmartCard.entries.mapNotNull { card ->
+            when (card) {
+                SmartCard.DOWNLOADS -> {
+                    val result = fileState.downloads?.takeIf { mode != FileAccessMode.NONE }
+                    val summary = result?.let { r ->
+                        val all = r.byCategory(AgePreset.MONTHS_6.cutoffMillis(now, zone)).values.flatten().distinctBy { it.location }
+                        CardSummary(all.size, all.sumOf { it.sizeBytes })
+                    }
+                    HubCard(card, summary, scanning = fileState.scanningDownloads, needsAccess = mode == FileAccessMode.NONE)
+                }
+                SmartCard.EMPTY_FOLDERS -> if (!allFilesSupported) {
+                    null
+                } else {
+                    val summary = fileState.emptyFolders?.takeIf { mode == FileAccessMode.ALL_FILES }?.let { CardSummary(it.folders.size, 0L) }
+                    HubCard(card, summary, scanning = fileState.scanningEmptyFolders, needsAccess = allFiles != AccessStatus.GRANTED)
+                }
+                else -> HubCard(card, snapshot?.let { SmartAnalysis.summary(card, it, now, zone) })
+            }
+        }
+    }
+
+    private companion object {
+        const val RESCAN_DEBOUNCE_MILLIS = 3_000L
+    }
+}
+
+/** Categories offered on the downloads view. */
+val DOWNLOAD_TABS: List<DownloadCategory> = listOf(DownloadCategory.COPY, DownloadCategory.APK, DownloadCategory.LARGE, DownloadCategory.OLD)

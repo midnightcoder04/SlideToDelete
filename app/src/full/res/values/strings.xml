@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tier 3 wording. Only in the sideloaded `full` flavor; the `play` build never shows or mentions this access. -->
+<resources>
+    <string name="all_files_title">Access to all files</string>
+    <string name="all_files_settings_row_body">Lets SlideToDelete clean the whole Download folder, find empty folders and move any file to its trash.</string>
+    <string name="all_files_on">On</string>
+    <string name="all_files_off">Off</string>
+    <string name="all_files_prompt">Allow access to all files</string>
+    <string name="all_files_explain_1">With this access SlideToDelete can see every file in shared storage, not just photos, videos and the folders you pick.</string>
+    <string name="all_files_explain_2">It is used to scan Download and Documents, find empty folders, and move files you choose into a hidden trash folder on the same storage, where you can restore them for 30 days.</string>
+    <string name="all_files_explain_3">Nothing leaves your phone: the app has no internet access. Files are only moved or deleted after you select and confirm them.</string>
+    <string name="all_files_explain_4">Android opens its settings page next. Turn on \"Allow access to manage all files\" there, then come back. You can turn it off again at any time.</string>
+    <string name="all_files_open_settings">Open settings</string>
+    <string name="all_files_granted">Access is on.</string>
+</resources>

@@ -1,0 +1,89 @@
+package app.slidetodelete.data.smart
+
+import androidx.room.withTransaction
+import androidx.sqlite.db.SimpleSQLiteQuery
+import app.slidetodelete.data.db.AppDatabase
+import app.slidetodelete.data.db.KeepDecisionEntity
+import app.slidetodelete.data.db.StagedDeletionEntity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.stateIn
+import java.time.Clock
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Read side of smart cleanup plus the decision writes behind its actions. Like the browser it only writes
+ * decision tables and id-sets; files are deleted exclusively through Review and `data/delete`.
+ */
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+@Singleton
+class SmartCleanupRepository @Inject constructor(
+    private val db: AppDatabase,
+    private val clock: Clock,
+) {
+    private val dao = db.analysisDao()
+    private val browseDao = db.browseDao()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /**
+     * The current snapshot, recomputed off the main thread whenever the index, the analysis cache or a decision
+     * changes. Debounced because the analyzer writes a batch every few seconds. Null until the first result.
+     */
+    val snapshot: StateFlow<SmartSnapshot?> = run {
+        val q = SmartQueries.rows()
+        dao.observeSmartRows(SimpleSQLiteQuery(q.sql, q.args.toTypedArray()))
+            .debounce(DEBOUNCE_MILLIS)
+            .mapLatest { rows -> SmartAnalysis.compute(rows) }
+            .flowOn(Dispatchers.Default)
+            .stateIn(scope, SharingStarted.WhileSubscribed(KEEP_ALIVE_MILLIS), null)
+    }
+
+    /** Stores [ids] as the result set of [card] and returns its key for a `smartSet` filter. */
+    suspend fun writeSet(card: SmartCard, ids: List<Long>): String {
+        dao.replaceSet(card.setKey, ids)
+        return card.setKey
+    }
+
+    /** Stages [ids] for deletion (un-keeping them first). Already staged items keep their row. */
+    suspend fun stage(ids: Collection<Long>, card: SmartCard): Int = db.withTransaction {
+        val now = clock.millis()
+        val present = present(ids)
+        present.chunked(CHUNK).forEach { chunk ->
+            browseDao.deleteKeeps(chunk)
+            browseDao.insertStagedIfAbsent(chunk.map { StagedDeletionEntity(it, now, sourceKey(card)) })
+        }
+        present.size
+    }
+
+    /** Marks [ids] as kept (un-staging them first). */
+    suspend fun keep(ids: Collection<Long>, card: SmartCard): Int = db.withTransaction {
+        val now = clock.millis()
+        val present = present(ids)
+        present.chunked(CHUNK).forEach { chunk ->
+            browseDao.deleteStaged(chunk)
+            browseDao.insertKeepsIfAbsent(chunk.map { KeepDecisionEntity(it, now, sourceKey(card)) })
+        }
+        present.size
+    }
+
+    private suspend fun present(ids: Collection<Long>): List<Long> =
+        ids.distinct().chunked(CHUNK).flatMap { browseDao.indexedIds(it) }
+
+    companion object {
+        /** deck_key written on staged/kept rows from smart cleanup: a source tag, not a deck. */
+        fun sourceKey(card: SmartCard) = "smart:${card.key}"
+
+        private const val CHUNK = 500
+        private const val DEBOUNCE_MILLIS = 400L
+        private const val KEEP_ALIVE_MILLIS = 15_000L
+    }
+}

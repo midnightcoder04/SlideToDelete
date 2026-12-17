@@ -36,11 +36,16 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.slidetodelete.R
 import app.slidetodelete.data.access.AccessStatus
+import app.slidetodelete.data.access.FolderGrant
+import app.slidetodelete.flavor.FlavorUi
+import app.slidetodelete.ui.access.rememberFolderPicker
 import app.slidetodelete.ui.components.formatItemCount
 import app.slidetodelete.ui.components.formatSize
 import java.text.NumberFormat
@@ -48,11 +53,22 @@ import java.text.NumberFormat
 @Composable
 fun SettingsRoute(
     onBack: () -> Unit,
+    onNavigate: (Any) -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val pickFolder = rememberFolderPicker(viewModel::addFolder)
     SettingsScreen(
+        folders = {
+            FolderAccessSection(
+                state = state,
+                onAdd = pickFolder,
+                onRevoke = viewModel::revokeFolder,
+                onAllFiles = { FlavorUi.allFilesRoute?.let(onNavigate) },
+                onMessageShown = viewModel::onFolderMessageShown,
+            )
+        },
         state = state,
         onBack = onBack,
         onSkipTrashChange = viewModel::setSkipTrash,
@@ -73,6 +89,7 @@ fun SettingsRoute(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
+    folders: @Composable () -> Unit,
     state: SettingsUiState,
     onBack: () -> Unit,
     onSkipTrashChange: (Boolean) -> Unit,
@@ -124,6 +141,9 @@ fun SettingsScreen(
                     onClick = onOpenManageMedia,
                 )
             }
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            folders()
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             SectionTitle(stringResource(R.string.settings_section_swipe))
@@ -250,5 +270,60 @@ private fun SettingRow(
             Spacer(Modifier.width(16.dp))
             Text(trailing, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
+    }
+}
+
+/** Tier 2 folders (list, add, revoke) and, in the `full` flavor only, the Tier 3 row. */
+@Composable
+private fun FolderAccessSection(
+    state: SettingsUiState,
+    onAdd: () -> Unit,
+    onRevoke: (FolderGrant) -> Unit,
+    onAllFiles: () -> Unit,
+    onMessageShown: () -> Unit,
+) {
+    SectionTitle(stringResource(R.string.settings_section_folders))
+    Text(
+        stringResource(R.string.settings_folders_body),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp),
+    )
+    if (state.folders.isEmpty()) {
+        Text(
+            stringResource(R.string.settings_folders_none),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+    }
+    state.folders.forEach { grant ->
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(grant.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            val description = stringResource(R.string.settings_folders_revoke_description, grant.label)
+            TextButton(onClick = { onRevoke(grant) }, modifier = Modifier.semantics { contentDescription = description }) {
+                Text(stringResource(R.string.settings_folders_revoke))
+            }
+        }
+    }
+    if (state.folderAddFailed) {
+        Text(
+            stringResource(R.string.settings_folders_failed),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(horizontal = 16.dp).clickable(onClick = onMessageShown),
+        )
+    }
+    TextButton(onClick = onAdd, modifier = Modifier.padding(horizontal = 8.dp)) { Text(stringResource(R.string.settings_folders_add)) }
+    Text(
+        stringResource(R.string.files_picker_limits),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp),
+    )
+    if (state.allFiles != AccessStatus.UNAVAILABLE) {
+        FlavorUi.AllFilesSettingsRow(state.allFiles, onAllFiles)
     }
 }

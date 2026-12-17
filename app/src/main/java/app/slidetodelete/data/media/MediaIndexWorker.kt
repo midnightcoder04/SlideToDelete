@@ -5,6 +5,9 @@ import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import app.slidetodelete.data.analysis.MediaAnalysisScheduler
+import app.slidetodelete.data.prefs.UserPreferencesRepository
+import kotlinx.coroutines.flow.first
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 
@@ -14,6 +17,8 @@ class MediaIndexWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted params: WorkerParameters,
     private val indexer: MediaIndexer,
+    private val analysisScheduler: MediaAnalysisScheduler,
+    private val preferences: UserPreferencesRepository,
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
@@ -25,6 +30,10 @@ class MediaIndexWorker @AssistedInject constructor(
                     KEY_TOTAL to progress.total,
                 ),
             )
+        }
+        // Once smart cleanup is in use, keep its analysis current; the request waits for the charger.
+        if (result is IndexResult.Synced && result.added + result.changed + result.removed > 0 && preferences.smartAnalysisEnabled.first()) {
+            analysisScheduler.requestBackground()
         }
         return when (result) {
             is IndexResult.Synced -> Result.success(workDataOf(KEY_TOTAL to result.total))

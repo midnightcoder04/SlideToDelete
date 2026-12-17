@@ -113,5 +113,27 @@ class SchemaDb(version: Int) : AutoCloseable {
             is String -> bindText(index, value)
             else -> error("unexpected value type ${value::class}")
         }
+
+        /** Tables with their columns and indices, as SQLite reports them. */
+        fun describe(db: SQLiteConnection): Map<String, List<String>> {
+            val tables = rows(db, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name") { getText(0) }
+            return tables.associateWith { table ->
+                val columns = rows(db, "PRAGMA table_info(`$table`)") {
+                    // name, type, notnull, default, pk position
+                    listOf(getText(1), getText(2), getLong(3), if (isNull(4)) null else getText(4), getLong(5)).joinToString("|")
+                }
+                val indices = rows(db, "PRAGMA index_list(`$table`)") { getText(1) to getLong(2) }
+                    .filterNot { (name, _) -> name.startsWith("sqlite_autoindex") }
+                    .map { (name, unique) ->
+                        val cols = rows(db, "PRAGMA index_info(`$name`)") { getText(2) }
+                        "index $name unique=$unique on $cols"
+                    }
+                    .sorted()
+                columns + indices
+            }
+        }
+
+        private fun <T> rows(db: SQLiteConnection, sql: String, row: androidx.sqlite.SQLiteStatement.() -> T): List<T> =
+            db.prepare(sql).use { st -> buildList { while (st.step()) add(st.row()) } }
     }
 }

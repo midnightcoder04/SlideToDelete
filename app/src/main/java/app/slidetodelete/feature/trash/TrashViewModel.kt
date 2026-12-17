@@ -5,6 +5,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.slidetodelete.data.delete.DeletionEngine
 import app.slidetodelete.data.delete.DeletionPlanner
+import app.slidetodelete.data.delete.FileDeletionEngine
+import app.slidetodelete.data.delete.FileTrashOutcome
+import app.slidetodelete.data.db.FileTrashEntity
+import app.slidetodelete.data.files.FilesRepository
 import app.slidetodelete.data.delete.TrashExpiry
 import app.slidetodelete.data.delete.TrashedItem
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -17,6 +21,12 @@ import java.time.Clock
 import javax.inject.Inject
 
 data class TrashRow(val item: TrashedItem, val expiry: TrashExpiry)
+
+/** A non-media file in the app-managed trash. */
+data class FileTrashRow(val record: FileTrashEntity, val expiry: TrashExpiry)
+
+/** Outcome of an app-trash operation, shown after (or instead of) the media message. */
+data class FileTrashMessage(val operation: TrashOperation, val outcome: FileTrashOutcome)
 
 enum class TrashOperation { RESTORE, DELETE }
 
@@ -37,24 +47,52 @@ data class TrashUiState(
     val loading: Boolean = true,
     val rows: List<TrashRow> = emptyList(),
     val selectedIds: Set<Long> = emptySet(),
+    val fileRows: List<FileTrashRow> = emptyList(),
+    val selectedFileIds: Set<Long> = emptySet(),
+    val fileMessage: FileTrashMessage? = null,
     val busy: Boolean = false,
     val confirm: TrashConfirm? = null,
     val request: PendingIntent? = null,
     val message: TrashMessage? = null,
 ) {
-    val totalBytes: Long get() = rows.sumOf { it.item.sizeBytes }
+    val totalBytes: Long get() = rows.sumOf { it.item.sizeBytes } + fileRows.sumOf { it.record.sizeBytes }
     val selected: List<TrashRow> get() = rows.filter { it.item.id in selectedIds }
-    val selectedBytes: Long get() = selected.sumOf { it.item.sizeBytes }
+    val selectedFiles: List<FileTrashRow> get() = fileRows.filter { it.record.id in selectedFileIds }
+    val selectedBytes: Long get() = selected.sumOf { it.item.sizeBytes } + selectedFiles.sumOf { it.record.sizeBytes }
+    val selectedCount: Int get() = selectedIds.size + selectedFileIds.size
+    val totalCount: Int get() = rows.size + fileRows.size
+    val isEmpty: Boolean get() = rows.isEmpty() && fileRows.isEmpty()
 }
 
 @HiltViewModel
 class TrashViewModel @Inject constructor(
     private val engine: DeletionEngine,
+    private val fileEngine: FileDeletionEngine,
+    private val filesRepository: FilesRepository,
     private val clock: Clock,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TrashUiState())
     val uiState: StateFlow<TrashUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            // Settle moves a crash may have interrupted before showing the app trash.
+            fileEngine.reconcile()
+            fileEngine.observeTrashed().collect { records ->
+                val now = clock.millis()
+                val rows = records.map { FileTrashRow(it, TrashExpiry.of(fileEngine.expiresAtMillis(it) / 1000, now)) }
+                val ids = rows.mapTo(HashSet()) { it.record.id }
+                _uiState.update { s -> s.copy(fileRows = rows, selectedFileIds = s.selectedFileIds.filterTo(HashSet()) { it in ids }) }
+            }
+        }
+    }
+
+    fun toggleFile(id: Long) = _uiState.update {
+        if (it.busy) it else it.copy(selectedFileIds = if (id in it.selectedFileIds) it.selectedFileIds - id else it.selectedFileIds + id)
+    }
+
+    fun onFileMessageShown() = _uiState.update { it.copy(fileMessage = null) }
 
     private var operation: TrashOperation? = null
     private val pending = ArrayDeque<List<TrashedItem>>()
@@ -70,32 +108,58 @@ class TrashViewModel @Inject constructor(
         if (it.busy) it else it.copy(selectedIds = if (id in it.selectedIds) it.selectedIds - id else it.selectedIds + id)
     }
 
-    fun selectAll() = _uiState.update { s -> s.copy(selectedIds = s.rows.mapTo(HashSet()) { it.item.id }) }
+    fun selectAll() = _uiState.update { s ->
+        s.copy(selectedIds = s.rows.mapTo(HashSet()) { it.item.id }, selectedFileIds = s.fileRows.mapTo(HashSet()) { it.record.id })
+    }
 
-    fun selectNone() = _uiState.update { it.copy(selectedIds = emptySet()) }
+    fun selectNone() = _uiState.update { it.copy(selectedIds = emptySet(), selectedFileIds = emptySet()) }
 
     fun restoreSelected() {
-        val items = _uiState.value.selected.map { it.item }
-        if (items.isNotEmpty()) start(TrashOperation.RESTORE, items)
+        val state = _uiState.value
+        val items = state.selected.map { it.item }
+        val files = state.selectedFiles.map { it.record }
+        if (items.isEmpty() && files.isEmpty()) return
+        runFilesThen(TrashOperation.RESTORE, files) { if (items.isNotEmpty()) start(TrashOperation.RESTORE, items) }
     }
 
     fun requestDeleteSelected() = _uiState.update { s ->
-        if (s.selected.isEmpty()) s else s.copy(confirm = TrashConfirm.DeleteSelected(s.selected.size, s.selectedBytes))
+        if (s.selectedCount == 0) s else s.copy(confirm = TrashConfirm.DeleteSelected(s.selectedCount, s.selectedBytes))
     }
 
     fun requestEmptyTrash() = _uiState.update { s ->
-        if (s.rows.isEmpty()) s else s.copy(confirm = TrashConfirm.EmptyTrash(s.rows.size, s.totalBytes))
+        if (s.isEmpty) s else s.copy(confirm = TrashConfirm.EmptyTrash(s.totalCount, s.totalBytes))
     }
 
     fun onConfirm() {
         val state = _uiState.value
-        val items = when (state.confirm) {
-            is TrashConfirm.DeleteSelected -> state.selected.map { it.item }
-            is TrashConfirm.EmptyTrash -> state.rows.map { it.item }
+        val (items, files) = when (state.confirm) {
+            is TrashConfirm.DeleteSelected -> state.selected.map { it.item } to state.selectedFiles.map { it.record }
+            is TrashConfirm.EmptyTrash -> state.rows.map { it.item } to state.fileRows.map { it.record }
             null -> return
         }
         _uiState.update { it.copy(confirm = null) }
-        start(TrashOperation.DELETE, items)
+        runFilesThen(TrashOperation.DELETE, files) { if (items.isNotEmpty()) start(TrashOperation.DELETE, items) }
+    }
+
+    /**
+     * App-trash files are restored or purged directly (no system dialog; permanent deletion was confirmed
+     * in-app), then [next] continues with the media part, if any.
+     */
+    private fun runFilesThen(op: TrashOperation, files: List<FileTrashEntity>, next: () -> Unit) {
+        if (files.isEmpty()) {
+            next()
+            return
+        }
+        _uiState.update { it.copy(busy = true) }
+        viewModelScope.launch {
+            val outcome = when (op) {
+                TrashOperation.RESTORE -> fileEngine.restore(files)
+                TrashOperation.DELETE -> fileEngine.purge(files)
+            }
+            if (outcome.doneCount > 0) filesRepository.invalidate()
+            _uiState.update { it.copy(busy = false, fileMessage = FileTrashMessage(op, outcome), selectedFileIds = emptySet()) }
+            next()
+        }
     }
 
     fun onDismissConfirm() = _uiState.update { it.copy(confirm = null) }

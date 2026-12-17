@@ -1,0 +1,127 @@
+package app.slidetodelete.data.smart
+
+import app.slidetodelete.data.analysis.DuplicateGrouper
+import app.slidetodelete.data.analysis.HashEntry
+import app.slidetodelete.data.db.SmartRow
+import app.slidetodelete.data.db.VisualState
+import app.slidetodelete.data.db.toModel
+import app.slidetodelete.data.media.MediaType
+import java.time.Instant
+import java.time.ZoneId
+
+/** Pure computations behind the cleanup hub, over rows from `SmartQueries.rows`. */
+object SmartAnalysis {
+    /** Result size of the large and long video lists. */
+    const val TOP_N = 50
+    const val LARGE_VIDEO_MIN_BYTES = 50_000_000L
+    const val LONG_VIDEO_MIN_MILLIS = 60_000L
+
+    /** Photos darker than this are left out of the blurry ranking: darkness, not blur, explains their low score. */
+    private const val BLUR_MIN_LUMINANCE = 20.0
+
+    fun compute(rows: List<SmartRow>, clusterer: SimilarityClusterer = SimilarityClusterer()): SmartSnapshot {
+        val live = rows.filter { !it.isStaged }
+        val byId = live.associateBy { it.media.id }
+        fun item(row: SmartRow) = SmartItem(row.media.toModel(), row.isKept)
+
+        val duplicates = DuplicateGrouper.groups(
+            live.map { HashEntry(it.media.id, it.media.sizeBytes, partialHash = null, fullHash = it.fullHash) },
+        ).map { ids ->
+            val members = ids.map { item(byId.getValue(it)) }
+            // The rules pick the keeper; copies the user kept are additionally never pre-selected.
+            val keeper = KeeperRules.chooseKeeper(
+                members.map {
+                    KeeperCandidate(it.id, it.item.relativePath, it.item.displayName, it.item.dateAddedSeconds, it.item.effectiveDateMillis)
+                },
+            )
+            DuplicateGroup(byId.getValue(ids.first()).fullHash!!, members, keeper)
+        }.filter { it.removable().isNotEmpty() }
+
+        val photos = live.filter { it.isPhoto }
+        val analysed = photos.filter { it.visualState == VisualState.DONE }
+        val similar = clusterer.cluster(
+            analysed.mapNotNull { r -> r.dhash?.let { PhotoSignature(r.media.id, it, r.media.toModel().effectiveDateMillis) } },
+        ).map { ids ->
+            val members = ids.map { item(byId.getValue(it)) }
+            val best = KeeperRules.chooseBest(
+                members.map { QualityCandidate(it.id, byId.getValue(it.id).sharpness, pixels(it)) },
+            )
+            SimilarGroup(ids.first(), members, best, ids.associateWith { byId.getValue(it).sharpness })
+        }
+
+        val listable = live.filter { !it.isKept }
+        val bySharpness = listable.filter {
+            it.isPhoto && it.visualState == VisualState.DONE && it.sharpness != null && (it.luminance ?: 0.0) >= BLUR_MIN_LUMINANCE
+        }.map { ScoredItem(item(it), it.sharpness!!) }.sortedWith(compareBy<ScoredItem> { it.score }.thenBy { it.item.id })
+        val byLuminance = listable.filter { it.isPhoto && it.visualState == VisualState.DONE && it.luminance != null }
+            .map { ScoredItem(item(it), it.luminance!!) }.sortedWith(compareBy<ScoredItem> { it.score }.thenBy { it.item.id })
+
+        val oldestFirst = compareBy<SmartItem> { it.item.effectiveDateMillis }.thenBy { it.id }
+        val screenshots = listable.filter { it.isScreenshot }.map(::item).sortedWith(oldestFirst)
+        val recordings = listable.filter { it.isRecording }.map(::item).sortedWith(oldestFirst)
+
+        val chat = listable.mapNotNull { r ->
+            ChatMediaClassifier.classify(r.media.relativePath, r.media.mimeType, r.media.mediaType == MediaType.VIDEO)
+                ?.let { ChatItem(item(r), it) }
+        }.sortedWith(compareByDescending<ChatItem> { it.item.item.sizeBytes }.thenBy { it.item.id })
+
+        val videos = listable.filter { it.media.mediaType == MediaType.VIDEO }
+        val largeVideos = videos.filter { it.media.sizeBytes >= LARGE_VIDEO_MIN_BYTES }
+            .sortedWith(compareByDescending<SmartRow> { it.media.sizeBytes }.thenBy { it.media.id })
+            .take(TOP_N).map(::item)
+        val longVideos = videos.filter { (it.media.durationMillis ?: 0L) >= LONG_VIDEO_MIN_MILLIS }
+            .sortedWith(compareByDescending<SmartRow> { it.media.durationMillis ?: 0L }.thenBy { it.media.id })
+            .take(TOP_N).map(::item)
+
+        return SmartSnapshot(
+            photoCount = photos.size,
+            photosAnalyzed = photos.count { it.visualState != null && it.visualState != VisualState.PENDING },
+            duplicates = duplicates,
+            similar = similar,
+            bySharpness = bySharpness,
+            byLuminance = byLuminance,
+            screenshots = screenshots,
+            recordings = recordings,
+            chat = chat,
+            largeVideos = largeVideos,
+            longVideos = longVideos,
+        )
+    }
+
+    fun blurry(snapshot: SmartSnapshot, sensitivity: Float): List<ScoredItem> {
+        val threshold = Sensitivity.blurThreshold(sensitivity)
+        return snapshot.bySharpness.takeWhile { it.score < threshold }
+    }
+
+    fun dark(snapshot: SmartSnapshot, sensitivity: Float): List<ScoredItem> {
+        val threshold = Sensitivity.darkThreshold(sensitivity)
+        return snapshot.byLuminance.takeWhile { it.score < threshold }
+    }
+
+    fun olderThan(items: List<SmartItem>, preset: AgePreset, now: Instant, zone: ZoneId): List<SmartItem> {
+        val cutoff = preset.cutoffMillis(now, zone)
+        return items.filter { it.item.effectiveDateMillis < cutoff }
+    }
+
+    /** Hub summary of [card] at its default settings; null for non-media cards (they have their own scans). */
+    fun summary(card: SmartCard, snapshot: SmartSnapshot, now: Instant, zone: ZoneId): CardSummary? {
+        fun of(items: List<SmartItem>) = CardSummary(items.size, items.sumOf { it.item.sizeBytes })
+        return when (card) {
+            SmartCard.DUPLICATES -> CardSummary(
+                snapshot.duplicates.sumOf { it.removable().size },
+                snapshot.duplicates.sumOf { it.reclaimable() },
+            )
+            SmartCard.SIMILAR -> of(snapshot.similar.flatMap { it.allButBest() })
+            SmartCard.BLURRY -> of(blurry(snapshot, Sensitivity.DEFAULT_BLUR).map { it.item })
+            SmartCard.DARK -> of(dark(snapshot, Sensitivity.DEFAULT_DARK).map { it.item })
+            SmartCard.SCREENSHOTS -> of(olderThan(snapshot.screenshots, AgePreset.DAYS_30, now, zone))
+            SmartCard.SCREEN_RECORDINGS -> of(olderThan(snapshot.recordings, AgePreset.DAYS_30, now, zone))
+            SmartCard.CHAT_MEDIA -> of(snapshot.chat.map { it.item })
+            SmartCard.LARGE_VIDEOS -> of(snapshot.largeVideos)
+            SmartCard.LONG_VIDEOS -> of(snapshot.longVideos)
+            SmartCard.DOWNLOADS, SmartCard.EMPTY_FOLDERS -> null
+        }
+    }
+
+    private fun pixels(item: SmartItem): Long = (item.item.width ?: 0).toLong() * (item.item.height ?: 0).toLong()
+}

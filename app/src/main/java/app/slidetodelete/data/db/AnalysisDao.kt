@@ -1,0 +1,88 @@
+package app.slidetodelete.data.db
+
+import androidx.room.ColumnInfo
+import androidx.room.Dao
+import androidx.room.Embedded
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.RawQuery
+import androidx.room.Transaction
+import androidx.room.Upsert
+import androidx.sqlite.db.SupportSQLiteQuery
+import app.slidetodelete.data.media.MediaType
+import kotlinx.coroutines.flow.Flow
+
+/** What the analyzer needs to know about one indexed item (built by `SmartQueries.analysisTargets`). */
+data class AnalysisTargetRow(
+    val id: Long,
+    @ColumnInfo(name = "media_type") val mediaType: MediaType,
+    val uri: String,
+    @ColumnInfo(name = "size_bytes") val sizeBytes: Long,
+    @ColumnInfo(name = "date_modified_seconds") val dateModifiedSeconds: Long,
+    @ColumnInfo(name = "effective_date") val effectiveDateMillis: Long,
+    /** MediaKind.PHOTO: an image that is neither a screenshot nor animated. Only these get visual signals. */
+    @ColumnInfo(name = "is_photo") val isPhoto: Boolean,
+)
+
+/** An indexed item with its (stamp-valid) analysis and decision flags, for the smart-cleanup computations. */
+data class SmartRow(
+    @Embedded val media: MediaEntity,
+    @ColumnInfo(name = "full_hash") val fullHash: String?,
+    val dhash: Long?,
+    val sharpness: Double?,
+    val luminance: Double?,
+    /** Null when there is no valid analysis row. */
+    @ColumnInfo(name = "visual_state") val visualState: Int?,
+    @ColumnInfo(name = "is_photo") val isPhoto: Boolean,
+    @ColumnInfo(name = "is_screenshot") val isScreenshot: Boolean,
+    @ColumnInfo(name = "is_recording") val isRecording: Boolean,
+    @ColumnInfo(name = "is_kept") val isKept: Boolean,
+    @ColumnInfo(name = "is_staged") val isStaged: Boolean,
+)
+
+/** Analysis cache, smart-cleanup reads and the id-set table. Never touches user files. */
+@Dao
+interface AnalysisDao {
+
+    @RawQuery
+    suspend fun analysisTargets(query: SupportSQLiteQuery): List<AnalysisTargetRow>
+
+    @Query("SELECT * FROM media_analysis")
+    suspend fun allAnalysis(): List<MediaAnalysisEntity>
+
+    @Upsert
+    suspend fun upsertAnalysis(rows: List<MediaAnalysisEntity>)
+
+    @Query("DELETE FROM media_analysis WHERE media_id IN (:ids)")
+    suspend fun deleteAnalysis(ids: List<Long>)
+
+    @RawQuery(
+        observedEntities = [
+            MediaEntity::class, MediaAnalysisEntity::class, KeepDecisionEntity::class, StagedDeletionEntity::class,
+        ],
+    )
+    fun observeSmartRows(query: SupportSQLiteQuery): Flow<List<SmartRow>>
+
+    // --- Id sets -----------------------------------------------------------------------------------
+
+    @Query("DELETE FROM smart_set_member WHERE set_key = :setKey")
+    suspend fun clearSet(setKey: String)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertSetMembers(rows: List<SmartSetMemberEntity>)
+
+    /** Replaces the members of [setKey], chunked so no statement binds more than a few hundred values. */
+    @Transaction
+    suspend fun replaceSet(setKey: String, ids: List<Long>) {
+        clearSet(setKey)
+        ids.distinct().chunked(CHUNK).forEach { chunk -> insertSetMembers(chunk.map { SmartSetMemberEntity(setKey, it) }) }
+    }
+
+    @Query("SELECT COUNT(*) FROM media_analysis WHERE visual_state != 0")
+    fun observeAnalyzedCount(): Flow<Int>
+
+    private companion object {
+        const val CHUNK = 400
+    }
+}

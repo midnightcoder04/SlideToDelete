@@ -1,0 +1,122 @@
+package app.slidetodelete.data.analysis
+
+import android.content.ContentResolver
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.util.Size
+import androidx.core.graphics.scale
+import androidx.core.net.toUri
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.FileInputStream
+import java.io.IOException
+import java.nio.ByteBuffer
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.math.max
+
+/**
+ * Read-only access to media content for the analyzer: hashing streams and small decoded bitmaps. Never writes.
+ * Bitmaps are always decoded at most [SAMPLE_LONG_EDGE] on the long edge, one at a time, and recycled at once.
+ */
+@Singleton
+class MediaContentReader @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+) {
+    private val resolver: ContentResolver get() = context.contentResolver
+
+    /** Visual signals of the image at [uri], or null if it cannot be decoded. */
+    fun visualSignals(uri: String): VisualSignals? {
+        val bitmap = decodeSmall(uri) ?: return null
+        return try {
+            val w = bitmap.width
+            val h = bitmap.height
+            val argb = IntArray(w * h)
+            bitmap.getPixels(argb, 0, w, 0, 0, w, h)
+            ImageSignals.analyze(argb, w, h)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    fun partialHash(uri: String): String? = withSource(uri) { ContentHasher.partialHash(it) }
+
+    fun fullHash(uri: String, checkCancelled: () -> Unit): String? =
+        withSource(uri) { ContentHasher.fullHash(it, checkCancelled) }
+
+    /**
+     * Prefers MediaStore's cached thumbnail (cheap, already downscaled); falls back to a sampled decode of the
+     * original. Either way the result is at most [SAMPLE_LONG_EDGE] pixels on its long edge, in software memory.
+     */
+    private fun decodeSmall(uri: String): Bitmap? {
+        val parsed = uri.toUri()
+        val thumbnail = try {
+            resolver.loadThumbnail(parsed, Size(SAMPLE_LONG_EDGE, SAMPLE_LONG_EDGE), null)
+        } catch (_: IOException) {
+            null
+        } catch (_: RuntimeException) {
+            null
+        }
+        val bitmap = thumbnail ?: try {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, parsed)) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.memorySizePolicy = ImageDecoder.MEMORY_POLICY_LOW_RAM
+                val long = max(info.size.width, info.size.height)
+                if (long > SAMPLE_LONG_EDGE) {
+                    val scale = SAMPLE_LONG_EDGE.toDouble() / long
+                    decoder.setTargetSize(
+                        max(1, (info.size.width * scale).toInt()),
+                        max(1, (info.size.height * scale).toInt()),
+                    )
+                }
+            }
+        } catch (_: IOException) {
+            null
+        } catch (_: RuntimeException) {
+            null
+        } ?: return null
+        return normalise(bitmap)
+    }
+
+    /** A software ARGB_8888 bitmap (getPixels needs one) no more than twice [SAMPLE_LONG_EDGE] on its long edge. */
+    private fun normalise(bitmap: Bitmap): Bitmap? {
+        var current = bitmap
+        if (current.config != Bitmap.Config.ARGB_8888) {
+            val copy = current.copy(Bitmap.Config.ARGB_8888, false)
+            current.recycle()
+            current = copy ?: return null
+        }
+        val long = max(current.width, current.height)
+        if (long > SAMPLE_LONG_EDGE * 2) {
+            val scale = SAMPLE_LONG_EDGE.toDouble() / long
+            val scaled = current.scale(max(1, (current.width * scale).toInt()), max(1, (current.height * scale).toInt()))
+            if (scaled !== current) current.recycle()
+            current = scaled
+        }
+        return current
+    }
+
+    private fun <T> withSource(uri: String, block: (ByteSource) -> T): T? = try {
+        resolver.openFileDescriptor(uri.toUri(), "r")?.use { pfd ->
+            FileInputStream(pfd.fileDescriptor).use { stream ->
+                val channel = stream.channel
+                val source = object : ByteSource {
+                    override val size: Long = channel.size()
+                    override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int =
+                        channel.read(ByteBuffer.wrap(buffer, offset, length), position)
+                }
+                block(source)
+            }
+        }
+    } catch (_: IOException) {
+        null
+    } catch (_: SecurityException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
+    private companion object {
+        const val SAMPLE_LONG_EDGE = 512
+    }
+}

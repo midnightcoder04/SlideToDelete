@@ -74,6 +74,7 @@ import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import app.slidetodelete.R
+import app.slidetodelete.feature.smart.smartSetLabel
 import app.slidetodelete.data.browse.BrowseQueryCodec
 import app.slidetodelete.data.browse.FilterSpec
 import app.slidetodelete.data.browse.SavedFilter
@@ -550,6 +551,22 @@ private fun FilterChipsRow(
                     )
                 },
             )
+        }
+        spec.smartSet?.let { key ->
+            item(key = "smart") {
+                FilterChip(
+                    selected = true,
+                    onClick = { onFilterChange { it.copy(smartSet = null) } },
+                    label = { Text(stringResource(R.string.browse_chip_smart, smartSetLabel(key)), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    trailingIcon = {
+                        Icon(
+                            painterResource(R.drawable.ic_close),
+                            contentDescription = stringResource(R.string.browse_clear_filter, smartSetLabel(key)),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                )
+            }
         }
         items(FilterDimension.entries, key = { it.name }) { dimension ->
             val active = isActive(dimension, spec)

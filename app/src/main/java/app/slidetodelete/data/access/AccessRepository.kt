@@ -9,6 +9,7 @@ import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import app.slidetodelete.BuildConfig
 import app.slidetodelete.data.prefs.UserPreferencesRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +29,8 @@ import javax.inject.Singleton
 class AccessRepository @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val preferences: UserPreferencesRepository,
+    private val folderGrants: FolderGrantRepository,
+    private val allFiles: AllFilesAccess,
 ) {
     private val _state = MutableStateFlow(AccessState.Unknown)
     val state: StateFlow<AccessState> = _state.asStateFlow()
@@ -45,17 +48,26 @@ class AccessRepository @Inject constructor(
     /** Synchronous check for workers and other non-UI callers. */
     fun hasMediaAccess(): Boolean = resolveMedia(requestedBefore = true, activity = null).hasAccess
 
+    /** Tier 3 is granted (never true in the `play` flavor). */
+    fun hasAllFilesAccess(): Boolean = BuildConfig.ALL_FILES && allFiles.supported && allFiles.isGranted()
+
+    /** Tier 2: at least one folder is granted. */
+    fun hasFolderGrants(): Boolean = folderGrants.grants.value.isNotEmpty()
+
     /** Re-reads every tier. Pass the current [activity] so permanent denial can be detected. */
     suspend fun refresh(activity: Activity?) {
         val requested = preferences.isMediaPermissionRequested()
+        folderGrants.refresh()
         _state.value = AccessState(
             AccessTier.entries.associateWith { tier ->
                 when (tier) {
                     AccessTier.MEDIA -> resolveMedia(requested, activity)
                     AccessTier.MEDIA_MANAGEMENT -> resolveMediaManagement()
-                    // Modelled only until their phases land. ALL_FILES must stay UNAVAILABLE whenever
-                    // BuildConfig.ALL_FILES is false (the `play` flavor), whatever Phase 4 adds.
-                    else -> AccessStatus.UNAVAILABLE
+                    AccessTier.FOLDER_PICK -> if (hasFolderGrants()) AccessStatus.GRANTED else AccessStatus.NOT_REQUESTED
+                    // UNAVAILABLE whenever BuildConfig.ALL_FILES is false (the `play` flavor).
+                    AccessTier.ALL_FILES -> resolveAllFiles()
+                    // Phase 5.
+                    AccessTier.USAGE_ACCESS -> AccessStatus.UNAVAILABLE
                 }
             },
         )
@@ -88,6 +100,12 @@ class AccessRepository @Inject constructor(
         } else {
             null
         }
+
+    private fun resolveAllFiles(): AccessStatus = when {
+        !BuildConfig.ALL_FILES || !allFiles.supported -> AccessStatus.UNAVAILABLE
+        allFiles.isGranted() -> AccessStatus.GRANTED
+        else -> AccessStatus.NOT_REQUESTED
+    }
 
     private fun resolveMediaManagement(): AccessStatus = when {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> AccessStatus.UNAVAILABLE

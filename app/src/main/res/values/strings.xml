@@ -398,4 +398,200 @@
     <string name="settings_reset_keeps_confirm_body">Every item you chose to keep will show up in decks again. Nothing is deleted.</string>
     <!-- %1$s is an item count ("12 items"), %2$s a size -->
     <string name="settings_totals">So far SlideToDelete has removed %1$s and freed %2$s.</string>
+
+    <!-- Smart cleanup hub -->
+    <string name="smart_analysis_running">Analysing photos</string>
+    <!-- %1$s processed count, %2$s total -->
+    <string name="smart_analysis_progress">%1$s of %2$s</string>
+    <string name="smart_analysis_hashing">Checking for identical files</string>
+    <string name="smart_analysis_preparing">Preparing analysis</string>
+    <string name="smart_analysis_waiting">Analysis is waiting for enough battery</string>
+    <string name="smart_analysis_done">Analysis is up to date</string>
+    <!-- %1$s analysed count, %2$s photo count -->
+    <string name="smart_analysis_partial">%1$s of %2$s photos analysed. Results so far are shown and fill in as the scan continues.</string>
+    <string name="smart_analysis_pause">Pause</string>
+    <string name="smart_analysis_resume">Resume</string>
+    <string name="smart_analysis_note">Runs on the phone only, in small batches, and pauses when the battery is low.</string>
+    <!-- %1$s item count ("12 items"), %2$s size -->
+    <string name="smart_card_summary">%1$s · %2$s reclaimable</string>
+    <string name="smart_card_nothing">Nothing found</string>
+    <string name="smart_card_loading">Counting…</string>
+    <string name="smart_card_scanning">Scanning…</string>
+    <string name="smart_card_scan">Scan</string>
+    <string name="smart_card_needs_folder">Choose a folder to scan</string>
+    <string name="smart_choose_folder">Choose a folder</string>
+
+    <string name="smart_duplicates_title">Exact duplicates</string>
+    <string name="smart_duplicates_body">Identical copies of the same file. One copy per group is kept.</string>
+    <string name="smart_similar_title">Similar photos and bursts</string>
+    <string name="smart_similar_body">Near-identical shots taken moments apart. The sharpest is suggested.</string>
+    <string name="smart_blurry_title">Blurry photos</string>
+    <string name="smart_blurry_body">Photos that look out of focus or shaken.</string>
+    <string name="smart_dark_title">Dark photos</string>
+    <string name="smart_dark_body">Black or nearly black shots, often taken by accident.</string>
+    <string name="smart_screenshots_title">Old screenshots</string>
+    <string name="smart_screenshots_body">Screenshots you probably no longer need.</string>
+    <string name="smart_recordings_title">Old screen recordings</string>
+    <string name="smart_recordings_body">Screen recordings, oldest first.</string>
+    <string name="smart_chat_title">Chat media</string>
+    <string name="smart_chat_body">Photos and videos saved by WhatsApp, Telegram, Signal and other messengers.</string>
+    <string name="smart_large_videos_title">Large videos</string>
+    <string name="smart_large_videos_body">The videos that take up the most space.</string>
+    <string name="smart_long_videos_title">Long videos</string>
+    <string name="smart_long_videos_body">Your longest videos.</string>
+    <string name="smart_downloads_title">Downloads and documents</string>
+    <string name="smart_downloads_body">Installers, repeated downloads, large documents and old files.</string>
+    <string name="smart_empty_folders_title">Empty folders</string>
+    <string name="smart_empty_folders_body">Folders with nothing in them.</string>
+
+    <!-- Smart result views -->
+    <string name="smart_stage_selected">Stage</string>
+    <string name="smart_keep_selected">Keep</string>
+    <string name="smart_open_browse">Open in Browse</string>
+    <string name="smart_swipe_these">Swipe these</string>
+    <!-- %1$s item count, %2$s size -->
+    <string name="smart_selected_summary">%1$s selected · %2$s</string>
+    <string name="smart_nothing_selected">Select items first.</string>
+    <string name="smart_empty_result">Nothing to clean up here right now.</string>
+    <string name="smart_review_hint">Staged items wait in Review; nothing is deleted until you confirm there.</string>
+    <string name="smart_go_review">Review</string>
+    <plurals name="smart_staged_done">
+        <item quantity="one">%1$s item staged for review</item>
+        <item quantity="other">%1$s items staged for review</item>
+    </plurals>
+    <plurals name="smart_kept_done">
+        <item quantity="one">%1$s item marked as kept</item>
+        <item quantity="other">%1$s items marked as kept</item>
+    </plurals>
+    <string name="smart_badge_keep">Keep</string>
+    <string name="smart_badge_best">Best</string>
+    <string name="smart_badge_kept">Kept</string>
+    <string name="smart_set_keeper">Keep this copy</string>
+    <!-- %1$s item count, %2$s size -->
+    <string name="smart_stage_all_duplicates">Stage all duplicates (%1$s · %2$s)</string>
+    <string name="smart_duplicates_hint">All copies but one are selected. Tap the bookmark on a copy to keep that one instead.</string>
+    <!-- %1$s copies count ("3 items"), %2$s size of one copy -->
+    <string name="smart_duplicate_group">%1$s · %2$s each</string>
+    <string name="smart_similar_hint">Nothing is selected. Pick shots yourself, or keep only the best of a group.</string>
+    <string name="smart_keep_best_all">Keep best only in every group</string>
+    <string name="smart_keep_best">Keep best only</string>
+    <string name="smart_compare">Compare</string>
+    <!-- %1$s item count -->
+    <string name="smart_similar_group">%1$s</string>
+    <string name="smart_compare_delete">Will be staged</string>
+    <string name="smart_compare_keep">Will be kept</string>
+    <string name="smart_compare_toggle_delete">Stage this</string>
+    <string name="smart_compare_toggle_keep">Keep this</string>
+    <!-- %1$d page, %2$d total -->
+    <string name="smart_compare_position">%1$d / %2$d</string>
+    <string name="smart_sharpness">Sharpness %1$s</string>
+    <string name="smart_sensitivity">Sensitivity</string>
+    <string name="smart_sensitivity_less">Fewer</string>
+    <string name="smart_sensitivity_more">More</string>
+    <string name="smart_blurry_hint">Ranked from least sharp. Nothing is selected; the scores are estimates.</string>
+    <string name="smart_dark_hint">Ranked from darkest. Nothing is selected.</string>
+    <string name="smart_age_30_days">Older than 30 days</string>
+    <string name="smart_age_6_months">Older than 6 months</string>
+    <string name="smart_age_1_year">Older than 1 year</string>
+    <string name="smart_chat_all_apps">All apps</string>
+    <string name="smart_chat_all_types">All types</string>
+    <string name="smart_chat_type_image">Images</string>
+    <string name="smart_chat_type_video">Videos</string>
+    <string name="smart_chat_type_gif">GIFs</string>
+    <string name="smart_chat_sent">Sent</string>
+    <string name="smart_chat_received">Received</string>
+    <string name="smart_chat_app_whatsapp">WhatsApp</string>
+    <string name="smart_chat_app_whatsapp_business">WhatsApp Business</string>
+    <string name="smart_chat_app_telegram">Telegram</string>
+    <string name="smart_chat_app_signal">Signal</string>
+    <string name="smart_chat_app_viber">Viber</string>
+    <string name="smart_chat_app_messenger">Messenger</string>
+    <string name="smart_chat_app_wechat">WeChat</string>
+    <string name="smart_chat_app_line">LINE</string>
+    <string name="smart_chat_app_discord">Discord</string>
+    <string name="smart_chat_app_snapchat">Snapchat</string>
+    <string name="smart_chat_app_instagram">Instagram</string>
+    <!-- %1$s app name, %2$s item count, %3$s size -->
+    <string name="smart_chat_breakdown_row">%1$s · %2$s · %3$s</string>
+    <string name="smart_compress_soon">Compressing videos arrives in a later update.</string>
+
+    <!-- Downloads and empty folders -->
+    <string name="files_tab_apks">Installers</string>
+    <string name="files_tab_copies">Repeated downloads</string>
+    <string name="files_tab_large">Large documents</string>
+    <string name="files_tab_old">Old downloads</string>
+    <string name="files_copies_hint">Each of these is byte-for-byte identical to the file it was copied from, which stays.</string>
+    <string name="files_apk_hint">App installers can be downloaded again if you need them.</string>
+    <string name="files_large_hint">Documents and archives over 10 MB.</string>
+    <string name="files_old_hint">Files not changed for a long time.</string>
+    <!-- %1$s original file name -->
+    <string name="files_copy_of">Copy of %1$s</string>
+    <string name="files_scan_again">Scan again</string>
+    <string name="files_truncated">Only the first 50,000 files were scanned.</string>
+    <string name="files_no_access_title">Choose what to scan</string>
+    <string name="files_no_access_body">SlideToDelete can only see the folders you choose. Pick a folder such as one inside Download or Documents.</string>
+    <string name="files_picker_limits">Android does not let apps pick the Download folder itself, the root of storage or Android/data. Choose a folder inside them instead, for example Download/Telegram.</string>
+    <string name="files_empty_folders_hint">These folders contain no files. Removing them frees no space but tidies up storage. They cannot be restored, but they held nothing.</string>
+    <string name="files_remove_folders">Remove selected</string>
+    <plurals name="files_remove_folders_title">
+        <item quantity="one">Remove %1$s empty folder?</item>
+        <item quantity="other">Remove %1$s empty folders?</item>
+    </plurals>
+    <string name="files_remove_folders_body">Each folder is checked again first. A folder that now holds any file is left alone.</string>
+    <string name="files_remove_folders_action">Remove</string>
+    <plurals name="files_removed_folders">
+        <item quantity="one">%1$s folder removed</item>
+        <item quantity="other">%1$s folders removed</item>
+    </plurals>
+
+    <!-- Review: staged non-media files -->
+    <string name="review_media_header">Photos and videos</string>
+    <string name="review_files_header">Files</string>
+    <string name="review_files_note">Files go to the app trash and can be restored from the Trash screen for 30 days.</string>
+    <string name="review_files_note_permanent">Files are deleted for good.</string>
+    <plurals name="review_files_failed">
+        <item quantity="one">%1$s file was left in place because it changed or could not be moved safely. It is still staged.</item>
+        <item quantity="other">%1$s files were left in place because they changed or could not be moved safely. They are still staged.</item>
+    </plurals>
+    <plurals name="review_files_done">
+        <item quantity="one">%1$s file moved to the app trash, %2$s freed.</item>
+        <item quantity="other">%1$s files moved to the app trash, %2$s freed.</item>
+    </plurals>
+    <plurals name="review_files_deleted">
+        <item quantity="one">%1$s file deleted, %2$s freed.</item>
+        <item quantity="other">%1$s files deleted, %2$s freed.</item>
+    </plurals>
+
+    <!-- Trash: app-managed trash for files -->
+    <string name="trash_files_header">Files in the app trash</string>
+    <string name="trash_media_header">Photos and videos in the system trash</string>
+    <string name="trash_file_label">App trash</string>
+    <!-- %1$s app trash label, %2$s size, %3$s expiry -->
+    <string name="trash_file_details">%1$s · %2$s · %3$s</string>
+    <plurals name="trash_files_restored">
+        <item quantity="one">%1$s file restored</item>
+        <item quantity="other">%1$s files restored</item>
+    </plurals>
+    <plurals name="trash_files_restored_renamed">
+        <item quantity="one">%1$s restored under a new name because the original name was taken</item>
+        <item quantity="other">%1$s restored under new names because the original names were taken</item>
+    </plurals>
+    <plurals name="trash_files_failed">
+        <item quantity="one">%1$s file could not be changed. Check that its folder is still accessible.</item>
+        <item quantity="other">%1$s files could not be changed. Check that their folders are still accessible.</item>
+    </plurals>
+
+    <!-- Settings: folder access -->
+    <string name="settings_section_folders">Folder access</string>
+    <string name="settings_folders_body">Folders you chose for cleaning downloads and documents. SlideToDelete sees nothing outside them.</string>
+    <string name="settings_folders_add">Add a folder</string>
+    <string name="settings_folders_none">No folders yet.</string>
+    <string name="settings_folders_revoke">Remove access</string>
+    <!-- %1$s folder label -->
+    <string name="settings_folders_revoke_description">Remove access to %1$s</string>
+    <string name="settings_folders_failed">Android did not allow access to that folder.</string>
+
+    <!-- Browse: smart result filter chip -->
+    <!-- %1$s smart cleanup card title -->
+    <string name="browse_chip_smart">From: %1$s</string>
 </resources>

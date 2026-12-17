@@ -1,0 +1,124 @@
+package app.slidetodelete.data.smart
+
+import app.slidetodelete.data.media.MediaItem
+import java.time.Instant
+import java.time.ZoneId
+
+/** Every card of the cleanup hub. [key] is used in navigation and smart-set keys; never change it. */
+enum class SmartCard(val key: String, val usesAnalysis: Boolean = false, val nonMedia: Boolean = false) {
+    DUPLICATES("duplicates", usesAnalysis = true),
+    SIMILAR("similar", usesAnalysis = true),
+    BLURRY("blurry", usesAnalysis = true),
+    DARK("dark", usesAnalysis = true),
+    SCREENSHOTS("screenshots"),
+    SCREEN_RECORDINGS("recordings"),
+    CHAT_MEDIA("chat"),
+    LARGE_VIDEOS("large_videos"),
+    LONG_VIDEOS("long_videos"),
+    DOWNLOADS("downloads", nonMedia = true),
+    EMPTY_FOLDERS("empty_folders", nonMedia = true),
+    ;
+
+    /** Key of the id-set this card's results are written to for Browse and swipe decks. */
+    val setKey: String get() = SET_PREFIX + key
+
+    companion object {
+        const val SET_PREFIX = "smart:"
+
+        fun fromKey(key: String): SmartCard? = entries.firstOrNull { it.key == key }
+
+        /** The card a smart-set key belongs to, or null for unknown keys. */
+        fun fromSetKey(setKey: String): SmartCard? =
+            if (setKey.startsWith(SET_PREFIX)) fromKey(setKey.removePrefix(SET_PREFIX)) else null
+    }
+}
+
+/** Age presets for old screenshots and screen recordings: items older than this. */
+enum class AgePreset {
+    DAYS_30, MONTHS_6, YEAR_1;
+
+    fun cutoffMillis(now: Instant, zone: ZoneId): Long {
+        val today = now.atZone(zone)
+        return when (this) {
+            DAYS_30 -> today.minusDays(30)
+            MONTHS_6 -> today.minusMonths(6)
+            YEAR_1 -> today.minusYears(1)
+        }.toInstant().toEpochMilli()
+    }
+}
+
+/**
+ * Maps the 0..1 sensitivity sliders to score thresholds. Higher sensitivity flags more items. The ranges are
+ * first guesses from synthetic tests and need tuning on real libraries.
+ */
+object Sensitivity {
+    const val DEFAULT_BLUR = 0.4f
+    const val DEFAULT_DARK = 0.33f
+    private const val BLUR_MIN = 10.0
+    private const val BLUR_MAX = 400.0
+    private const val DARK_MIN = 5.0
+    private const val DARK_MAX = 65.0
+
+    /** Photos whose sharpness is below this count as blurry. Log scale: the score spans orders of magnitude. */
+    fun blurThreshold(sensitivity: Float): Double {
+        val s = sensitivity.coerceIn(0f, 1f).toDouble()
+        return BLUR_MIN * Math.pow(BLUR_MAX / BLUR_MIN, s)
+    }
+
+    /** Photos whose mean luminance (0..255) is below this count as dark. */
+    fun darkThreshold(sensitivity: Float): Double = DARK_MIN + sensitivity.coerceIn(0f, 1f) * (DARK_MAX - DARK_MIN)
+}
+
+/** One media result row with the user's existing decision. */
+data class SmartItem(val item: MediaItem, val isKept: Boolean) {
+    val id: Long get() = item.id
+}
+
+/** Identical files (full content hash match). [defaultKeeperId] follows [KeeperRules.chooseKeeper]. */
+data class DuplicateGroup(val hash: String, val items: List<SmartItem>, val defaultKeeperId: Long) {
+    /** Bytes freed by removing every copy except [keeperId] and anything the user kept. */
+    fun reclaimable(keeperId: Long = defaultKeeperId): Long = removable(keeperId).sumOf { it.item.sizeBytes }
+
+    /** Copies that "stage all duplicates" would stage: not the keeper and not kept by the user. */
+    fun removable(keeperId: Long = defaultKeeperId): List<SmartItem> = items.filter { it.id != keeperId && !it.isKept }
+}
+
+/** Near-identical photos taken close together. [bestId] is the sharpest. [key] is the first member's id. */
+data class SimilarGroup(val key: Long, val items: List<SmartItem>, val bestId: Long, val sharpness: Map<Long, Double?>) {
+    /** What "keep best only" would select. Kept items are never selected. */
+    fun allButBest(): List<SmartItem> = items.filter { it.id != bestId && !it.isKept }
+}
+
+data class ScoredItem(val item: SmartItem, val score: Double)
+
+data class ChatItem(val item: SmartItem, val chat: ChatMedia)
+
+/**
+ * Everything the cleanup hub and its result views show, computed from one read of the index plus the analysis
+ * cache. Staged items are left out everywhere (they already wait in Review); kept items are left out of lists
+ * but stay in duplicate and similar groups, where they are never pre-selected.
+ */
+data class SmartSnapshot(
+    val photoCount: Int,
+    val photosAnalyzed: Int,
+    val duplicates: List<DuplicateGroup>,
+    val similar: List<SimilarGroup>,
+    /** Analysed photos by sharpness, least sharp first (dark photos excluded). */
+    val bySharpness: List<ScoredItem>,
+    /** Analysed photos by luminance, darkest first. */
+    val byLuminance: List<ScoredItem>,
+    /** Oldest first. */
+    val screenshots: List<SmartItem>,
+    val recordings: List<SmartItem>,
+    /** Largest first. */
+    val chat: List<ChatItem>,
+    /** Largest first, up to [SmartAnalysis.TOP_N]. */
+    val largeVideos: List<SmartItem>,
+    /** Longest first, up to [SmartAnalysis.TOP_N]. */
+    val longVideos: List<SmartItem>,
+) {
+    val analysisComplete: Boolean get() = photosAnalyzed >= photoCount
+}
+
+/** Live "N items, X reclaimable" for one card. */
+data class CardSummary(val count: Int, val bytes: Long)

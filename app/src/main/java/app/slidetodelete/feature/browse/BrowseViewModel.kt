@@ -119,7 +119,9 @@ class BrowseViewModel @Inject constructor(
     // The filter and sort survive process death as JSON in the saved state.
     private val initialQuery: BrowseQuery =
         savedStateHandle.get<String>(KEY_QUERY)?.let(BrowseQueryCodec::decode)
-            ?: BrowseQuery(filter = FilterSpec(bucketIds = setOfNotNull(savedStateHandle.toRoute<AppRoute.Browse>().bucketId)))
+            ?: savedStateHandle.toRoute<AppRoute.Browse>().let { route ->
+                BrowseQuery(filter = FilterSpec(bucketIds = setOfNotNull(route.bucketId), smartSet = route.smartSet))
+            }
 
     private val query = MutableStateFlow(initialQuery)
     private val nameInput = MutableStateFlow(initialQuery.filter.nameQuery)

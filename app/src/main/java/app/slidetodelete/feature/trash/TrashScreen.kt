@@ -75,6 +75,8 @@ fun TrashRoute(
         state = state,
         onBack = onBack,
         onToggle = viewModel::toggle,
+        onToggleFile = viewModel::toggleFile,
+        onFileMessageShown = viewModel::onFileMessageShown,
         onSelectAll = viewModel::selectAll,
         onSelectNone = viewModel::selectNone,
         onRestore = viewModel::restoreSelected,
@@ -92,6 +94,8 @@ fun TrashScreen(
     state: TrashUiState,
     onBack: () -> Unit,
     onToggle: (Long) -> Unit,
+    onToggleFile: (Long) -> Unit,
+    onFileMessageShown: () -> Unit,
     onSelectAll: () -> Unit,
     onSelectNone: () -> Unit,
     onRestore: () -> Unit,
@@ -109,6 +113,13 @@ fun TrashScreen(
             snackbar.showSnackbar(messageText)
         }
     }
+    val fileMessageText = state.fileMessage?.let { fileMessageText(it) }
+    LaunchedEffect(fileMessageText) {
+        if (fileMessageText != null) {
+            onFileMessageShown()
+            snackbar.showSnackbar(fileMessageText)
+        }
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -121,8 +132,8 @@ fun TrashScreen(
                     }
                 },
                 actions = {
-                    if (state.rows.isNotEmpty()) {
-                        val all = state.selectedIds.size == state.rows.size
+                    if (!state.isEmpty) {
+                        val all = state.selectedCount == state.totalCount
                         TextButton(onClick = if (all) onSelectNone else onSelectAll, enabled = !state.busy) {
                             Text(stringResource(if (all) R.string.review_select_none else R.string.review_select_all))
                         }
@@ -130,13 +141,13 @@ fun TrashScreen(
                 },
             )
         },
-        bottomBar = { if (state.rows.isNotEmpty()) TrashActions(state, onRestore, onDelete, onEmpty) },
+        bottomBar = { if (!state.isEmpty) TrashActions(state, onRestore, onDelete, onEmpty) },
     ) { padding ->
         when {
             state.loading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
-            state.rows.isEmpty() -> Box(Modifier.fillMaxSize().padding(padding).padding(24.dp), contentAlignment = Alignment.Center) {
+            state.isEmpty -> Box(Modifier.fillMaxSize().padding(padding).padding(24.dp), contentAlignment = Alignment.Center) {
                 Text(stringResource(R.string.trash_empty), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
             }
             else -> LazyColumn(
@@ -152,14 +163,26 @@ fun TrashScreen(
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Text(
-                            stringResource(R.string.trash_summary, formatItemCount(state.rows.size)),
+                            stringResource(R.string.trash_summary, formatItemCount(state.rows.size)) +
+                                if (state.fileRows.isNotEmpty()) " · " + stringResource(R.string.trash_file_label) + ": " + formatItemCount(state.fileRows.size) else "",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
+                if (state.fileRows.isNotEmpty() && state.rows.isNotEmpty()) {
+                    item(key = "media-header") { SectionHeader(stringResource(R.string.trash_media_header)) }
+                }
                 items(state.rows, key = { it.item.id }) { row ->
                     TrashRowItem(row, selected = row.item.id in state.selectedIds, enabled = !state.busy) { onToggle(row.item.id) }
+                }
+                if (state.fileRows.isNotEmpty()) {
+                    item(key = "files-header") { SectionHeader(stringResource(R.string.trash_files_header)) }
+                    items(state.fileRows, key = { "file:" + it.record.id }) { row ->
+                        FileTrashRowItem(row, selected = row.record.id in state.selectedFileIds, enabled = !state.busy) {
+                            onToggleFile(row.record.id)
+                        }
+                    }
                 }
             }
         }
@@ -216,6 +239,69 @@ private fun TrashRowItem(row: TrashRow, selected: Boolean, enabled: Boolean, onC
 }
 
 @Composable
+private fun SectionHeader(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+    )
+}
+
+/** A file in the app-managed trash, labelled so it is not mistaken for a system-trash item. */
+@Composable
+private fun FileTrashRowItem(row: FileTrashRow, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(56.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(R.drawable.ic_folder), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(row.record.originalName, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                stringResource(
+                    R.string.trash_file_details,
+                    stringResource(R.string.trash_file_label),
+                    formatSize(row.record.sizeBytes),
+                    expiryText(row.expiry),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Checkbox(checked = selected, onCheckedChange = { onClick() }, enabled = enabled)
+    }
+}
+
+@Composable
+private fun fileMessageText(message: FileTrashMessage): String {
+    val nf = NumberFormat.getIntegerInstance()
+    val o = message.outcome
+    val parts = mutableListOf<String>()
+    if (o.doneCount > 0) {
+        parts += when (message.operation) {
+            TrashOperation.RESTORE -> pluralStringResource(R.plurals.trash_files_restored, o.doneCount, nf.format(o.doneCount))
+            TrashOperation.DELETE -> pluralStringResource(R.plurals.trash_deleted, o.doneCount, nf.format(o.doneCount), formatSize(o.doneBytes))
+        }
+    }
+    if (o.renamedCount > 0) parts += pluralStringResource(R.plurals.trash_files_restored_renamed, o.renamedCount, nf.format(o.renamedCount))
+    if (o.failedCount > 0) parts += pluralStringResource(R.plurals.trash_files_failed, o.failedCount, nf.format(o.failedCount))
+    return parts.joinToString(". ")
+}
+
+@Composable
 private fun TrashActions(state: TrashUiState, onRestore: () -> Unit, onDelete: () -> Unit, onEmpty: () -> Unit) {
     Surface(tonalElevation = 3.dp) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)) {
@@ -223,7 +309,7 @@ private fun TrashActions(state: TrashUiState, onRestore: () -> Unit, onDelete: (
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 return@Column
             }
-            val hasSelection = state.selectedIds.isNotEmpty()
+            val hasSelection = state.selectedCount > 0
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onRestore, enabled = hasSelection, modifier = Modifier.weight(1f)) {
                     Text(stringResource(R.string.trash_restore))

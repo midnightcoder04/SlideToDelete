@@ -14,6 +14,10 @@ import app.slidetodelete.feature.home.HomeRoute
 import app.slidetodelete.feature.home.OnboardingRoute
 import app.slidetodelete.feature.placeholder.PlaceholderScreen
 import app.slidetodelete.feature.settings.SettingsRoute
+import app.slidetodelete.feature.smart.FilesCleanupRoute
+import app.slidetodelete.feature.smart.SmartHubRoute
+import app.slidetodelete.feature.smart.SmartResultRoute
+import app.slidetodelete.flavor.FlavorUi
 import app.slidetodelete.feature.swipe.DeckPickerRoute
 import app.slidetodelete.feature.swipe.ReviewRoute
 import app.slidetodelete.feature.swipe.SwipeRoute
@@ -67,10 +71,34 @@ fun AppNavHost(
             )
         }
         composable<AppRoute.Trash> { TrashRoute(onBack = { navController.popBackStack() }) }
-        composable<AppRoute.Settings> { SettingsRoute(onBack = { navController.popBackStack() }) }
+        composable<AppRoute.Settings> {
+            SettingsRoute(
+                onBack = { navController.popBackStack() },
+                onNavigate = { route -> navController.navigate(route) },
+            )
+        }
+
+        composable<AppRoute.SmartCleanup> {
+            SmartHubRoute(
+                onBack = { navController.popBackStack() },
+                onNavigate = { route -> navController.navigate(route) },
+            )
+        }
+        composable<AppRoute.SmartResult> {
+            SmartResultRoute(
+                onBack = { navController.popBackStack() },
+                onNavigate = { route -> navController.navigate(route) },
+            )
+        }
+        composable<AppRoute.SmartFiles> {
+            FilesCleanupRoute(
+                onBack = { navController.popBackStack() },
+                onNavigate = { route -> navController.navigate(route) },
+            )
+        }
+        with(FlavorUi) { flavorDestinations(navController) }
 
         // Later phases replace these placeholders with their feature screens.
-        placeholder<AppRoute.SmartCleanup>(R.string.feature_smart_title, navController)
         placeholder<AppRoute.Compress>(R.string.feature_compress_title, navController)
         placeholder<AppRoute.UnusedApps>(R.string.feature_apps_title, navController)
         placeholder<AppRoute.StorageMap>(R.string.feature_map_title, navController)

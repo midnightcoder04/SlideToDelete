@@ -51,6 +51,8 @@ data class MediaFilter(
     val maxPixels: Long? = null,
     /** Case-insensitive (ASCII) substring of the file name; matched literally, wildcards are escaped. */
     val nameContains: String? = null,
+    /** Only members of this stored id-set (`smart_set_member.set_key`), e.g. a smart-cleanup result. */
+    val smartSetKey: String? = null,
     /** Leave out items the user chose to keep. Deck queues always do this regardless. */
     val excludeKept: Boolean = false,
     /** Leave out items already staged for deletion. Deck queues always do this regardless. */

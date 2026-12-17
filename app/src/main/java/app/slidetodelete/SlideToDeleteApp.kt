@@ -3,6 +3,7 @@ package app.slidetodelete
 import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import app.slidetodelete.data.delete.FileTrashScheduler
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -14,6 +15,13 @@ import javax.inject.Inject
 class SlideToDeleteApp : Application(), Configuration.Provider, SingletonImageLoader.Factory {
 
     @Inject lateinit var workerFactory: HiltWorkerFactory
+    @Inject lateinit var fileTrashScheduler: FileTrashScheduler
+
+    override fun onCreate() {
+        super.onCreate()
+        // Daily purge of the app-managed trash (30-day retention); keeps an existing schedule.
+        fileTrashScheduler.ensureScheduled()
+    }
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()

@@ -1,6 +1,10 @@
 package app.slidetodelete.feature.settings
 
 import android.content.Intent
+import android.net.Uri
+import app.slidetodelete.data.access.FolderGrant
+import app.slidetodelete.data.access.FolderGrantRepository
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.slidetodelete.data.access.AccessRepository
@@ -24,6 +28,11 @@ data class SettingsUiState(
     val manageMedia: AccessStatus = AccessStatus.UNAVAILABLE,
     val keptCount: Int = 0,
     val totals: CleanupTotals = CleanupTotals(),
+    /** Tier 2 folders. */
+    val folders: List<FolderGrant> = emptyList(),
+    /** Tier 3; UNAVAILABLE in the `play` flavor, where its row does not exist. */
+    val allFiles: AccessStatus = AccessStatus.UNAVAILABLE,
+    val folderAddFailed: Boolean = false,
 )
 
 @HiltViewModel
@@ -31,17 +40,30 @@ class SettingsViewModel @Inject constructor(
     private val preferences: UserPreferencesRepository,
     private val accessRepository: AccessRepository,
     private val swipeRepository: SwipeRepository,
+    private val folderGrants: FolderGrantRepository,
 ) : ViewModel() {
+
+    private val folderAddFailed = MutableStateFlow(false)
 
     // Access state is re-read on every resume by MainActivity, so returning from system settings updates it.
     val uiState: StateFlow<SettingsUiState> = combine(
-        preferences.deletionSettings,
-        accessRepository.state,
-        swipeRepository.observeKeepCount(),
-        preferences.cleanupTotals,
-    ) { deletion, access, kept, totals ->
-        SettingsUiState(deletion, access[AccessTier.MEDIA_MANAGEMENT], kept, totals)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
+        combine(preferences.deletionSettings, accessRepository.state, swipeRepository.observeKeepCount(), preferences.cleanupTotals) { d, a, k, t ->
+            SettingsUiState(d, a[AccessTier.MEDIA_MANAGEMENT], k, t, allFiles = a[AccessTier.ALL_FILES])
+        },
+        folderGrants.grants,
+        folderAddFailed,
+    ) { base, grants, failed -> base.copy(folders = grants, folderAddFailed = failed) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
+
+    fun addFolder(uri: Uri) {
+        folderAddFailed.value = !folderGrants.add(uri)
+    }
+
+    fun revokeFolder(grant: FolderGrant) = folderGrants.revoke(grant)
+
+    fun onFolderMessageShown() {
+        folderAddFailed.value = false
+    }
 
     fun setSkipTrash(enabled: Boolean) {
         viewModelScope.launch { preferences.setSkipTrash(enabled) }

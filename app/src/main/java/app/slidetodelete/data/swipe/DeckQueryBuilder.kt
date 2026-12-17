@@ -35,7 +35,8 @@ object DeckQueryBuilder {
 
     private const val ANIMATED = "(COALESCE(m.mime_type, '') = 'image/gif')"
 
-    private fun kindClause(kind: MediaKind): String = when (kind) {
+    /** SQL condition (over alias `m`) for one content kind; shared with the smart-cleanup queries. */
+    fun kindClause(kind: MediaKind): String = when (kind) {
         MediaKind.PHOTO -> "(m.media_type = 'IMAGE' AND NOT $SCREENSHOTS AND NOT $ANIMATED)"
         MediaKind.VIDEO -> "(m.media_type = 'VIDEO' AND NOT $SCREEN_RECORDINGS)"
         MediaKind.SCREENSHOT -> "(m.media_type = 'IMAGE' AND $SCREENSHOTS)"
@@ -89,6 +90,8 @@ object DeckQueryBuilder {
             parts += "m.display_name LIKE ? ESCAPE '\\'"
             args += "%" + escapeLike(it) + "%"
         }
+        // Smart-cleanup results that are id-sets (duplicate groups, ranked lists) join their stored members.
+        bound("EXISTS (SELECT 1 FROM smart_set_member x WHERE x.set_key = ? AND x.media_id = m.id)", filter.smartSetKey)
         if (filter.excludeKept) parts += NOT_KEPT
         if (filter.excludeStaged) parts += NOT_STAGED
         return SqlQuery(if (parts.isEmpty()) "1" else parts.joinToString(" AND "), args)

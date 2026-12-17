@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
@@ -51,6 +52,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -74,6 +76,7 @@ fun ReviewRoute(
         state = state,
         onBack = onBack,
         onToggle = viewModel::toggle,
+        onToggleFile = viewModel::toggleFile,
         onSelectAll = viewModel::selectAll,
         onSelectNone = viewModel::selectNone,
         onCommit = viewModel::onCommitClick,
@@ -89,6 +92,7 @@ fun ReviewScreen(
     state: ReviewUiState,
     onBack: () -> Unit,
     onToggle: (ReviewItem) -> Unit,
+    onToggleFile: (ReviewFile) -> Unit,
     onSelectAll: () -> Unit,
     onSelectNone: () -> Unit,
     onCommit: () -> Unit,
@@ -116,8 +120,8 @@ fun ReviewScreen(
                     }
                 },
                 actions = {
-                    if (state.items.isNotEmpty()) {
-                        val allSelected = state.items.all { it.selected }
+                    if (!state.isEmpty) {
+                        val allSelected = state.allSelected
                         TextButton(
                             onClick = if (allSelected) onSelectNone else onSelectAll,
                             enabled = !state.busy,
@@ -129,14 +133,14 @@ fun ReviewScreen(
             )
         },
         bottomBar = {
-            if (state.items.isNotEmpty()) CommitBar(state, onCommit)
+            if (!state.isEmpty) CommitBar(state, onCommit)
         },
     ) { padding ->
         when {
             state.loading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
-            state.items.isEmpty() -> Box(Modifier.fillMaxSize().padding(padding).padding(24.dp), contentAlignment = Alignment.Center) {
+            state.isEmpty -> Box(Modifier.fillMaxSize().padding(padding).padding(24.dp), contentAlignment = Alignment.Center) {
                 Text(
                     stringResource(R.string.review_empty),
                     style = MaterialTheme.typography.bodyLarge,
@@ -156,8 +160,30 @@ fun ReviewScreen(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
+                    if (state.files.isNotEmpty() && state.items.isNotEmpty()) {
+                        item(key = "media-header", span = { GridItemSpan(maxLineSpan) }) {
+                            Text(stringResource(R.string.review_media_header), style = MaterialTheme.typography.titleSmall)
+                        }
+                    }
                     items(state.items, key = { it.item.id }) { item ->
                         ReviewCell(item, enabled = !state.busy, onClick = { onToggle(item) })
+                    }
+                    if (state.files.isNotEmpty()) {
+                        item(key = "files-header", span = { GridItemSpan(maxLineSpan) }) {
+                            Column(Modifier.padding(top = 8.dp)) {
+                                Text(stringResource(R.string.review_files_header), style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    stringResource(
+                                        if (state.mode == RemovalMode.DELETE_PERMANENTLY) R.string.review_files_note_permanent else R.string.review_files_note,
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        items(state.files, key = { "file:" + it.row.location }, span = { GridItemSpan(maxLineSpan) }) { file ->
+                            ReviewFileRow(file, enabled = !state.busy, onClick = { onToggleFile(file) })
+                        }
                     }
                 }
             }
@@ -210,6 +236,30 @@ private fun ReviewCell(item: ReviewItem, enabled: Boolean, onClick: () -> Unit) 
 }
 
 @Composable
+private fun ReviewFileRow(file: ReviewFile, enabled: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .alpha(if (file.selected) 1f else 0.5f)
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(file.row.displayName, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(formatSize(file.row.sizeBytes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(
+            painterResource(if (file.selected) R.drawable.ic_check_circle else R.drawable.ic_circle_outline),
+            contentDescription = stringResource(if (file.selected) R.string.review_cell_selected else R.string.review_cell_unselected),
+            tint = if (file.selected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+@Composable
 private fun CommitBar(state: ReviewUiState, onCommit: () -> Unit) {
     Surface(tonalElevation = 3.dp) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)) {
@@ -225,7 +275,7 @@ private fun CommitBar(state: ReviewUiState, onCommit: () -> Unit) {
             }
             val permanent = state.mode == RemovalMode.DELETE_PERMANENTLY
             Text(
-                stringResource(R.string.home_folder_details, formatItemCount(state.selected.size), formatSize(state.selectedBytes)),
+                stringResource(R.string.home_folder_details, formatItemCount(state.selectedCount), formatSize(state.selectedBytes)),
                 style = MaterialTheme.typography.bodyMedium,
             )
             if (permanent) {
@@ -238,7 +288,7 @@ private fun CommitBar(state: ReviewUiState, onCommit: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = onCommit,
-                enabled = state.selected.isNotEmpty(),
+                enabled = state.selectedCount > 0,
                 modifier = Modifier.fillMaxWidth(),
                 colors = if (permanent) {
                     ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
@@ -293,7 +343,34 @@ private fun ConfirmCommitDialog(phase: CommitPhase.Confirming, onConfirm: () -> 
 }
 
 @Composable
-private fun reviewMessageText(message: ReviewMessage): String = when (message) {
+private fun reviewMessageText(message: ReviewMessage): String {
+    val files = when (message) {
+        is ReviewMessage.Done -> message.files
+        is ReviewMessage.Cancelled -> message.files
+        ReviewMessage.Failed -> null
+    }
+    val media = mediaMessageText(message)
+    if (files == null) return media
+    val nf = NumberFormat.getIntegerInstance()
+    val parts = mutableListOf<String>()
+    if (message !is ReviewMessage.Done || message.removedCount > 0 || message.vanishedCount > 0) parts += media
+    if (files.doneCount > 0) {
+        val permanent = (message as? ReviewMessage.Done)?.mode == RemovalMode.DELETE_PERMANENTLY
+        parts += pluralStringResource(
+            if (permanent) R.plurals.review_files_deleted else R.plurals.review_files_done,
+            files.doneCount,
+            nf.format(files.doneCount),
+            formatSize(files.doneBytes),
+        )
+    }
+    if (files.failed.isNotEmpty()) {
+        parts += pluralStringResource(R.plurals.review_files_failed, files.failed.size, nf.format(files.failed.size))
+    }
+    return parts.ifEmpty { listOf(media) }.joinToString(" ")
+}
+
+@Composable
+private fun mediaMessageText(message: ReviewMessage): String = when (message) {
     is ReviewMessage.Done -> {
         val count = NumberFormat.getIntegerInstance().format(message.removedCount)
         val base = if (message.removedCount == 0) {
