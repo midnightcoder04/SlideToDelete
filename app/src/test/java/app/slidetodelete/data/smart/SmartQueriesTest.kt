@@ -26,7 +26,7 @@ import java.time.ZoneOffset
 /** The id-set filter and the smart-cleanup row query, run against the exported v5 schema. */
 class SmartQueriesTest {
 
-    private val db = SchemaDb(5)
+    private val db = SchemaDb(7)
 
     @After fun tearDown() = db.close()
 
@@ -180,14 +180,15 @@ class SmartAnalysisTest {
             row(sharpness = 2.0, luminance = 100.0, kept = true), // kept: not listed
             row(sharpness = 2.0, luminance = 100.0, visual = VisualState.PENDING), // not analysed yet
             row(photo = false, screenshot = true, sharpness = 1.0, luminance = 100.0),
+            row(sharpness = 5_000.0, luminance = 10.0), // white text on black: dark but full of detail, not "dark"
         )
         val snapshot = SmartAnalysis.compute(rows)
         assertEquals(listOf(1L, 2L), snapshot.bySharpness.map { it.item.id })
         assertEquals(listOf(1L), SmartAnalysis.blurry(snapshot, Sensitivity.DEFAULT_BLUR).map { it.item.id })
         assertEquals(listOf(3L), SmartAnalysis.dark(snapshot, Sensitivity.DEFAULT_DARK).map { it.item.id })
         assertEquals(listOf(6L), snapshot.screenshots.map { it.id })
-        assertEquals(5, snapshot.photoCount)
-        assertEquals(4, snapshot.photosAnalyzed)
+        assertEquals(6, snapshot.photoCount)
+        assertEquals(5, snapshot.photosAnalyzed)
         assertFalse(snapshot.analysisComplete)
         assertTrue(Sensitivity.blurThreshold(1f) > Sensitivity.blurThreshold(0f))
     }

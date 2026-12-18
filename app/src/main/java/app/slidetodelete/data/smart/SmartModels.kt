@@ -67,6 +67,20 @@ object Sensitivity {
 
     /** Photos whose mean luminance (0..255) is below this count as dark. */
     fun darkThreshold(sensitivity: Float): Double = DARK_MIN + sensitivity.coerceIn(0f, 1f) * (DARK_MAX - DARK_MIN)
+
+    private const val DARK_DETAIL_MIN = 50.0
+    private const val DARK_DETAIL_MAX = 5_000.0
+
+    /**
+     * A dark photo must also be nearly featureless: its sharpness (Laplacian variance, the same score as the blur
+     * check) below this. Mean luminance alone also flags dark-mode screenshots and memes (white text on black),
+     * whose text edges score in the thousands, while an accidental black shot is only sensor and JPEG noise (tens).
+     * Log scale like [blurThreshold]; the slider loosens it together with [darkThreshold].
+     */
+    fun darkMaxDetail(sensitivity: Float): Double {
+        val s = sensitivity.coerceIn(0f, 1f).toDouble()
+        return DARK_DETAIL_MIN * Math.pow(DARK_DETAIL_MAX / DARK_DETAIL_MIN, s)
+    }
 }
 
 /** One media result row with the user's existing decision. */
@@ -89,7 +103,8 @@ data class SimilarGroup(val key: Long, val items: List<SmartItem>, val bestId: L
     fun allButBest(): List<SmartItem> = items.filter { it.id != bestId && !it.isKept }
 }
 
-data class ScoredItem(val item: SmartItem, val score: Double)
+/** [detail] is the photo's sharpness where a ranking needs it as a second signal (dark photos), else null. */
+data class ScoredItem(val item: SmartItem, val score: Double, val detail: Double? = null)
 
 data class ChatItem(val item: SmartItem, val chat: ChatMedia)
 
@@ -110,7 +125,7 @@ data class SmartSnapshot(
     val similar: List<SimilarGroup>,
     /** Analysed photos by sharpness, least sharp first (dark photos excluded). */
     val bySharpness: List<ScoredItem>,
-    /** Analysed photos by luminance, darkest first. */
+    /** Analysed photos by luminance, darkest first, with their sharpness as [ScoredItem.detail]. */
     val byLuminance: List<ScoredItem>,
     /** Oldest first. */
     val screenshots: List<SmartItem>,

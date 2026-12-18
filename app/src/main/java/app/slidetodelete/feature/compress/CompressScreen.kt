@@ -82,6 +82,7 @@ import app.slidetodelete.ui.components.formatSize
 import app.slidetodelete.ui.delete.MediaRequestEffect
 import app.slidetodelete.util.DurationFormat
 import coil3.compose.AsyncImage
+import app.slidetodelete.ui.components.MediaThumbnail
 import java.text.NumberFormat
 
 @Composable
@@ -400,7 +401,7 @@ private fun CandidateRow(candidate: Candidate, selected: Boolean, onToggle: () -
     ) {
         Checkbox(checked = selected, onCheckedChange = { onToggle() })
         AsyncImage(
-            model = item.uri,
+            model = MediaThumbnail(item.uri),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)),

@@ -8,6 +8,7 @@
     <string name="coming_soon">Coming soon</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_close">Close</string>
+    <string name="action_done">Done</string>
     <string name="action_more">More options</string>
     <string name="action_reset">Reset</string>
     <string name="action_move_to_trash">Move to trash</string>
@@ -169,6 +170,11 @@
         <item quantity="other">Move %1$s items to trash?</item>
     </plurals>
     <string name="review_confirm_trash_body">This frees %1$s. You can restore items from the Trash screen until the system empties it, usually after 30 days.</string>
+    <string name="review_confirm_trash_body_files">This frees %1$s. The files go to the app trash: you can restore them from the Trash screen for 30 days, then SlideToDelete deletes them for good.</string>
+    <string name="review_confirm_trash_body_mixed">This frees %1$s. Photos and videos go to the system trash, which Android usually empties after 30 days. Other files go to the app trash and are deleted for good after 30 days. Until then you can restore both from the Trash screen.</string>
+    <string name="review_done_title">Done</string>
+    <string name="review_done_restore_hint">Changed your mind? You can restore them from the Trash screen.</string>
+    <string name="review_open_trash">Open trash</string>
     <plurals name="review_confirm_delete_title">
         <item quantity="one">Permanently delete %1$s item?</item>
         <item quantity="other">Permanently delete %1$s items?</item>
@@ -350,6 +356,12 @@
     <string name="trash_empty_action">Empty trash (%1$s)</string>
     <string name="trash_expires_today">Removed by the system today</string>
     <string name="trash_expires_unknown">No expiry date</string>
+    <!-- Files in the app's own trash: SlideToDelete deletes them, not the system. -->
+    <string name="trash_file_expires_today">Deleted for good today</string>
+    <plurals name="trash_file_expires_in_days">
+        <item quantity="one">Deleted for good in %1$s day</item>
+        <item quantity="other">Deleted for good in %1$s days</item>
+    </plurals>
     <plurals name="trash_expires_in_days">
         <item quantity="one">Removed by the system in %1$s day</item>
         <item quantity="other">Removed by the system in %1$s days</item>
@@ -780,7 +792,7 @@
     <!-- %1$s mapped size, %2$s used storage, %3$s percent -->
     <string name="map_coverage_share">This map shows %1$s of the %2$s in use (%3$s%%).</string>
     <!-- %1$s size -->
-    <string name="map_apps_bytes">Apps and their data: %1$s</string>
+    <string name="map_apps_bytes">Apps with a home-screen icon and their data: %1$s</string>
     <!-- %1$s size -->
     <string name="map_other_bytes">The rest, %1$s, is the system, other apps\' private files and files SlideToDelete cannot see.</string>
     <!-- %1$s size -->

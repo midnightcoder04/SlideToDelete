@@ -64,6 +64,7 @@ import app.slidetodelete.ui.components.formatSize
 import app.slidetodelete.ui.theme.SlideToDeleteTheme
 import app.slidetodelete.util.ByteFormat
 import coil3.compose.AsyncImage
+import app.slidetodelete.ui.components.MediaThumbnail
 import java.text.NumberFormat
 
 @Composable
@@ -327,7 +328,7 @@ private fun FoldersCard(folders: List<FolderSummary>, onOpenFolder: (Long) -> Un
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AsyncImage(
-                        model = folder.coverUri,
+                        model = MediaThumbnail(folder.coverUri),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)),

@@ -14,6 +14,9 @@ import androidx.room.RoomDatabase
  * - v5: adds media_analysis.hash_source (hashes only trusted when read from original bytes; every older hash is
  *   wiped) and compress_job (the compression queue); see [Migration4To5].
  * - v6: adds freed_event (space freed per source, for stats); see [Migration5To6].
+ * - v7: media_item gains a stored, indexed effective_date_millis, a NOCASE display_name and sort indices (the table is
+ *   rebuilt); adds trash_credit (what was counted for media in the system trash, undone on restore); see
+ *   [Migration6To7].
  */
 @Database(
     entities = [
@@ -29,8 +32,9 @@ import androidx.room.RoomDatabase
         FileTrashEntity::class,
         CompressJobEntity::class,
         FreedEventEntity::class,
+        TrashCreditEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
     autoMigrations = [AutoMigration(from = 1, to = 2)],
 )

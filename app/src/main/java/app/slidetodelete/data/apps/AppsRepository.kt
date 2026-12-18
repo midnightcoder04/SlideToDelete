@@ -10,6 +10,7 @@ import android.content.pm.ResolveInfo
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Process
+import android.os.storage.StorageManager
 import android.provider.Settings
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.net.toUri
@@ -74,13 +75,34 @@ class AppsRepository @Inject constructor(
                 packageName = pkg,
                 label = info.loadLabel(pm).toString(),
                 isSystem = info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0,
-                isSelf = pkg == context.packageName,
+                isSelf = AppRanking.isOwnPackage(pkg, context.packageName),
                 appBytes = sizes?.appBytes,
                 dataBytes = sizes?.dataBytes,
                 cacheBytes = sizes?.cacheBytes,
                 lastUsedMillis = usage[pkg]?.takeIf { it > 0 },
                 installedMillis = installTime(pkg),
             )
+        }
+    }
+
+    /**
+     * Code and data of the launchable apps on internal storage, one row per distinct UID (packages sharing a UID are
+     * queried once, as that UID). Null without usage access or when Android would not say.
+     */
+    suspend fun appStorageByUid(): List<UidStorage>? = withContext(Dispatchers.IO) {
+        if (!access.hasUsageAccess()) return@withContext null
+        val stats = context.getSystemService(StorageStatsManager::class.java) ?: return@withContext null
+        val uids = launcherPackages().filter { it.storageUuid == StorageManager.UUID_DEFAULT }.map { it.uid }.distinct()
+        try {
+            uids.mapNotNull { uid ->
+                try {
+                    stats.queryStatsForUid(StorageManager.UUID_DEFAULT, uid).let { UidStorage(uid, it.appBytes, it.dataBytes) }
+                } catch (_: IOException) {
+                    null
+                }
+            }
+        } catch (_: SecurityException) {
+            null
         }
     }
 

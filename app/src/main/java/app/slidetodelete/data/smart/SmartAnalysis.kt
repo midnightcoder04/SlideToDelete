@@ -57,7 +57,7 @@ object SmartAnalysis {
             it.isPhoto && it.visualState == VisualState.DONE && it.sharpness != null && (it.luminance ?: 0.0) >= BLUR_MIN_LUMINANCE
         }.map { ScoredItem(item(it), it.sharpness!!) }.sortedWith(compareBy<ScoredItem> { it.score }.thenBy { it.item.id })
         val byLuminance = listable.filter { it.isPhoto && it.visualState == VisualState.DONE && it.luminance != null }
-            .map { ScoredItem(item(it), it.luminance!!) }.sortedWith(compareBy<ScoredItem> { it.score }.thenBy { it.item.id })
+            .map { ScoredItem(item(it), it.luminance!!, it.sharpness) }.sortedWith(compareBy<ScoredItem> { it.score }.thenBy { it.item.id })
 
         val oldestFirst = compareBy<SmartItem> { it.item.effectiveDateMillis }.thenBy { it.id }
         val screenshots = listable.filter { it.isScreenshot }.map(::item).sortedWith(oldestFirst)
@@ -97,9 +97,11 @@ object SmartAnalysis {
         return snapshot.bySharpness.takeWhile { it.score < threshold }
     }
 
+    /** Dark and nearly featureless photos (see [Sensitivity.darkMaxDetail]), darkest first. */
     fun dark(snapshot: SmartSnapshot, sensitivity: Float): List<ScoredItem> {
         val threshold = Sensitivity.darkThreshold(sensitivity)
-        return snapshot.byLuminance.takeWhile { it.score < threshold }
+        val maxDetail = Sensitivity.darkMaxDetail(sensitivity)
+        return snapshot.byLuminance.takeWhile { it.score < threshold }.filter { (it.detail ?: 0.0) < maxDetail }
     }
 
     fun olderThan(items: List<SmartItem>, preset: AgePreset, now: Instant, zone: ZoneId): List<SmartItem> {

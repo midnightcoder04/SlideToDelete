@@ -16,6 +16,7 @@ import app.slidetodelete.data.compress.VideoPreset
 import app.slidetodelete.data.reminders.ReminderSettings
 import app.slidetodelete.data.reminders.ReminderState
 import app.slidetodelete.data.reset.ResetScope
+import app.slidetodelete.data.stats.FreedTotals
 import app.slidetodelete.data.stats.Goal
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.flow.Flow
@@ -92,6 +93,25 @@ class UserPreferencesRepository @Inject constructor(
         dataStore.edit {
             it[Keys.BYTES_FREED] = (it[Keys.BYTES_FREED] ?: 0L) + bytes.coerceAtLeast(0L)
             it[Keys.ITEMS_REMOVED] = (it[Keys.ITEMS_REMOVED] ?: 0L) + items.coerceAtLeast(0)
+        }
+    }
+
+    /**
+     * Takes restored items back out of the lifetime totals and, when a goal is set, adjusts its baseline, in one edit
+     * so a commit cannot interleave. [transform] gets the current totals and the goal's start (null without a goal).
+     */
+    suspend fun applyRestored(transform: (FreedTotals, goalSetAtMillis: Long?) -> FreedTotals) {
+        dataStore.edit {
+            val hasGoal = it[Keys.GOAL_TARGET] != null
+            val current = FreedTotals(
+                lifetimeBytes = it[Keys.BYTES_FREED] ?: 0L,
+                lifetimeItems = it[Keys.ITEMS_REMOVED] ?: 0L,
+                goalBaselineBytes = if (hasGoal) it[Keys.GOAL_BASELINE] ?: 0L else null,
+            )
+            val updated = transform(current, if (hasGoal) it[Keys.GOAL_SET_AT] ?: 0L else null)
+            it[Keys.BYTES_FREED] = updated.lifetimeBytes.coerceAtLeast(0L)
+            it[Keys.ITEMS_REMOVED] = updated.lifetimeItems.coerceAtLeast(0L)
+            if (hasGoal && updated.goalBaselineBytes != null) it[Keys.GOAL_BASELINE] = updated.goalBaselineBytes.coerceAtLeast(0L)
         }
     }
 

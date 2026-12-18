@@ -65,6 +65,7 @@ import app.slidetodelete.ui.theme.SwipeDeleteColor
 import app.slidetodelete.ui.theme.SwipeKeepColor
 import app.slidetodelete.util.DurationFormat
 import coil3.compose.AsyncImage
+import app.slidetodelete.ui.components.MediaThumbnail
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.text.DateFormat
@@ -291,7 +292,7 @@ private fun GridCell(entry: BrowseEntry.Item, selecting: Boolean, selected: Bool
     val shape = RoundedCornerShape(if (selected) 12.dp else 0.dp)
     Box(modifier.aspectRatio(1f).background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)) {
         AsyncImage(
-            model = item.uri,
+            model = MediaThumbnail(item.uri),
             contentDescription = item.displayName,
             contentScale = ContentScale.Crop,
             modifier = Modifier
@@ -346,7 +347,7 @@ private fun ListRow(entry: BrowseEntry.Item, selecting: Boolean, selected: Boole
             Spacer(Modifier.width(8.dp))
         }
         Box(Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
-            AsyncImage(model = item.uri, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            AsyncImage(model = MediaThumbnail(item.uri), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             if (item.type == MediaType.VIDEO) {
                 Icon(
                     painterResource(R.drawable.ic_play),

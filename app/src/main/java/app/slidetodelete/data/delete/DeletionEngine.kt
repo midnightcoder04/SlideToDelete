@@ -11,6 +11,7 @@ import android.provider.MediaStore
 import androidx.core.net.toUri
 import app.slidetodelete.data.media.MediaIndexScheduler
 import app.slidetodelete.data.media.MediaType
+import app.slidetodelete.data.stats.FreedAmount
 import app.slidetodelete.data.stats.FreedAttribution
 import app.slidetodelete.data.stats.FreedSource
 import app.slidetodelete.data.stats.StatsRepository
@@ -86,9 +87,10 @@ class DeletionEngine @Inject constructor(
 
     /**
      * Records what the request for [batch] actually did. Call after the request returns, whether the user
-     * confirmed or cancelled; only items MediaStore no longer lists as live are un-staged and counted.
+     * confirmed or cancelled; only items MediaStore no longer lists as live are un-staged and counted. With
+     * [RemovalMode.TRASH] what was counted per item is remembered, so a restore from the Trash screen can undo it.
      */
-    suspend fun settle(batch: List<DeletionTarget>): BatchOutcome {
+    suspend fun settle(batch: List<DeletionTarget>, mode: RemovalMode): BatchOutcome {
         val stillPresent = queryPresent(batch.map { it.mediaId }).keys
         val outcome = DeletionPlanner.settle(batch, stillPresent)
         if (outcome.removedIds.isNotEmpty()) {
@@ -97,6 +99,11 @@ class DeletionEngine @Inject constructor(
             val sizes = batch.associate { it.mediaId to it.sizeBytes }
             swipeRepository.forgetRemoved(outcome.removedIds)
             stats.recordFreed(FreedAttribution.bySource(outcome.removedIds.map { (sizes[it] ?: 0L) to keys[it] }))
+            if (mode == RemovalMode.TRASH) {
+                stats.rememberTrashed(
+                    outcome.removedIds.associateWith { FreedSource.fromDeckKey(keys[it]) to FreedAmount((sizes[it] ?: 0L).coerceAtLeast(0L), 1) },
+                )
+            }
         }
         return outcome
     }
@@ -120,6 +127,10 @@ class DeletionEngine @Inject constructor(
         if (outcome.removedIds.isNotEmpty()) {
             swipeRepository.forgetRemoved(outcome.removedIds)
             stats.recordFreed(FreedSource.COMPRESSION, outcome.removedIds.sumOf { (savedBytes[it] ?: 0L).coerceAtLeast(0L) }, 0)
+            // Restoring an original undoes only what its copy saved.
+            stats.rememberTrashed(
+                outcome.removedIds.associateWith { FreedSource.COMPRESSION to FreedAmount((savedBytes[it] ?: 0L).coerceAtLeast(0L), 0) },
+            )
         }
         return outcome
     }
@@ -148,6 +159,26 @@ class DeletionEngine @Inject constructor(
     /** Permanently deletes trashed items. The UI must have confirmed in-app first. */
     fun deleteFromTrashRequest(items: List<TrashedItem>): PendingIntent =
         MediaStore.createDeleteRequest(resolver, items.map { it.uri.toUri() })
+
+    /**
+     * Settles a Trash-screen operation on [left], the items that are no longer in the trash afterwards. Those that
+     * are live again were restored: what this app counted for them comes back out of the stats. The rest were
+     * deleted for good, which changes nothing in the stats.
+     */
+    suspend fun settleLeftTrash(left: List<TrashedItem>) {
+        if (left.isEmpty()) return
+        val ids = left.map { it.id }
+        val restored = try {
+            queryPresent(ids).keys
+        } catch (_: SecurityException) {
+            return // Media access was revoked meanwhile: leave the bookkeeping for the next visit.
+        }
+        stats.recordMediaRestored(restored)
+        stats.forgetTrashCredits(ids.filter { it !in restored })
+    }
+
+    /** Forgets restore bookkeeping for items no longer in the trash ([trashed] is the current trash). */
+    suspend fun pruneTrashCredits(trashed: List<TrashedItem>) = stats.pruneTrashCredits(trashed.mapTo(HashSet()) { it.id })
 
     // --- MediaStore reads -------------------------------------------------------------------------
 

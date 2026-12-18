@@ -29,6 +29,8 @@ import app.slidetodelete.data.swipe.MediaFilter
 import app.slidetodelete.data.swipe.SwipeRepository
 import app.slidetodelete.navigation.AppRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.Channel
@@ -150,7 +152,8 @@ class BrowseViewModel @Inject constructor(
             val groupOf = groupFunction(q.sort, grouped)
             repository.pages(filter, q.sort).map { data -> data.toEntries(groupOf) }
         }
-        .cachedIn(viewModelScope)
+        // The row mapping and month headers run in the scope that caches them; keep that work off the main thread.
+        .cachedIn(CoroutineScope(viewModelScope.coroutineContext + Dispatchers.Default))
 
     private val summary = active
         .flatMapLatest { (_, filter) -> repository.observeSummary(filter).map<FilterSummaryRow, FilterSummaryRow?> { it }.onStart { emit(null) } }

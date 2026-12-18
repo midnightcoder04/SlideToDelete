@@ -76,6 +76,13 @@ object VideoMath {
     /** MP4 container overhead on top of the elementary streams. */
     const val CONTAINER_OVERHEAD = 1.02
 
+    /**
+     * Hardware encoders run the requested bitrate as a variable-rate average and commonly overshoot it: a 1080p 12 s
+     * clip asked for ~4.7 Mbit/s of HEVC came out at ~5.9 Mbit/s (9.2 MB against a 7.3 MB estimate). Estimates
+     * assume the overshoot so results do not come in larger than promised; the requested bitrate is unchanged.
+     */
+    const val ENCODER_OVERSHOOT = 1.25
+
     /** Output size for [preset]: the short side capped (never upscaled), aspect kept, both sides even. */
     fun targetDimensions(width: Int, height: Int, preset: VideoPreset): Dimensions {
         val cap = preset.maxShortSide
@@ -108,9 +115,12 @@ object VideoMath {
         return (total - audio).takeIf { it > 0 }
     }
 
-    /** Estimated output bytes for the given bitrates over [durationMillis]. */
+    /**
+     * Estimated output bytes when the encoder is asked for [videoBitrate] (it is assumed to deliver
+     * [ENCODER_OVERSHOOT] times that) and the audio runs at [audioBitrate], over [durationMillis].
+     */
     fun estimateBytes(videoBitrate: Int, audioBitrate: Int, durationMillis: Long): Long =
-        ((videoBitrate.toLong() + audioBitrate) * (durationMillis / 1000.0) / 8.0 * CONTAINER_OVERHEAD).roundToLong()
+        ((videoBitrate * ENCODER_OVERSHOOT + audioBitrate) * (durationMillis / 1000.0) / 8.0 * CONTAINER_OVERHEAD).roundToLong()
 
     /** HDR handling for [source] on a device with [caps]; null when HDR can be neither kept nor tone-mapped. */
     fun hdrHandling(source: VideoSource, codec: VideoCodec, caps: EncoderCapabilities): HdrHandling? = when {

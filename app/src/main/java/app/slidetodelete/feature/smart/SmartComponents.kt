@@ -41,6 +41,7 @@ import app.slidetodelete.data.media.MediaType
 import app.slidetodelete.ui.components.formatItemCount
 import app.slidetodelete.ui.components.formatSize
 import coil3.compose.AsyncImage
+import app.slidetodelete.ui.components.MediaThumbnail
 
 /**
  * A square media thumbnail with a selection mark. Selected means "will be staged". [badge] is a short label
@@ -68,7 +69,7 @@ fun MediaTile(
             .then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.error, shape) else Modifier),
     ) {
         AsyncImage(
-            model = item.uri,
+            model = MediaThumbnail(item.uri),
             contentDescription = item.displayName,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().alpha(if (selected || !enabled) 1f else 0.92f),

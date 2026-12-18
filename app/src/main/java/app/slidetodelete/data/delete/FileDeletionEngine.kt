@@ -11,6 +11,7 @@ import app.slidetodelete.data.db.StagedFileEntity
 import app.slidetodelete.data.db.TrashRecordState
 import app.slidetodelete.data.files.APP_TRASH_DIR_NAME
 import app.slidetodelete.data.stats.FreedSource
+import app.slidetodelete.data.stats.RestoredCredit
 import app.slidetodelete.data.stats.StatsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -139,6 +140,7 @@ class FileDeletionEngine @Inject constructor(
         var bytes = 0L
         var renamed = 0
         var failed = 0
+        val credits = ArrayList<RestoredCredit>()
         for (record in records) {
             val outcome = try {
                 when (record.backend) {
@@ -151,11 +153,14 @@ class FileDeletionEngine @Inject constructor(
             if (outcome is RestoreOutcome.Restored) {
                 done++
                 bytes += record.sizeBytes
+                // Committing it counted its size as freed files (see commit); restoring takes that back.
+                credits += RestoredCredit(FreedSource.FILES, record.sizeBytes, 1, record.trashedAtMillis)
                 if (outcome.renamed) renamed++
             } else {
                 failed++
             }
         }
+        stats.recordRestored(credits)
         FileTrashOutcome(done, bytes, failed, renamed)
     } }
 

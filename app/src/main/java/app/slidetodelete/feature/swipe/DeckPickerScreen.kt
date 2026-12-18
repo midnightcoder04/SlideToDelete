@@ -47,6 +47,7 @@ import app.slidetodelete.data.swipe.DeckId
 import app.slidetodelete.ui.components.formatItemCount
 import app.slidetodelete.ui.components.formatSize
 import coil3.compose.AsyncImage
+import app.slidetodelete.ui.components.MediaThumbnail
 import java.text.NumberFormat
 
 @Composable
@@ -150,7 +151,7 @@ private fun DeckRow(entry: DeckEntry, title: String, description: String?, onCli
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (entry.coverUri != null) {
                 AsyncImage(
-                    model = entry.coverUri,
+                    model = entry.coverUri?.let(::MediaThumbnail),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)),

@@ -36,8 +36,12 @@ data class ReviewFile(val row: StagedFileEntity, val selected: Boolean)
 sealed interface CommitPhase {
     data object Idle : CommitPhase
 
-    /** Waiting for the in-app confirmation (always for permanent deletion, optional for trash). */
-    data class Confirming(val count: Int, val bytes: Long, val mode: RemovalMode) : CommitPhase
+    /**
+     * Waiting for the in-app confirmation (always for permanent deletion, optional for trash). [mediaCount] items go
+     * to the system trash and [fileCount] files to the app's own trash, which the dialog words differently.
+     */
+    data class Confirming(val count: Int, val bytes: Long, val mode: RemovalMode, val mediaCount: Int = count, val fileCount: Int = 0) :
+        CommitPhase
 
     /** System requests in flight; [done] of [total] items processed so far. */
     data class Working(val done: Int, val total: Int) : CommitPhase
@@ -67,6 +71,8 @@ data class ReviewUiState(
     val phase: CommitPhase = CommitPhase.Idle,
     val request: PendingIntent? = null,
     val message: ReviewMessage? = null,
+    /** Set once a commit removed something: the screen shows a success state instead of the (now stale) grid. */
+    val completed: ReviewMessage.Done? = null,
 ) {
     val selected: List<ReviewItem> get() = items.filter { it.selected }
     val selectedFiles: List<ReviewFile> get() = files.filter { it.selected }
@@ -100,6 +106,7 @@ class ReviewViewModel @Inject constructor(
         val phase: CommitPhase = CommitPhase.Idle,
         val request: PendingIntent? = null,
         val message: ReviewMessage? = null,
+        val completed: ReviewMessage.Done? = null,
     )
 
     private val items = combine(repository.observeStagedMedia(), unstagedHere) { staged, unstaged ->
@@ -117,7 +124,7 @@ class ReviewViewModel @Inject constructor(
     }
 
     val uiState: StateFlow<ReviewUiState> = combine(items, files, preferences.deletionSettings, commit) { items, files, settings, c ->
-        ReviewUiState(false, items, files, settings, c.phase, c.request, c.message)
+        ReviewUiState(false, items, files, settings, c.phase, c.request, c.message, c.completed)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReviewUiState())
 
     // Commit bookkeeping. Lives only in memory: if the process dies while a system dialog is open,
@@ -185,7 +192,9 @@ class ReviewViewModel @Inject constructor(
         if (state.busy || state.selectedCount == 0) return
         val m = state.mode
         if (m == RemovalMode.DELETE_PERMANENTLY || state.settings.confirmBeforeCommit) {
-            commit.update { it.copy(phase = CommitPhase.Confirming(state.selectedCount, state.selectedBytes, m)) }
+            commit.update {
+                it.copy(phase = CommitPhase.Confirming(state.selectedCount, state.selectedBytes, m, state.selected.size, state.selectedFiles.size))
+            }
         } else {
             start(m)
         }
@@ -215,7 +224,7 @@ class ReviewViewModel @Inject constructor(
                 return@launch
             }
             current = null
-            val outcome = engine.settle(batch)
+            val outcome = engine.settle(batch, mode)
             removedCount += outcome.removedCount
             removedBytes += outcome.removedBytes
             updateProgress()
@@ -279,7 +288,7 @@ class ReviewViewModel @Inject constructor(
             finish(ReviewMessage.Failed)
         } catch (_: IllegalArgumentException) {
             // MediaStore rejects URIs it no longer recognises; settle so vanished ones are cleared.
-            engine.settle(batch)
+            engine.settle(batch, mode)
             current = null
             finish(ReviewMessage.Failed)
         }
@@ -293,12 +302,19 @@ class ReviewViewModel @Inject constructor(
         pending.clear()
         if (removedCount > 0 || vanishedCount > 0) engine.finish()
         val files = fileOutcome
-        commit.value = CommitState(
-            message = when (message) {
-                is ReviewMessage.Done -> message.copy(files = files)
-                is ReviewMessage.Cancelled -> message.copy(files = files)
-                ReviewMessage.Failed -> message
-            },
-        )
+        val full = when (message) {
+            is ReviewMessage.Done -> message.copy(files = files)
+            is ReviewMessage.Cancelled -> message.copy(files = files)
+            ReviewMessage.Failed -> message
+        }
+        val removedAnything = full is ReviewMessage.Done && (full.removedCount > 0 || (files?.doneCount ?: 0) > 0)
+        if (removedAnything) {
+            // Success: the items un-staged on this screen are simply kept now, so stop showing them as re-selectable.
+            unstagedHere.value = emptyMap()
+            unstagedFilesHere.value = emptyMap()
+            commit.value = CommitState(completed = full as ReviewMessage.Done)
+        } else {
+            commit.value = CommitState(message = full)
+        }
     }
 }

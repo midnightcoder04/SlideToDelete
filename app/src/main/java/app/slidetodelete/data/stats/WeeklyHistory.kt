@@ -24,7 +24,7 @@ object WeeklyHistory {
 
     /**
      * The last [weeks] weeks ending with the current one (oldest first, zero-filled). Events outside that span are
-     * ignored; events in the future (clock moved back) are ignored too.
+     * ignored; events in the future (clock moved back) are ignored too. Negative events (restores) reduce their week.
      */
     fun buckets(
         events: List<FreedAt>,
@@ -38,11 +38,12 @@ object WeeklyHistory {
         val starts = (weeks - 1 downTo 0).map { currentWeek.minusWeeks(it.toLong()) }
         val totals = HashMap<LocalDate, Long>()
         for (e in events) {
-            if (e.atMillis > nowMillis || e.bytes <= 0) continue
+            // Negative events take back restored items (dated when they were freed); a week never shows below zero.
+            if (e.atMillis > nowMillis || e.bytes == 0L) continue
             val start = weekStart(Instant.ofEpochMilli(e.atMillis).atZone(zone).toLocalDate(), firstDayOfWeek)
             totals[start] = (totals[start] ?: 0L) + e.bytes
         }
-        return starts.map { WeekBucket(it, totals[it] ?: 0L) }
+        return starts.map { WeekBucket(it, (totals[it] ?: 0L).coerceAtLeast(0L)) }
     }
 
     /** Epoch millis of the start of the oldest week [buckets] would return; a lower bound for the query. */

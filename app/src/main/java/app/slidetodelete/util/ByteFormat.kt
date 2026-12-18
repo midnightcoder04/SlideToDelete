@@ -28,12 +28,21 @@ object ByteFormat {
         val unit = SizeUnit.entries.last { safe >= it.bytes || it == SizeUnit.B }
         val scaled = safe.toDouble() / unit.bytes
         val digits = if (unit == SizeUnit.B || scaled >= 100) 0 else maxFractionDigits
-        val formatter = DecimalFormat("#,##0", DecimalFormatSymbols.getInstance(locale)).apply {
+        return FormattedSize(formatter(locale, digits).format(scaled), unit)
+    }
+
+    /**
+     * DecimalFormat is costly to build (pattern parsing, symbol lookup) and not thread-safe; sizes are formatted for
+     * every visible grid cell, so each thread keeps one per locale and digit count.
+     */
+    private val formatters = ThreadLocal.withInitial { HashMap<Pair<Locale, Int>, DecimalFormat>() }
+
+    private fun formatter(locale: Locale, digits: Int): DecimalFormat = formatters.get()!!.getOrPut(locale to digits) {
+        DecimalFormat("#,##0", DecimalFormatSymbols.getInstance(locale)).apply {
             minimumFractionDigits = 0
             maximumFractionDigits = digits
             roundingMode = RoundingMode.HALF_UP
         }
-        return FormattedSize(formatter.format(scaled), unit)
     }
 
     /** Fraction in 0..1 of [part] over [whole]; 0 when [whole] is not positive. */

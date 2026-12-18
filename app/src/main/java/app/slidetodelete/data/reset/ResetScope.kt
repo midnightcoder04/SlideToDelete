@@ -27,6 +27,7 @@ object ResetScope {
         "staged_file",
         "compress_job",
         "freed_event",
+        "trash_credit",
     )
 
     val TABLES_KEPT: Set<String> = setOf("file_trash")

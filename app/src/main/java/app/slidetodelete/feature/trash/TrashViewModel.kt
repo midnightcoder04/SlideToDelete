@@ -101,7 +101,12 @@ class TrashViewModel @Inject constructor(
     /** Called on every resume: the trash changes outside the app (gallery apps, auto-expiry). */
     fun load() {
         if (_uiState.value.busy) return
-        viewModelScope.launch { reload() }
+        viewModelScope.launch {
+            val trash = reload()
+            // Not while an operation runs (finish() needs the restore bookkeeping of the items it settles), and only
+            // from a trash listing that actually succeeded.
+            if (trash != null && !_uiState.value.busy) engine.pruneTrashCredits(trash)
+        }
     }
 
     fun toggle(id: Long) = _uiState.update {
@@ -207,11 +212,15 @@ class TrashViewModel @Inject constructor(
     private suspend fun finish(op: TrashOperation?, override: TrashMessage?) {
         pending.clear()
         operation = null
-        reload()
+        val listed = reload() != null
         val remaining = _uiState.value.rows.mapTo(HashSet()) { it.item.id }
         val done = targeted.filter { it.id !in remaining }
         targeted = emptyList()
-        if (done.isNotEmpty()) engine.finish()
+        if (done.isNotEmpty()) {
+            // Restored items come back out of the stats; items deleted for good stay counted.
+            if (listed) engine.settleLeftTrash(done)
+            engine.finish()
+        }
         val message = override?.takeIf { done.isEmpty() } ?: when (op) {
             TrashOperation.RESTORE -> TrashMessage.Restored(done.size)
             TrashOperation.DELETE -> TrashMessage.Deleted(done.size, done.sumOf { it.sizeBytes })
@@ -220,15 +229,18 @@ class TrashViewModel @Inject constructor(
         _uiState.update { it.copy(busy = false, message = message) }
     }
 
-    private suspend fun reload() {
-        val items = try {
+    /** Re-reads the system trash; returns it, or null when it could not be read (shown as empty). */
+    private suspend fun reload(): List<TrashedItem>? {
+        val loaded = try {
             engine.loadTrash()
         } catch (_: SecurityException) {
-            emptyList()
+            null
         }
+        val items = loaded.orEmpty()
         val now = clock.millis()
         val rows = items.map { TrashRow(it, TrashExpiry.of(it.expiresSeconds, now)) }
         val ids = rows.mapTo(HashSet()) { it.item.id }
         _uiState.update { s -> s.copy(loading = false, rows = rows, selectedIds = s.selectedIds.filterTo(HashSet()) { it in ids }) }
+        return loaded
     }
 }

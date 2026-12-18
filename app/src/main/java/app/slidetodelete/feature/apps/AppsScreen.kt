@@ -118,11 +118,10 @@ private fun AppsScreen(
         },
     ) { padding ->
         when {
-            state.usageAccess == null -> Unit
+            // The first access check is still running: a loader rather than an empty screen.
+            state.usageAccess == null || (state.loading && state.apps.isEmpty()) ->
+                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             state.usageAccess != AccessStatus.GRANTED -> UsageAccessExplanation(Modifier.padding(padding), onOpenUsageAccess)
-            state.loading && state.apps.isEmpty() -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
             else -> LazyColumn(
                 contentPadding = PaddingValues(
                     start = 16.dp,

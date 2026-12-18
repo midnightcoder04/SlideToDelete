@@ -96,3 +96,42 @@ object Migration5To6 : Migration(5, 6) {
 
     override fun migrate(connection: SQLiteConnection) = statements.forEach(connection::execSQL)
 }
+
+/**
+ * v6 -> v7:
+ * - `media_item` is rebuilt: `display_name` becomes COLLATE NOCASE (so the case-insensitive name sort can use an
+ *   index) and the new `effective_date_millis` (date taken, else modified, else added) is back-filled with exactly
+ *   the expression the queries used before ([MediaSql.EFFECTIVE_DATE_EXPRESSION]), so every date sort, filter and
+ *   month group returns the same rows in the same order. New indices back the date, name and duration sorts.
+ *   Rows keep their ids, so staged, kept and analysed items are untouched.
+ * - `trash_credit` (what was counted as freed for media moved to the system trash). Nothing is back-filled.
+ * Statements copied from the exported v7 schema and checked against it by Migration6To7Test.
+ */
+object Migration6To7 : Migration(6, 7) {
+
+    private const val COLUMNS = "`id`, `media_type`, `uri`, `display_name`, `size_bytes`, `date_taken_millis`, `date_added_seconds`, " +
+        "`date_modified_seconds`, `bucket_id`, `bucket_name`, `relative_path`, `mime_type`, `width`, `height`, `duration_millis`"
+
+    val statements: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `_new_media_item` (`id` INTEGER NOT NULL, `media_type` TEXT NOT NULL, `uri` TEXT NOT NULL, " +
+            "`display_name` TEXT NOT NULL COLLATE NOCASE, `size_bytes` INTEGER NOT NULL, `date_taken_millis` INTEGER, " +
+            "`date_added_seconds` INTEGER NOT NULL, `date_modified_seconds` INTEGER NOT NULL, `bucket_id` INTEGER, `bucket_name` TEXT, " +
+            "`relative_path` TEXT, `mime_type` TEXT, `width` INTEGER, `height` INTEGER, `duration_millis` INTEGER, " +
+            "`effective_date_millis` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "INSERT INTO `_new_media_item` ($COLUMNS, `effective_date_millis`) SELECT $COLUMNS, ${MediaSql.EFFECTIVE_DATE_EXPRESSION} FROM `media_item`",
+        "DROP TABLE `media_item`",
+        "ALTER TABLE `_new_media_item` RENAME TO `media_item`",
+        "CREATE INDEX IF NOT EXISTS `index_media_item_bucket_id` ON `media_item` (`bucket_id`)",
+        "CREATE INDEX IF NOT EXISTS `index_media_item_size_bytes` ON `media_item` (`size_bytes`)",
+        "CREATE INDEX IF NOT EXISTS `index_media_item_media_type` ON `media_item` (`media_type`)",
+        "CREATE INDEX IF NOT EXISTS `index_media_item_effective_date_millis` ON `media_item` (`effective_date_millis`)",
+        "CREATE INDEX IF NOT EXISTS `index_media_item_display_name` ON `media_item` (`display_name`)",
+        "CREATE INDEX IF NOT EXISTS `index_media_item_duration_millis_size_bytes` ON `media_item` (`duration_millis`, `size_bytes`)",
+        "CREATE TABLE IF NOT EXISTS `trash_credit` (`media_id` INTEGER NOT NULL, `source` TEXT NOT NULL, `bytes` INTEGER NOT NULL, " +
+            "`items` INTEGER NOT NULL, `freed_at_millis` INTEGER NOT NULL, PRIMARY KEY(`media_id`))",
+    )
+
+    override fun migrate(db: SupportSQLiteDatabase) = statements.forEach(db::execSQL)
+
+    override fun migrate(connection: SQLiteConnection) = statements.forEach(connection::execSQL)
+}

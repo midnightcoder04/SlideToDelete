@@ -19,11 +19,11 @@ import java.time.ZoneOffset
 
 /**
  * Every browser filter clause, their combination, the browser sort orders and bind-argument order, run as real
- * SQL against a database built from the exported v3 schema.
+ * SQL against a database built from the current exported schema.
  */
 class BrowseFilterQueryTest {
 
-    private val db = SchemaDb(3)
+    private val db = SchemaDb(7)
     private val zone = ZoneOffset.UTC
     private val now = Instant.parse("2025-06-15T12:00:00Z")
 

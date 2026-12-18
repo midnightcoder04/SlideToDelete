@@ -1,10 +1,8 @@
 package app.slidetodelete.data.map
 
-import android.app.usage.StorageStatsManager
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
-import android.os.Process
 import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import android.util.AtomicFile
@@ -12,6 +10,8 @@ import android.provider.DocumentsContract.Document
 import androidx.core.net.toUri
 import androidx.room.withTransaction
 import app.slidetodelete.data.access.AccessRepository
+import app.slidetodelete.data.apps.AppStorageMath
+import app.slidetodelete.data.apps.AppsRepository
 import app.slidetodelete.data.access.FolderGrantRepository
 import app.slidetodelete.data.db.AppDatabase
 import app.slidetodelete.data.db.FileBackend
@@ -65,7 +65,10 @@ data class StorageTotals(
     val totalBytes: Long,
     val usedBytes: Long,
     val mappedBytes: Long,
-    /** Installed apps and their data (needs usage access); null when Android would not say. */
+    /**
+     * Launchable apps' code and data (needs usage access), counted once per UID and never more than
+     * [usedBytes] - [mappedBytes] (see AppStorageMath); null when Android would not say.
+     */
     val appsBytes: Long?,
 ) {
     /** Used space the map does not account for: system, apps (when unknown) and files the app cannot see. */
@@ -96,6 +99,7 @@ class StorageMapRepository @Inject constructor(
     private val grants: FolderGrantRepository,
     private val storage: DeviceStorageRepository,
     private val filesRepository: FilesRepository,
+    private val apps: AppsRepository,
     private val clock: Clock,
 ) {
     private val resolver: ContentResolver get() = context.contentResolver
@@ -233,20 +237,10 @@ class StorageMapRepository @Inject constructor(
 
     private suspend fun totals(mappedBytes: Long): StorageTotals {
         val device = storage.read()
-        val apps = if (access.hasUsageAccess()) {
-            try {
-                context.getSystemService(StorageStatsManager::class.java)
-                    ?.queryStatsForUser(StorageManager.UUID_DEFAULT, Process.myUserHandle())
-                    ?.let { it.appBytes + it.dataBytes }
-            } catch (_: IOException) {
-                null
-            } catch (_: SecurityException) {
-                null
-            }
-        } else {
-            null
-        }
-        return StorageTotals(device.totalBytes, device.usedBytes, mappedBytes, apps)
+        // Per-UID app stats, not queryStatsForUser: the user-level dataBytes includes all of shared storage, which the
+        // map already shows as files (that double count reported more "apps" than the whole disk).
+        val raw = apps.appStorageByUid()?.let(AppStorageMath::appsBytes)
+        return StorageTotals(device.totalBytes, device.usedBytes, mappedBytes, AppStorageMath.clampedApps(raw, device.usedBytes, mappedBytes))
     }
 
     private fun primaryRoot(): File? = context.getSystemService(StorageManager::class.java)?.primaryStorageVolume?.directory

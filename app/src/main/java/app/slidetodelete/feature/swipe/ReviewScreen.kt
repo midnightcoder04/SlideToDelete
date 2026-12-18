@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -63,11 +64,13 @@ import app.slidetodelete.ui.components.formatItemCount
 import app.slidetodelete.ui.components.formatSize
 import app.slidetodelete.ui.delete.MediaRequestEffect
 import coil3.compose.AsyncImage
+import app.slidetodelete.ui.components.MediaThumbnail
 import java.text.NumberFormat
 
 @Composable
 fun ReviewRoute(
     onBack: () -> Unit,
+    onOpenTrash: () -> Unit,
     viewModel: ReviewViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -75,6 +78,7 @@ fun ReviewRoute(
     ReviewScreen(
         state = state,
         onBack = onBack,
+        onOpenTrash = onOpenTrash,
         onToggle = viewModel::toggle,
         onToggleFile = viewModel::toggleFile,
         onSelectAll = viewModel::selectAll,
@@ -91,6 +95,7 @@ fun ReviewRoute(
 fun ReviewScreen(
     state: ReviewUiState,
     onBack: () -> Unit,
+    onOpenTrash: () -> Unit,
     onToggle: (ReviewItem) -> Unit,
     onToggleFile: (ReviewFile) -> Unit,
     onSelectAll: () -> Unit,
@@ -120,7 +125,7 @@ fun ReviewScreen(
                     }
                 },
                 actions = {
-                    if (!state.isEmpty) {
+                    if (!state.isEmpty && state.completed == null) {
                         val allSelected = state.allSelected
                         TextButton(
                             onClick = if (allSelected) onSelectNone else onSelectAll,
@@ -133,10 +138,12 @@ fun ReviewScreen(
             )
         },
         bottomBar = {
-            if (!state.isEmpty) CommitBar(state, onCommit)
+            if (!state.isEmpty && state.completed == null) CommitBar(state, onCommit)
         },
     ) { padding ->
+        val completed = state.completed
         when {
+            completed != null -> CommitDone(completed, onDone = onBack, onOpenTrash = onOpenTrash, modifier = Modifier.fillMaxSize().padding(padding))
             state.loading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
@@ -193,6 +200,39 @@ fun ReviewScreen(
     (state.phase as? CommitPhase.Confirming)?.let { ConfirmCommitDialog(it, onConfirm, onDismissConfirm) }
 }
 
+/** Shown after a commit removed something, instead of the grid and an empty commit button. */
+@Composable
+private fun CommitDone(done: ReviewMessage.Done, onDone: () -> Unit, onOpenTrash: () -> Unit, modifier: Modifier = Modifier) {
+    val toTrash = done.mode == RemovalMode.TRASH
+    Column(
+        modifier.padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_check_circle),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(56.dp),
+        )
+        Text(stringResource(R.string.review_done_title), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+        Text(reviewMessageText(done), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+        if (toTrash) {
+            Text(
+                stringResource(R.string.review_done_restore_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_done)) }
+        if (toTrash) {
+            OutlinedButton(onClick = onOpenTrash, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.review_open_trash)) }
+        }
+    }
+}
+
 @Composable
 private fun ReviewCell(item: ReviewItem, enabled: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
@@ -204,7 +244,7 @@ private fun ReviewCell(item: ReviewItem, enabled: Boolean, onClick: () -> Unit) 
             .then(if (item.selected) Modifier.border(3.dp, MaterialTheme.colorScheme.error, shape) else Modifier),
     ) {
         AsyncImage(
-            model = item.item.uri,
+            model = MediaThumbnail(item.item.uri),
             contentDescription = item.item.displayName,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().alpha(if (item.selected) 1f else 0.4f),
@@ -325,7 +365,12 @@ private fun ConfirmCommitDialog(phase: CommitPhase.Confirming, onConfirm: () -> 
         text = {
             Text(
                 stringResource(
-                    if (permanent) R.string.review_confirm_delete_body else R.string.review_confirm_trash_body,
+                    when {
+                        permanent -> R.string.review_confirm_delete_body
+                        phase.fileCount == 0 -> R.string.review_confirm_trash_body
+                        phase.mediaCount == 0 -> R.string.review_confirm_trash_body_files
+                        else -> R.string.review_confirm_trash_body_mixed
+                    },
                     formatSize(phase.bytes),
                 ),
             )

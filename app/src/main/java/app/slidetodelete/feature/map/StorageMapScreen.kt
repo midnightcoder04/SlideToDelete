@@ -236,11 +236,14 @@ private fun CoverageCard(coverage: MapCoverage, totals: StorageTotals?, onSettin
                 totals.appsBytes?.let {
                     Text(stringResource(R.string.map_apps_bytes, formatSize(it)), style = MaterialTheme.typography.bodySmall)
                 }
-                Text(
-                    stringResource(if (totals.appsBytes != null) R.string.map_other_bytes else R.string.map_other_bytes_with_apps, formatSize(totals.otherBytes)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                // Nothing left to explain (the apps figure was clamped to it): no "The rest, 0 B" line.
+                if (totals.otherBytes > 0) {
+                    Text(
+                        stringResource(if (totals.appsBytes != null) R.string.map_other_bytes else R.string.map_other_bytes_with_apps, formatSize(totals.otherBytes)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             if (coverage == MapCoverage.ALL_FILES) {
                 // Only reachable in the `full` flavor; the `play` FlavorUi draws nothing.

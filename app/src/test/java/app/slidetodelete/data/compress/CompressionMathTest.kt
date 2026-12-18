@@ -72,7 +72,16 @@ class CompressionMathTest {
     // --- Estimates and plans --------------------------------------------------------------------------
 
     @Test fun estimateIsBitrateTimesDurationPlusOverhead() {
-        assertEquals((2_128_000L * 10 / 8 * VideoMath.CONTAINER_OVERHEAD).toLong(), VideoMath.estimateBytes(2_000_000, 128_000, 10_000))
+        val expected = (2_000_000 * VideoMath.ENCODER_OVERSHOOT + 128_000) * 10 / 8 * VideoMath.CONTAINER_OVERHEAD
+        assertEquals(Math.round(expected), VideoMath.estimateBytes(2_000_000, 128_000, 10_000))
+    }
+
+    @Test fun estimateIsNotBelowWhatTheEncoderDeliveredOnDevice() {
+        // Measured: 1080p, 12 s, 16 Mbit/s H.264 source of 24.3 MB came out at 9.2 MB as HEVC (Balanced).
+        val source = VideoSource(sizeBytes = 24_300_000, width = 1920, height = 1080, durationMillis = 12_000)
+        val plan = (VideoMath.plan(source, VideoPreset.BALANCED, caps) as Plan.Go).plan
+        assertTrue("estimate ${plan.estimatedBytes}", plan.estimatedBytes >= 9_000_000)
+        assertTrue("estimate ${plan.estimatedBytes}", plan.estimatedBytes <= 10_500_000)
     }
 
     @Test fun planPicksCodecAndProducesAMeaningfullySmallerEstimate() {

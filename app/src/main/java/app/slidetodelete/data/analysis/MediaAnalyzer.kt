@@ -1,5 +1,6 @@
 package app.slidetodelete.data.analysis
 
+import android.os.Process
 import androidx.sqlite.db.SimpleSQLiteQuery
 import app.slidetodelete.data.access.AccessRepository
 import app.slidetodelete.data.db.AnalysisDao
@@ -7,11 +8,12 @@ import app.slidetodelete.data.db.AnalysisTargetRow
 import app.slidetodelete.data.db.MediaAnalysisEntity
 import app.slidetodelete.data.db.VisualState
 import app.slidetodelete.data.smart.SmartQueries
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.time.Clock
+import java.util.concurrent.Executors
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -40,7 +42,22 @@ class MediaAnalyzer @Inject constructor(
     private val access: AccessRepository,
     private val clock: Clock,
 ) {
-    suspend fun run(onProgress: (AnalysisProgress) -> Unit = {}): AnalysisResult = withContext(Dispatchers.IO) {
+    /**
+     * One background-priority thread for all decoding and hashing. On Dispatchers.IO the analysis ran at default
+     * priority and competed with the UI on equal terms (about 170% CPU on a device while scrolling); a single
+     * THREAD_PRIORITY_BACKGROUND thread bounds it to one core that the scheduler deprioritises whenever the app is
+     * drawing. Binder calls (MediaStore thumbnails) carry the caller's priority into the media provider.
+     */
+    private val dispatcher by lazy {
+        Executors.newSingleThreadExecutor { task ->
+            Thread({
+                Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+                task.run()
+            }, "media-analysis").apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+    }
+
+    suspend fun run(onProgress: (AnalysisProgress) -> Unit = {}): AnalysisResult = withContext(dispatcher) {
         if (!access.hasMediaAccess()) return@withContext AnalysisResult.NoAccess
         onProgress(AnalysisProgress(AnalysisProgress.Phase.PREPARING, 0, 0))
 

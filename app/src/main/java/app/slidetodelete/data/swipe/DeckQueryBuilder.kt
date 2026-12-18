@@ -103,8 +103,9 @@ object DeckQueryBuilder {
         DeckOrder.LARGEST -> SqlQuery("m.size_bytes DESC, m.id DESC", emptyList())
         DeckOrder.SMALLEST -> SqlQuery("m.size_bytes ASC, m.id ASC", emptyList())
         DeckOrder.NAME -> SqlQuery("m.display_name COLLATE NOCASE ASC, m.id ASC", emptyList())
-        // Images (no duration) sort after every video.
-        DeckOrder.LONGEST -> SqlQuery("COALESCE(m.duration_millis, -1) DESC, m.size_bytes DESC, m.id DESC", emptyList())
+        // Images (no duration) sort after every video: SQLite puts NULLs last in a descending order. Written without
+        // COALESCE so the (duration_millis, size_bytes) index provides the order.
+        DeckOrder.LONGEST -> SqlQuery("m.duration_millis DESC, m.size_bytes DESC, m.id DESC", emptyList())
         // Named folders A-Z, items without a folder last; newest first inside a folder.
         DeckOrder.FOLDER -> SqlQuery(
             "(m.bucket_name IS NULL), m.bucket_name COLLATE NOCASE ASC, m.bucket_id ASC, ${MediaSql.EFFECTIVE_DATE} DESC, m.id DESC",

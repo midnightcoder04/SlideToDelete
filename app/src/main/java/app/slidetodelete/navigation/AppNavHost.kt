@@ -61,7 +61,13 @@ fun AppNavHost(
                 onReview = { navController.navigate(AppRoute.Review) },
             )
         }
-        composable<AppRoute.Review> { ReviewRoute(onBack = { navController.popBackStack() }) }
+        composable<AppRoute.Review> {
+            ReviewRoute(
+                onBack = { navController.popBackStack() },
+                // Replace Review with Trash so Back from Trash returns to where Review was opened.
+                onOpenTrash = { navController.navigate(AppRoute.Trash) { popUpTo<AppRoute.Review> { inclusive = true } } },
+            )
+        }
         composable<AppRoute.Browse> {
             BrowseRoute(
                 onBack = { navController.popBackStack() },

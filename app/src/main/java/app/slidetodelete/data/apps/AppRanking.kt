@@ -58,6 +58,18 @@ object AppRanking {
     fun rank(apps: List<AppEntry>, sort: AppSort, idle: IdleFilter, includeSystem: Boolean, nowMillis: Long): List<AppEntry> =
         sort(filter(apps, idle, includeSystem, nowMillis), sort, nowMillis)
 
+    /** Suffix of the `full` flavor's application id (app/build.gradle.kts `applicationIdSuffix`). */
+    const val FULL_FLAVOR_SUFFIX = ".full"
+
+    /**
+     * True for this app in either flavor (`app.slidetodelete` and `app.slidetodelete.full` can be installed side by
+     * side), given the running app's [runningPackage].
+     */
+    fun isOwnPackage(packageName: String, runningPackage: String): Boolean {
+        val base = runningPackage.removeSuffix(FULL_FLAVOR_SUFFIX)
+        return packageName == base || packageName == base + FULL_FLAVOR_SUFFIX
+    }
+
     /** Cache across [apps] (information only: no app may clear another app's cache). */
     fun totalCache(apps: List<AppEntry>): Long = apps.sumOf { it.cacheBytes ?: 0L }
 }

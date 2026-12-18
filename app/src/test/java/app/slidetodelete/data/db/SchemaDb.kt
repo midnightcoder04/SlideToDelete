@@ -44,10 +44,12 @@ class SchemaDb(version: Int) : AutoCloseable {
         addedSeconds: Long = 500,
         modifiedSeconds: Long = 0,
     ) {
+        // Since v7 the effective date is stored; fill it exactly as MediaEntity does.
+        val stored = hasColumn("media_item", "effective_date_millis")
         connection.prepare(
             "INSERT INTO media_item (id, media_type, uri, display_name, size_bytes, date_taken_millis, date_added_seconds, " +
-                "date_modified_seconds, bucket_id, bucket_name, relative_path, mime_type, width, height, duration_millis) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "date_modified_seconds, bucket_id, bucket_name, relative_path, mime_type, width, height, duration_millis" +
+                (if (stored) ", effective_date_millis) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)" else ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"),
         ).use { st ->
             st.bindLong(1, id)
             st.bindText(2, type.name)
@@ -64,9 +66,17 @@ class SchemaDb(version: Int) : AutoCloseable {
             st.bindNullable(13, width?.toLong())
             st.bindNullable(14, height?.toLong())
             st.bindNullable(15, durationMillis)
+            if (stored) st.bindLong(16, takenMillis ?: ((if (modifiedSeconds > 0) modifiedSeconds else addedSeconds) * 1000))
             st.step()
         }
     }
+
+    fun hasColumn(table: String, column: String): Boolean =
+        connection.prepare("PRAGMA table_info(`$table`)").use { st ->
+            var found = false
+            while (st.step()) if (st.getText(1) == column) found = true
+            found
+        }
 
     fun keep(id: Long, deck: String = "all") =
         exec("INSERT INTO keep_decision (media_id, decided_at_millis, deck_key) VALUES ($id, 1, '$deck')")

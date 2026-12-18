@@ -6,6 +6,9 @@ import androidx.work.Configuration
 import app.slidetodelete.data.delete.FileTrashScheduler
 import app.slidetodelete.data.prefs.UserPreferencesRepository
 import app.slidetodelete.data.reminders.ReminderScheduler
+import app.slidetodelete.ui.components.MediaThumbnail
+import app.slidetodelete.ui.components.MediaThumbnailFetcher
+import app.slidetodelete.ui.components.MediaThumbnailKeyer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,9 +43,16 @@ class SlideToDeleteApp : Application(), Configuration.Provider, SingletonImageLo
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 
-    /** Coil loads content:// thumbnails; the video decoder grabs a frame for video items. No network fetcher. */
+    /**
+     * Coil loads content:// images; the video decoder grabs a frame for video items in full-size views. Grid cells use
+     * [MediaThumbnail], served from MediaStore's thumbnail cache. No network fetcher.
+     */
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
-            .components { add(VideoFrameDecoder.Factory()) }
+            .components {
+                add(MediaThumbnailFetcher.Factory(), MediaThumbnail::class)
+                add(MediaThumbnailKeyer(), MediaThumbnail::class)
+                add(VideoFrameDecoder.Factory())
+            }
             .build()
 }

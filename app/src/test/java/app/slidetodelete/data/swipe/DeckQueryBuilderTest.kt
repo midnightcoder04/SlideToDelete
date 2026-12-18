@@ -54,8 +54,8 @@ class DeckQueryBuilderTest {
     ) {
         db.prepare(
             "INSERT INTO media_item (id, media_type, uri, display_name, size_bytes, date_taken_millis, date_added_seconds, " +
-                "date_modified_seconds, bucket_id, bucket_name, relative_path, mime_type, width, height, duration_millis) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL)",
+                "date_modified_seconds, bucket_id, bucket_name, relative_path, mime_type, width, height, duration_millis, effective_date_millis) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, ?)",
         ).use { st ->
             st.bindLong(1, id)
             st.bindText(2, type.name)
@@ -68,6 +68,8 @@ class DeckQueryBuilderTest {
             if (bucketId == null) st.bindNull(9) else st.bindLong(9, bucketId)
             if (bucketName == null) st.bindNull(10) else st.bindText(10, bucketName)
             if (path == null) st.bindNull(11) else st.bindText(11, path)
+            // As MediaEntity derives it: date taken, else modified, else added.
+            st.bindLong(12, takenMillis ?: ((if (modifiedSeconds > 0) modifiedSeconds else addedSeconds) * 1000))
             st.step()
         }
     }
@@ -218,6 +220,6 @@ class DeckQueryBuilderTest {
 
     private companion object {
         // Unit tests run with the module directory as working directory.
-        const val SCHEMA = "schemas/app.slidetodelete.data.db.AppDatabase/3.json"
+        const val SCHEMA = "schemas/app.slidetodelete.data.db.AppDatabase/7.json"
     }
 }

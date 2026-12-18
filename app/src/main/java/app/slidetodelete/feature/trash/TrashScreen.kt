@@ -275,7 +275,7 @@ private fun FileTrashRowItem(row: FileTrashRow, selected: Boolean, enabled: Bool
                     R.string.trash_file_details,
                     stringResource(R.string.trash_file_label),
                     formatSize(row.record.sizeBytes),
-                    expiryText(row.expiry),
+                    expiryText(row.expiry, appTrash = true),
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -330,11 +330,15 @@ private fun TrashActions(state: TrashUiState, onRestore: () -> Unit, onDelete: (
     }
 }
 
+/**
+ * When an item leaves the trash for good. System-trash media is removed by Android; files in the app's own trash
+ * are deleted by this app's purge job, so [appTrash] rows say so.
+ */
 @Composable
-private fun expiryText(expiry: TrashExpiry): String = when (expiry) {
-    TrashExpiry.Today -> stringResource(R.string.trash_expires_today)
+private fun expiryText(expiry: TrashExpiry, appTrash: Boolean = false): String = when (expiry) {
+    TrashExpiry.Today -> stringResource(if (appTrash) R.string.trash_file_expires_today else R.string.trash_expires_today)
     is TrashExpiry.InDays -> pluralStringResource(
-        R.plurals.trash_expires_in_days,
+        if (appTrash) R.plurals.trash_file_expires_in_days else R.plurals.trash_expires_in_days,
         expiry.days,
         NumberFormat.getIntegerInstance().format(expiry.days),
     )

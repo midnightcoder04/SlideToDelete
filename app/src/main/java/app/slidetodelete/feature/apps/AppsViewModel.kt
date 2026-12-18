@@ -57,16 +57,18 @@ class AppsViewModel @Inject constructor(
     private val options = MutableStateFlow(Options(AppSort.SIZE_TIMES_IDLE, IdleFilter.ANY, includeSystem = false, expanded = null))
 
     val uiState: StateFlow<AppsUiState> = combine(
-        access.state.map { it[AccessTier.USAGE_ACCESS] }.distinctUntilChanged(),
+        // `resolved` is an input (not read via .value) so the first access check is shown as soon as it completes,
+        // even when the status it finds equals the initial one.
+        combine(access.state.map { it[AccessTier.USAGE_ACCESS] }.distinctUntilChanged(), access.resolved) { status, resolved -> status to resolved },
         loaded,
         loading,
         options,
-    ) { status, apps, isLoading, o ->
+    ) { (status, resolved), apps, isLoading, o ->
         val now = clock.millis()
         val all = apps.orEmpty()
         val visibleBase = AppRanking.filter(all, IdleFilter.ANY, o.includeSystem, now)
         AppsUiState(
-            usageAccess = if (access.resolved.value) status else null,
+            usageAccess = if (resolved) status else null,
             loading = isLoading || (status == AccessStatus.GRANTED && apps == null),
             apps = AppRanking.rank(all, o.sort, o.idle, o.includeSystem, now),
             sort = o.sort,

@@ -48,6 +48,7 @@ import app.slidetodelete.ui.components.formatItemCount
 import app.slidetodelete.ui.components.formatSize
 import app.slidetodelete.util.ByteFormat
 import coil3.compose.AsyncImage
+import app.slidetodelete.ui.components.MediaThumbnail
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -140,7 +141,7 @@ private fun FolderOverviewRow(folder: FolderDeckRow, largestBytes: Long, onClick
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AsyncImage(
-            model = folder.coverUri,
+            model = MediaThumbnail(folder.coverUri),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)),
