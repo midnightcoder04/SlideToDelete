@@ -3,6 +3,13 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Tier 1: media access. Android 11-12 -->
+    <!-- The app never uses the network. Media3 and WorkManager declare this permission for features
+         the app does not use (streaming bandwidth estimates, network-constrained work); both treat
+         it as optional. Removing it keeps the app free of any network permission. -->
+    <uses-permission
+        android:name="android.permission.ACCESS_NETWORK_STATE"
+        tools:node="remove" />
+
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
