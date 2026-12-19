@@ -10,6 +10,9 @@ import app.slidetodelete.data.access.AllFilesAccess
 import app.slidetodelete.data.access.FolderGrantRepository
 import app.slidetodelete.data.analysis.AnalysisState
 import app.slidetodelete.data.analysis.MediaAnalysisScheduler
+import app.slidetodelete.data.categories.CategoryRegistry
+import app.slidetodelete.data.categories.PhotoCategory
+import app.slidetodelete.data.categories.PhotoClassifier
 import app.slidetodelete.data.db.MediaDao
 import app.slidetodelete.data.dupfiles.DuplicateFilesRepository
 import app.slidetodelete.data.dupfiles.DuplicateFilesScheduler
@@ -50,6 +53,9 @@ data class HubCard(
     val needsAccess: Boolean = false,
 )
 
+/** One row of the Categories section: a category and its photos at the default confidence (null while loading). */
+data class CategoryRow(val category: PhotoCategory, val summary: CardSummary?)
+
 data class SmartHubUiState(
     val loaded: Boolean = false,
     val analysis: AnalysisState = AnalysisState.Idle,
@@ -60,8 +66,16 @@ data class SmartHubUiState(
     /** False in the `play` flavor: the empty-folders card and all-files prompts are hidden. */
     val allFilesSupported: Boolean = false,
     val allFilesStatus: AccessStatus = AccessStatus.UNAVAILABLE,
+    /** One row per enabled category (`CategoryRegistry`). */
+    val categories: List<CategoryRow> = emptyList(),
+    val photosCategorised: Int = 0,
+    /** The classifier could not be loaded on this device. */
+    val categoriesUnavailable: Boolean = false,
 ) {
     val analysisComplete: Boolean get() = photosAnalyzed >= photoCount
+
+    /** Analysis still has work: visual signals, or categories where the classifier runs. */
+    val workPending: Boolean get() = !analysisComplete || (!categoriesUnavailable && photosCategorised < photoCount)
 }
 
 @OptIn(FlowPreview::class)
@@ -78,6 +92,7 @@ class SmartHubViewModel @Inject constructor(
     private val clock: Clock,
     private val duplicateFiles: DuplicateFilesRepository,
     private val duplicateScheduler: DuplicateFilesScheduler,
+    private val classifier: PhotoClassifier,
 ) : ViewModel() {
 
     private val allFilesSupported = allFiles.supported
@@ -99,6 +114,9 @@ class SmartHubViewModel @Inject constructor(
             fileMode = mode,
             allFilesSupported = allFilesSupported,
             allFilesStatus = accessState[AccessTier.ALL_FILES],
+            categories = CategoryRegistry.shown.map { c -> CategoryRow(c, snapshot?.let { SmartAnalysis.categorySummary(it, c) }) },
+            photosCategorised = snapshot?.photosCategorised ?: 0,
+            categoriesUnavailable = classifier.loadFailed,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SmartHubUiState(allFilesSupported = allFilesSupported))
 
@@ -186,6 +204,8 @@ class SmartHubViewModel @Inject constructor(
                     val summary = fileState.emptyFolders?.takeIf { mode == FileAccessMode.ALL_FILES }?.let { CardSummary(it.folders.size, 0L) }
                     HubCard(card, summary, scanning = fileState.scanningEmptyFolders, needsAccess = allFiles != AccessStatus.GRANTED)
                 }
+                // Categories have their own section (one row per category).
+                SmartCard.CATEGORY -> null
                 else -> HubCard(card, snapshot?.let { SmartAnalysis.summary(card, it, now, zone) })
             }
         }

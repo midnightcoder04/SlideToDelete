@@ -14,7 +14,9 @@ collected or shared. Re-check this sheet if a network-capable library or permiss
 
 ## Notes for reviewers (keep consistent with the privacy policy)
 
-- Data processed on the device only: photos and videos (index, content hashes, similarity and quality scores),
+- Data processed on the device only: photos and videos (index, content hashes, similarity and quality scores, and a
+  photo category with its score from an image-recognition model bundled in the APK plus Android's built-in face
+  detector; faces are only detected, never identified, and the model is never downloaded or updated over a network),
   audio files when the user grants audio access on the Audio screen (index with title, artist, album and duration
   tags, content hashes for duplicates; played back on the device only), favourite flags and the albums the user
   protected, file names, sizes and content hashes (duplicate files) in folders the user picked, installed apps with

@@ -75,7 +75,7 @@ class MotionAnalysisPlanTest {
 /** The smart rows query exposes the motion-photo check only while the file is unchanged. */
 class MotionRowsQueryTest {
     @Test fun motionColumnsFollowTheChangeStamp() {
-        app.slidetodelete.data.db.SchemaDb(9).use { db ->
+        app.slidetodelete.data.db.SchemaDb(11).use { db ->
             db.media(1, size = 5_000_000, modifiedSeconds = 7)
             db.media(2, size = 5_000_000, modifiedSeconds = 7)
             db.exec("INSERT INTO media_analysis (media_id, size_bytes, date_modified_seconds, hash_failed, hash_source, visual_state, updated_at_millis, motion_state, motion_video_bytes) VALUES (1, 5000000, 7, 0, 0, 1, 0, 2, 1500000)")

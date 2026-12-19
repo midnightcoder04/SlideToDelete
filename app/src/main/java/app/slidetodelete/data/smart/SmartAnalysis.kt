@@ -4,6 +4,9 @@ import app.slidetodelete.data.analysis.DuplicateEligibility
 import app.slidetodelete.data.analysis.DuplicateGrouper
 import app.slidetodelete.data.analysis.HashEntry
 import app.slidetodelete.data.analysis.HashSource
+import app.slidetodelete.data.categories.CategoryRegistry
+import app.slidetodelete.data.categories.CategoryThreshold
+import app.slidetodelete.data.categories.PhotoCategory
 import app.slidetodelete.data.compress.OutputNaming
 import app.slidetodelete.data.db.MotionState
 import app.slidetodelete.data.db.SmartRow
@@ -90,6 +93,13 @@ object SmartAnalysis {
         val motionPhotos = motion.map { ScoredItem(item(it), it.motionVideoBytes!!.toDouble()) }
             .sortedWith(compareByDescending<ScoredItem> { it.score }.thenBy { it.item.id })
 
+        // Categories: only photos, only the listable ones, most confident first.
+        val categories = CategoryRegistry.shown.associateWith { category ->
+            listable.filter { it.isPhoto && it.category == category.key && it.categoryScore != null }
+                .map { ScoredItem(item(it), it.categoryScore!!) }
+                .sortedWith(compareByDescending<ScoredItem> { it.score }.thenByDescending { it.item.item.effectiveDateMillis }.thenBy { it.item.id })
+        }
+
         return SmartSnapshot(
             photoCount = photos.size,
             photosAnalyzed = photos.count { it.visualState != null && it.visualState != VisualState.PENDING },
@@ -105,7 +115,21 @@ object SmartAnalysis {
             longVideos = longVideos,
             motionPhotos = motionPhotos,
             motionUnsupported = live.count { !it.isProtected && it.motionState == MotionState.UNSUPPORTED },
+            categories = categories,
+            photosCategorised = photos.count { it.isCategorised },
         )
+    }
+
+    /** Photos of [category] scoring at least the threshold of slider [position] (see [CategoryThreshold]). */
+    fun category(snapshot: SmartSnapshot, category: PhotoCategory, position: Float): List<ScoredItem> {
+        val threshold = CategoryThreshold.threshold(category, position).toDouble()
+        return snapshot.categories[category].orEmpty().takeWhile { it.score >= threshold }
+    }
+
+    /** Hub summary of one category at its default threshold. */
+    fun categorySummary(snapshot: SmartSnapshot, category: PhotoCategory): CardSummary {
+        val items = category(snapshot, category, CategoryThreshold.defaultPosition(category))
+        return CardSummary(items.size, items.sumOf { it.item.item.sizeBytes })
     }
 
     fun blurry(snapshot: SmartSnapshot, sensitivity: Float): List<ScoredItem> {
@@ -125,7 +149,7 @@ object SmartAnalysis {
         return items.filter { it.item.effectiveDateMillis < cutoff }
     }
 
-    /** Hub summary of [card] at its default settings; null for non-media cards (they have their own scans). */
+    /** Hub summary of [card] at its default settings; null for non-media cards and for [SmartCard.CATEGORY]. */
     fun summary(card: SmartCard, snapshot: SmartSnapshot, now: Instant, zone: ZoneId): CardSummary? {
         fun of(items: List<SmartItem>) = CardSummary(items.size, items.sumOf { it.item.sizeBytes })
         return when (card) {
@@ -143,7 +167,8 @@ object SmartAnalysis {
             SmartCard.LONG_VIDEOS -> of(snapshot.longVideos)
             // What converting saves is the clips, not the photos.
             SmartCard.MOTION_PHOTOS -> CardSummary(snapshot.motionPhotos.size, snapshot.motionPhotos.sumOf { it.score.toLong() })
-            SmartCard.DOWNLOADS, SmartCard.EMPTY_FOLDERS, SmartCard.DUPLICATE_FILES -> null
+            // Each category has its own summary (categorySummary); non-media cards have their own scans.
+            SmartCard.DOWNLOADS, SmartCard.EMPTY_FOLDERS, SmartCard.DUPLICATE_FILES, SmartCard.CATEGORY -> null
         }
     }
 

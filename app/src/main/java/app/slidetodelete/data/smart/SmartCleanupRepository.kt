@@ -49,34 +49,38 @@ class SmartCleanupRepository @Inject constructor(
     }
 
     /** Stores [ids] as the result set of [card] and returns its key for a `smartSet` filter. */
-    suspend fun writeSet(card: SmartCard, ids: List<Long>): String {
-        dao.replaceSet(card.setKey, ids)
-        return card.setKey
+    suspend fun writeSet(card: SmartCard, ids: List<Long>): String = writeSet(card.setKey, ids)
+
+    /** Stores [ids] under [setKey] (a card's or a category's, see `CategoryKeys`) and returns the key. */
+    suspend fun writeSet(setKey: String, ids: List<Long>): String {
+        dao.replaceSet(setKey, ids)
+        return setKey
     }
 
     /**
      * Stages [ids] for deletion (un-keeping them first). Already staged items keep their row. Protected items are
-     * skipped (and counted); smart cleanup never pre-selects them, but a user can tick one inside a group.
+     * skipped (and counted); smart cleanup never pre-selects them, but a user can tick one inside a group. [source] is
+     * the deck_key written (per category for category results) and must start with [SOURCE_PREFIX].
      */
-    suspend fun stage(ids: Collection<Long>, card: SmartCard): StageOutcome = db.withTransaction {
+    suspend fun stage(ids: Collection<Long>, card: SmartCard, source: String = sourceKey(card)): StageOutcome = db.withTransaction {
         val now = clock.millis()
         val present = present(ids)
         val protectedIds = present.chunked(CHUNK).flatMapTo(HashSet()) { browseDao.protectedIds(it) }
         val allowed = present.filter { it !in protectedIds }
         allowed.chunked(CHUNK).forEach { chunk ->
             browseDao.deleteKeeps(chunk)
-            browseDao.insertStagedIfAbsent(chunk.map { StagedDeletionEntity(it, now, sourceKey(card)) })
+            browseDao.insertStagedIfAbsent(chunk.map { StagedDeletionEntity(it, now, source) })
         }
         StageOutcome(allowed.size, protectedIds.size)
     }
 
-    /** Marks [ids] as kept (un-staging them first). */
-    suspend fun keep(ids: Collection<Long>, card: SmartCard): Int = db.withTransaction {
+    /** Marks [ids] as kept (un-staging them first). [source] must start with [SOURCE_PREFIX]. */
+    suspend fun keep(ids: Collection<Long>, card: SmartCard, source: String = sourceKey(card)): Int = db.withTransaction {
         val now = clock.millis()
         val present = present(ids)
         present.chunked(CHUNK).forEach { chunk ->
             browseDao.deleteStaged(chunk)
-            browseDao.insertKeepsIfAbsent(chunk.map { KeepDecisionEntity(it, now, sourceKey(card)) })
+            browseDao.insertKeepsIfAbsent(chunk.map { KeepDecisionEntity(it, now, source) })
         }
         present.size
     }

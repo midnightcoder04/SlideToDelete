@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.res.stringResource
 import app.slidetodelete.R
+import app.slidetodelete.data.categories.CategoryKeys
 import app.slidetodelete.data.smart.AgePreset
 import app.slidetodelete.data.smart.ChatApp
 import app.slidetodelete.data.smart.ChatMediaType
@@ -25,6 +26,7 @@ fun SmartCard.titleRes(): Int = when (this) {
     SmartCard.DOWNLOADS -> R.string.smart_downloads_title
     SmartCard.EMPTY_FOLDERS -> R.string.smart_empty_folders_title
     SmartCard.DUPLICATE_FILES -> R.string.smart_duplicate_files_title
+    SmartCard.CATEGORY -> R.string.smart_category_card_title
 }
 
 @StringRes
@@ -42,6 +44,7 @@ fun SmartCard.bodyRes(): Int = when (this) {
     SmartCard.DOWNLOADS -> R.string.smart_downloads_body
     SmartCard.EMPTY_FOLDERS -> R.string.smart_empty_folders_body
     SmartCard.DUPLICATE_FILES -> R.string.smart_duplicate_files_body
+    SmartCard.CATEGORY -> R.string.smart_category_card_body
 }
 
 /** Label for a Browse filter chip showing a stored smart-cleanup result. */
@@ -49,6 +52,7 @@ fun SmartCard.bodyRes(): Int = when (this) {
 @ReadOnlyComposable
 fun smartSetLabel(setKey: String): String = when {
     setKey.startsWith(app.slidetodelete.data.map.StorageMapRepository.SET_PREFIX) -> stringResource(R.string.feature_map_title)
+    CategoryKeys.categoryOf(setKey) != null -> stringResource(CategoryKeys.categoryOf(setKey)!!.titleRes())
     else -> SmartCard.fromSetKey(setKey)?.let { stringResource(it.titleRes()) } ?: stringResource(R.string.feature_smart_title)
 }
 

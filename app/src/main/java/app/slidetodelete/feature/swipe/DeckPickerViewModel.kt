@@ -3,6 +3,9 @@ package app.slidetodelete.feature.swipe
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.slidetodelete.data.browse.CustomDeckRepository
+import app.slidetodelete.data.categories.CategoryDecks
+import app.slidetodelete.data.categories.CategoryRegistry
+import app.slidetodelete.data.db.AnalysisDao
 import app.slidetodelete.data.db.StagedTotal
 import app.slidetodelete.data.swipe.DeckId
 import app.slidetodelete.data.swipe.SwipeRepository
@@ -12,6 +15,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -36,6 +41,8 @@ data class DeckPickerUiState(
     val saved: List<DeckEntry> = emptyList(),
     val folders: List<DeckEntry> = emptyList(),
     val months: List<DeckEntry> = emptyList(),
+    /** On-device photo categories with photos at their default confidence (empty until analysis found some). */
+    val categories: List<DeckEntry> = emptyList(),
     val staged: StagedTotal = StagedTotal(0, 0L),
 )
 
@@ -44,6 +51,7 @@ data class DeckPickerUiState(
 class DeckPickerViewModel @Inject constructor(
     repository: SwipeRepository,
     customDecks: CustomDeckRepository,
+    analysisDao: AnalysisDao,
     clock: Clock,
 ) : ViewModel() {
 
@@ -74,14 +82,31 @@ class DeckPickerViewModel @Inject constructor(
         }.filter { it.id == DeckId.All || it.itemCount > 0 }
     }
 
+    /** A deck per category once analysis has stored photos for it; deck stats then decide whether it is shown. */
+    private val categories = analysisDao.observeCategoryCounts(CategoryRegistry.version)
+        .map { rows -> CategoryDecks.available(rows.associate { it.category to it.count }) }
+        .distinctUntilChanged()
+        .flatMapLatest { available ->
+            if (available.isEmpty()) {
+                flowOf(emptyList())
+            } else {
+                val ids = available.map { DeckId.Category(it.key) }
+                combine(ids.map { id -> repository.observeStats(requireNotNull(id.definition(zone))) }) { stats ->
+                    ids.zip(stats.toList()) { id, s -> DeckEntry(id, s.itemCount, s.totalBytes, s.undecidedCount) }
+                        .filter { it.itemCount > 0 }
+                }
+            }
+        }
+
     val uiState: StateFlow<DeckPickerUiState> = combine(
-        builtIns,
+        combine(builtIns, categories, ::Pair),
         saved,
         repository.observeFolderDecks(),
         repository.observeMonthDecks(),
         repository.observeStagedTotal(),
-    ) { fixed, savedDecks, folders, months, staged ->
+    ) { (fixed, categoryDecks), savedDecks, folders, months, staged ->
         DeckPickerUiState(
+            categories = categoryDecks,
             loading = false,
             builtIns = fixed,
             saved = savedDecks,

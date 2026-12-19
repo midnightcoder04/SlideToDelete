@@ -1,5 +1,6 @@
 package app.slidetodelete.data.smart
 
+import app.slidetodelete.data.categories.PhotoCategory
 import app.slidetodelete.data.media.MediaItem
 import java.time.Instant
 import java.time.ZoneId
@@ -23,6 +24,12 @@ enum class SmartCard(val key: String, val usesAnalysis: Boolean = false, val non
 
     /** Identical files of any type in granted folders (all shared storage with all-files access). Phase E. */
     DUPLICATE_FILES("duplicate_files", nonMedia = true),
+
+    /**
+     * One on-device photo category (documents, food, ...). Not a hub card of its own: the hub shows a Categories
+     * section built from `CategoryRegistry`, and each row opens this card's result view for one category.
+     */
+    CATEGORY("category", usesAnalysis = true),
     ;
 
     /** Key of the id-set this card's results are written to for Browse and swipe decks. */
@@ -155,9 +162,19 @@ data class SmartSnapshot(
     val motionPhotos: List<ScoredItem> = emptyList(),
     /** Motion photos in a format this app does not convert (Samsung trailer, HEIC, extended XMP, ...). */
     val motionUnsupported: Int = 0,
+    /**
+     * Per enabled category, its listable photos (not kept, staged or protected) with their score, most confident
+     * first. Every stored score is at least the category's minimum; the result view cuts at its slider.
+     */
+    val categories: Map<PhotoCategory, List<ScoredItem>> = emptyMap(),
+    /** Photos classified under the current classifier version (with or without a category). */
+    val photosCategorised: Int = 0,
 ) {
     val analysisComplete: Boolean get() = photosAnalyzed >= photoCount
+
+    val categoriesComplete: Boolean get() = photosCategorised >= photoCount
 }
 
 /** Live "N items, X reclaimable" for one card. */
 data class CardSummary(val count: Int, val bytes: Long)
+

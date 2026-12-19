@@ -3,6 +3,8 @@ package app.slidetodelete.data.analysis
 import android.os.Process
 import androidx.sqlite.db.SimpleSQLiteQuery
 import app.slidetodelete.data.access.AccessRepository
+import app.slidetodelete.data.categories.CategoryAnalyzer
+import app.slidetodelete.data.categories.CategoryRegistry
 import app.slidetodelete.data.db.AnalysisDao
 import app.slidetodelete.data.db.AnalysisTargetRow
 import app.slidetodelete.data.db.MediaAnalysisEntity
@@ -22,11 +24,11 @@ import javax.inject.Singleton
 
 /** Progress of one analysis run. [total] is the number of items the current phase has to process. */
 data class AnalysisProgress(val phase: Phase, val processed: Int, val total: Int) {
-    enum class Phase { PREPARING, VISUAL, MOTION, PARTIAL_HASH, FULL_HASH }
+    enum class Phase { PREPARING, VISUAL, MOTION, PARTIAL_HASH, FULL_HASH, CATEGORIES }
 }
 
 sealed interface AnalysisResult {
-    data class Done(val visual: Int, val partialHashes: Int, val fullHashes: Int, val pruned: Int) : AnalysisResult
+    data class Done(val visual: Int, val partialHashes: Int, val fullHashes: Int, val pruned: Int, val categorised: Int = 0) : AnalysisResult
     data object NoAccess : AnalysisResult
 }
 
@@ -37,7 +39,9 @@ sealed interface AnalysisResult {
  *
  * Order: prune and invalidate the cache, visual signals for photos (newest first, so recent shots show up
  * first), motion-photo checks of JPEG/HEIC photos, partial hashes for size collisions, full hashes for partial
- * collisions.
+ * collisions, then photo categories. A photo that needs both visual signals and a category gets both from one decode
+ * in the visual phase; the category phase (the slowest per photo) catches up on everything else last, so the cheaper
+ * results are never held up behind it.
  */
 @Singleton
 class MediaAnalyzer @Inject constructor(
@@ -45,6 +49,7 @@ class MediaAnalyzer @Inject constructor(
     private val reader: MediaContentReader,
     private val access: AccessRepository,
     private val clock: Clock,
+    private val categories: CategoryAnalyzer,
 ) {
     /**
      * One background-priority thread for all decoding and hashing. On Dispatchers.IO the analysis ran at default
@@ -63,6 +68,14 @@ class MediaAnalyzer @Inject constructor(
 
     suspend fun run(onProgress: (AnalysisProgress) -> Unit = {}): AnalysisResult = withContext(dispatcher) {
         if (!access.hasMediaAccess()) return@withContext AnalysisResult.NoAccess
+        try {
+            analyse(onProgress)
+        } finally {
+            categories.finishRun(reader.takeDecodeNanos())
+        }
+    }
+
+    private suspend fun analyse(onProgress: (AnalysisProgress) -> Unit): AnalysisResult {
         onProgress(AnalysisProgress(AnalysisProgress.Phase.PREPARING, 0, 0))
 
         val q = SmartQueries.analysisTargets()
@@ -73,20 +86,35 @@ class MediaAnalyzer @Inject constructor(
         val rows = HashMap(plan.valid)
         val byId = targets.associateBy { it.id }
 
-        // --- Visual signals --------------------------------------------------------------------------
+        // Loads the model on this background thread; without it categories are skipped (and stay unclassified).
+        val categoriesOn = categories.isAvailable
+        val categoryVersion = CategoryRegistry.version
+        fun wantsCategory(t: AnalysisTargetRow) =
+            categoriesOn && AnalysisCachePlanner.needsCategory(t.isPhoto, rows[t.id], categoryVersion)
+
+        // --- Visual signals (plus the category, from the same decode, where it is missing too) -------
         val visualTargets = targets.filter { AnalysisCachePlanner.needsVisual(it.isPhoto, rows[it.id]) }
         var visualDone = 0
+        var categorised = 0
         for (batch in visualTargets.chunked(BATCH)) {
             val updated = batch.map { t ->
                 currentCoroutineContext().ensureActive()
-                val signals = reader.visualSignals(t.uri)
-                row(rows, stamps.getValue(t.id)).copy(
+                val classify = wantsCategory(t)
+                val result = reader.inspect(t.uri, visual = true, categories = if (classify) categories else null)
+                val signals = result?.visual
+                val visual = row(rows, stamps.getValue(t.id)).copy(
                     visualState = if (signals == null) VisualState.FAILED else VisualState.DONE,
                     dhash = signals?.dhash,
                     sharpness = signals?.sharpness,
                     luminance = signals?.luminance,
                     updatedAtMillis = clock.millis(),
                 )
+                if (classify) {
+                    categorised++
+                    AnalysisCachePlanner.withCategory(visual, result?.category, categoryVersion, clock.millis())
+                } else {
+                    visual
+                }
             }
             save(rows, updated)
             visualDone += batch.size
@@ -144,7 +172,21 @@ class MediaAnalyzer @Inject constructor(
             onProgress(AnalysisProgress(AnalysisProgress.Phase.FULL_HASH, fullDone, fullIds.size))
         }
 
-        AnalysisResult.Done(visualTargets.size, partialIds.size, fullIds.size, plan.dropIds.size)
+        // --- Photo categories for everything the visual phase did not cover --------------------------
+        val categoryTargets = targets.filter(::wantsCategory)
+        var categoryDone = 0
+        for (batch in categoryTargets.chunked(BATCH)) {
+            val updated = batch.map { t ->
+                currentCoroutineContext().ensureActive()
+                val result = reader.inspect(t.uri, visual = false, categories = categories)
+                AnalysisCachePlanner.withCategory(row(rows, stamps.getValue(t.id)), result?.category, categoryVersion, clock.millis())
+            }
+            save(rows, updated)
+            categoryDone += batch.size
+            onProgress(AnalysisProgress(AnalysisProgress.Phase.CATEGORIES, categoryDone, categoryTargets.size))
+        }
+
+        return AnalysisResult.Done(visualTargets.size, partialIds.size, fullIds.size, plan.dropIds.size, categorised + categoryDone)
     }
 
     /** Records a motion-photo check; the clip size is kept for unsupported ones too (shown as a count only). */

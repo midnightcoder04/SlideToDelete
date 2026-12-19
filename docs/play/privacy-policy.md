@@ -11,8 +11,13 @@ collect data. The developer receives no data from the app.
 ## What the app reads
 
 - **Photos and videos** (through Android's MediaStore) to show what uses space, build swipe decks, filters and
-  smart cleanups (duplicates, similar, blurry and dark photos, screenshots, chat-app media, large and long videos),
-  and to compress items you choose.
+  smart cleanups (duplicates, similar, blurry and dark photos, screenshots, chat-app media, large and long videos,
+  photo categories), and to compress items you choose.
+- **Photo categories** (documents and text, food, pets and animals, landscapes, vehicles, people) are worked out on
+  your phone by a small image-recognition model that is part of the app, Android's built-in face detector and a text
+  detector. Each photo gets at most one category and a confidence score. Nothing is uploaded or downloaded for this,
+  faces are not recognised or identified (the app only notes that a face is present), and the categories are guesses
+  the app never acts on by itself.
 - **Audio files** (through Android's MediaStore, only if you allow audio access when you open the Audio screen) to
   group music, recordings, voice notes, podcasts and ringtones by size and kind, find exact duplicates, play a file
   so you can decide, and stage the ones you choose for deletion. Declining audio access changes nothing else.
@@ -32,7 +37,8 @@ Everything stays in the app's private storage on your device:
 
 - A database: an index of your photos and videos (names, sizes, dates, folders, favourite flag) and, with audio
   access, your audio files (also title, artist, album and kind), the albums you protected, analysis results used by smart
-  cleanups (content hashes, similarity hashes, sharpness and brightness scores), your decisions (items staged for
+  cleanups (content hashes, similarity hashes, sharpness and brightness scores, each photo's category and its
+  confidence score), your decisions (items staged for
   deletion, items marked keep, swipe history, saved filters), the compression and move queues, content hashes of files
   checked for duplicates, records of files in the app's trash, and a log of how much space was freed and how (for the stats screen).
 - Preferences: your settings, goal, reminder settings, lifetime totals and first-run flags, and the move destination

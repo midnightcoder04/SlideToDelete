@@ -139,7 +139,7 @@ private fun SmartResultScreen(
         contentWindowInsets = AppInsets.content,
         topBar = {
             AppTopBar(
-                title = stringResource(state.card.titleRes()),
+                title = stringResource(state.category?.titleRes() ?: state.card.titleRes()),
                 onBack = onBack,
                 actions = {
                     if (!state.isEmpty && !state.loading) {
@@ -366,9 +366,53 @@ private fun Controls(state: SmartResultUiState, vm: SmartResultViewModel) {
                     )
                 }
             }
+            SmartCard.CATEGORY -> CategoryControls(state, vm)
             SmartCard.DOWNLOADS, SmartCard.EMPTY_FOLDERS, SmartCard.DUPLICATE_FILES -> Unit
         }
         if (state.card != SmartCard.MOTION_PHOTOS) Hint(stringResource(R.string.smart_review_hint))
+    }
+}
+
+/**
+ * A photo category: an honest note (guesses made on the phone, nothing pre-selected), the confidence slider, the total,
+ * and compressing as an alternative to deleting.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CategoryControls(state: SmartResultUiState, vm: SmartResultViewModel) {
+    state.category?.let { Hint(stringResource(it.bodyRes())) }
+    Hint(stringResource(R.string.smart_category_hint))
+    Text(stringResource(R.string.smart_category_confidence), style = MaterialTheme.typography.labelLarge)
+    // Labels above the slider rather than beside it, so the track keeps its width at large font sizes.
+    Row(Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.smart_category_surer), style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+        Text(
+            stringResource(R.string.smart_category_wider),
+            style = MaterialTheme.typography.labelSmall,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f),
+        )
+    }
+    val sliderState = remember { SliderState(value = state.categoryPosition) }
+    Slider(
+        state = sliderState,
+        onValueChange = { value ->
+            sliderState.value = value
+            vm.setCategoryPosition(value)
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    ResultTotal(state)
+    Hint(stringResource(R.string.smart_compress_photos_hint))
+    OutlinedButton(onClick = vm::compressSelectedOrAll, enabled = !state.busy && state.items.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+        Text(
+            if (state.selected.isEmpty()) {
+                stringResource(R.string.smart_compress_all, formatItemCount(state.items.size))
+            } else {
+                stringResource(R.string.smart_compress_selected, formatItemCount(state.selected.size))
+            },
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

@@ -18,6 +18,7 @@ import app.slidetodelete.data.db.Migration6To7
 import app.slidetodelete.data.db.Migration7To8
 import app.slidetodelete.data.db.Migration8To9
 import app.slidetodelete.data.db.Migration9To10
+import app.slidetodelete.data.db.Migration10To11
 import app.slidetodelete.data.db.MoveDao
 import app.slidetodelete.data.db.FileHashDao
 import app.slidetodelete.data.db.StatsDao
@@ -41,7 +42,7 @@ object AppModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME)
-            .addMigrations(Migration2To3, Migration3To4, Migration4To5, Migration5To6, Migration6To7, Migration7To8, Migration8To9, Migration9To10)
+            .addMigrations(Migration2To3, Migration3To4, Migration4To5, Migration5To6, Migration6To7, Migration7To8, Migration8To9, Migration9To10, Migration10To11)
             .addCallback(AppDatabase.ProtectionCallback)
             .build()
 

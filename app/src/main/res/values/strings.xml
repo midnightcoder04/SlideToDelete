@@ -1336,4 +1336,34 @@
     <string name="dupfiles_none">No duplicate files found</string>
     <string name="dupfiles_channel_name">File scans</string>
     <string name="dupfiles_notification_title">Looking for duplicate files</string>
+
+    <!-- On-device photo categories (Phase F) -->
+    <string name="category_documents_title">Documents and text</string>
+    <string name="category_documents_body">Photos of receipts, pages, whiteboards and screens of text.</string>
+    <string name="category_food_title">Food</string>
+    <string name="category_food_body">Photos of meals, dishes and drinks.</string>
+    <string name="category_animals_title">Pets and animals</string>
+    <string name="category_animals_body">Photos where an animal is the main subject.</string>
+    <string name="category_landscapes_title">Landscapes</string>
+    <string name="category_landscapes_body">Mountains, coast, lakes and open country.</string>
+    <string name="category_vehicles_title">Vehicles</string>
+    <string name="category_vehicles_body">Cars, bikes, buses, trains, planes and boats.</string>
+    <string name="category_people_title">People</string>
+    <string name="category_people_body">Photos with a clearly visible face.</string>
+    <string name="smart_categories_title">Categories</string>
+    <string name="smart_categories_intro">This phone sorts your photos into a few groups by itself. Nothing is sent anywhere. The sorting is a guess, so look before you delete anything.</string>
+    <string name="smart_categories_progress">%1$s of %2$s photos sorted</string>
+    <string name="smart_categories_unavailable">Sorting photos is not available on this device.</string>
+    <string name="smart_category_hint">These photos were sorted on this phone and can be wrong. Nothing is selected for you; check each one before you stage it.</string>
+    <string name="smart_category_confidence">How sure</string>
+    <string name="smart_category_surer">Fewer, surer</string>
+    <string name="smart_category_wider">More, less sure</string>
+    <string name="smart_category_card_title">Photo category</string>
+    <string name="smart_category_card_body">Photos this phone sorted into one group.</string>
+    <string name="smart_analysis_categorising">Sorting photos into categories</string>
+    <string name="smart_compress_photos_hint">Compressing keeps the photo and makes the file smaller. Only photos that look the same afterwards are replaced.</string>
+    <string name="deck_section_categories">Categories</string>
+    <string name="deck_category_body">Sorted on this phone; may include mistakes</string>
+    <string name="browse_filter_category">Category</string>
+    <string name="browse_category_hint">Only photos this phone has already sorted (run the analysis in Smart cleanup). The sorting is a guess.</string>
 </resources>

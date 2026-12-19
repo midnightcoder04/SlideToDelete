@@ -4,7 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.res.stringResource
 import app.slidetodelete.R
+import app.slidetodelete.data.categories.PhotoCategory
 import app.slidetodelete.data.swipe.DeckId
+import app.slidetodelete.feature.smart.titleRes
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -21,6 +23,7 @@ fun deckTitle(deckId: DeckId, label: String? = null): String = when (deckId) {
     DeckId.Audio -> stringResource(R.string.deck_audio)
     is DeckId.Folder -> label?.takeIf { it.isNotBlank() } ?: stringResource(R.string.home_folder_unknown)
     is DeckId.Month -> formatMonth(YearMonth.of(deckId.year, deckId.month))
+    is DeckId.Category -> PhotoCategory.fromKey(deckId.categoryKey)?.let { stringResource(it.titleRes()) } ?: stringResource(R.string.deck_custom_unsaved)
     // Unsaved "swipe this filter" decks have no name of their own.
     is DeckId.Custom -> label?.takeIf { it.isNotBlank() } ?: stringResource(R.string.deck_custom_unsaved)
 }
@@ -35,6 +38,7 @@ fun deckDescription(deckId: DeckId): String? = when (deckId) {
     DeckId.Largest -> stringResource(R.string.deck_largest_body)
     DeckId.Random -> stringResource(R.string.deck_random_body)
     DeckId.Audio -> stringResource(R.string.deck_audio_body)
+    is DeckId.Category -> stringResource(R.string.deck_category_body)
     else -> null
 }
 

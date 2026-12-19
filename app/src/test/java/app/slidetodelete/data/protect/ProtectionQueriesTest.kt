@@ -27,7 +27,7 @@ import org.junit.Test
  */
 class ProtectionQueriesTest {
 
-    private val db = SchemaDb(9)
+    private val db = SchemaDb(11)
 
     @After fun tearDown() = db.close()
 

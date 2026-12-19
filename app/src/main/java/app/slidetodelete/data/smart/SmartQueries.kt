@@ -1,5 +1,6 @@
 package app.slidetodelete.data.smart
 
+import app.slidetodelete.data.categories.CategoryRegistry
 import app.slidetodelete.data.db.MediaSql
 import app.slidetodelete.data.swipe.DeckQueryBuilder
 import app.slidetodelete.data.swipe.MediaKind
@@ -31,7 +32,7 @@ object SmartQueries {
      * an equal change stamp, so signals of a file that changed since it was analysed are never used. Audio is left out
      * (the Audio screen has its own query).
      */
-    fun rows(): SqlQuery = SqlQuery(
+    fun rows(categoryVersion: Int = CategoryRegistry.version): SqlQuery = SqlQuery(
         // A full hash only counts when it was read from original bytes (HashSource.ORIGINAL = 1).
         "SELECT m.*, CASE WHEN a.hash_source = 1 THEN a.full_hash END AS full_hash, a.hash_source AS hash_source, a.dhash AS dhash, a.sharpness AS sharpness, a.luminance AS luminance, " +
             "a.visual_state AS visual_state, $IS_PHOTO AS is_photo, " +
@@ -39,10 +40,16 @@ object SmartQueries {
             "${DeckQueryBuilder.kindClause(MediaKind.SCREEN_RECORDING)} AS is_recording, " +
             "EXISTS (SELECT 1 FROM keep_decision k WHERE k.media_id = m.id) AS is_kept, " +
             "EXISTS (SELECT 1 FROM staged_deletion s WHERE s.media_id = m.id) AS is_staged, " +
-            "a.motion_state AS motion_state, a.motion_video_bytes AS motion_video_bytes, ${MediaSql.IS_PROTECTED} AS is_protected " +
+            "a.motion_state AS motion_state, a.motion_video_bytes AS motion_video_bytes, " +
+            // Categories count only under the current classifier version (bound below).
+            "CASE WHEN a.category_version = ? THEN a.category END AS category, " +
+            "CASE WHEN a.category_version = ? THEN a.category_score END AS category_score, " +
+            "COALESCE(a.category_version = ?, 0) AS is_categorised, " +
+            // Last column on purpose (tests read it by position).
+            "${MediaSql.IS_PROTECTED} AS is_protected " +
             "FROM media_item m LEFT JOIN media_analysis a ON a.media_id = m.id " +
             "AND a.size_bytes = m.size_bytes AND a.date_modified_seconds = m.date_modified_seconds " +
             "WHERE ${MediaSql.IS_VISUAL}",
-        emptyList(),
+        listOf(categoryVersion, categoryVersion, categoryVersion),
     )
 }

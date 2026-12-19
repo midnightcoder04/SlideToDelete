@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.slidetodelete.R
 import app.slidetodelete.data.analysis.AnalysisProgress
+import app.slidetodelete.data.categories.PhotoCategory
 import app.slidetodelete.data.smart.SmartCard
 import app.slidetodelete.flavor.FlavorUi
 import app.slidetodelete.navigation.AppRoute
@@ -45,10 +46,12 @@ import app.slidetodelete.ui.components.AnimatedSizeText
 import app.slidetodelete.ui.components.AppCard
 import app.slidetodelete.ui.components.AppInsets
 import app.slidetodelete.ui.components.AppTopBar
+import app.slidetodelete.ui.components.SectionHeader
 import app.slidetodelete.ui.components.formatItemCount
 import app.slidetodelete.ui.components.listPadding
 import app.slidetodelete.ui.theme.Spacing
 import app.slidetodelete.ui.theme.numberLarge
+import app.slidetodelete.ui.theme.numberMedium
 import java.text.NumberFormat
 
 @Composable
@@ -67,6 +70,7 @@ fun SmartHubRoute(
     SmartHubScreen(
         state = state,
         onBack = onBack,
+        onOpenCategory = { category -> onNavigate(AppRoute.SmartResult(SmartCard.CATEGORY.key, category.key)) },
         onOpen = { card ->
             onNavigate(
                 when {
@@ -96,6 +100,7 @@ fun SmartHubScreen(
     state: SmartHubUiState,
     onBack: () -> Unit,
     onOpen: (SmartCard) -> Unit,
+    onOpenCategory: (PhotoCategory) -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onPickFolder: () -> Unit,
@@ -124,6 +129,88 @@ fun SmartHubScreen(
                     modifier = Modifier.animateItem(),
                 )
             }
+            item(key = "categories-header") {
+                CategoriesHeader(state, Modifier.animateItem())
+            }
+            if (!state.categoriesUnavailable) {
+                items(state.categories, key = { "category-${it.category.key}" }) { row ->
+                    CategoryRowView(row, onOpen = { onOpenCategory(row.category) }, modifier = Modifier.animateItem())
+                }
+            }
+        }
+    }
+}
+
+/** Title of the Categories section, what it is (on-device guesses), and how far sorting has got. */
+@Composable
+private fun CategoriesHeader(state: SmartHubUiState, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().padding(top = Spacing.m)) {
+        SectionHeader(stringResource(R.string.smart_categories_title))
+        Text(
+            stringResource(if (state.categoriesUnavailable) R.string.smart_categories_unavailable else R.string.smart_categories_intro),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (!state.categoriesUnavailable && state.loaded && state.photosCategorised < state.photoCount) {
+            Spacer(Modifier.height(Spacing.xs))
+            val nf = NumberFormat.getIntegerInstance()
+            Text(
+                stringResource(R.string.smart_categories_progress, nf.format(state.photosCategorised), nf.format(state.photoCount)),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            LinearProgressIndicator(
+                progress = { if (state.photoCount > 0) state.photosCategorised.toFloat() / state.photoCount else 0f },
+                modifier = Modifier.fillMaxWidth().padding(top = Spacing.xs),
+                strokeCap = StrokeCap.Round,
+            )
+        }
+    }
+}
+
+/** One category: what it holds and how much space its photos take at the default confidence. */
+@Composable
+private fun CategoryRowView(row: CategoryRow, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val summary = row.summary
+    val openable = summary != null && summary.count > 0
+    AppCard(modifier.animateContentSize(), onClick = if (openable) onOpen else null) {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(row.category.titleRes()), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    stringResource(row.category.bodyRes()),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (openable) {
+                Spacer(Modifier.width(Spacing.s))
+                Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.height(Spacing.s))
+        when {
+            summary == null -> Text(
+                stringResource(R.string.smart_card_loading),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            summary.count == 0 -> Text(
+                stringResource(R.string.smart_card_nothing),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            else -> FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                itemVerticalAlignment = Alignment.Bottom,
+            ) {
+                AnimatedSizeText(summary.bytes, style = MaterialTheme.typography.numberMedium, color = MaterialTheme.colorScheme.primary)
+                Text(
+                    formatItemCount(summary.count),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -141,10 +228,11 @@ private fun AnalysisStatus(state: SmartHubUiState, onPause: () -> Unit, onResume
                 analysis.running -> when (analysis.phase) {
                     AnalysisProgress.Phase.VISUAL, AnalysisProgress.Phase.MOTION -> stringResource(R.string.smart_analysis_running)
                     AnalysisProgress.Phase.PARTIAL_HASH, AnalysisProgress.Phase.FULL_HASH -> stringResource(R.string.smart_analysis_hashing)
+                    AnalysisProgress.Phase.CATEGORIES -> stringResource(R.string.smart_analysis_categorising)
                     AnalysisProgress.Phase.PREPARING, null -> stringResource(R.string.smart_analysis_preparing)
                 }
                 analysis.waiting -> stringResource(R.string.smart_analysis_waiting)
-                state.loaded && state.analysisComplete -> stringResource(R.string.smart_analysis_done)
+                state.loaded && !state.workPending -> stringResource(R.string.smart_analysis_done)
                 else -> stringResource(R.string.smart_analysis_preparing)
             }
             Text(
@@ -156,7 +244,7 @@ private fun AnalysisStatus(state: SmartHubUiState, onPause: () -> Unit, onResume
             )
             if (analysis.running) {
                 TextButton(onClick = onPause) { Text(stringResource(R.string.smart_analysis_pause)) }
-            } else if (!state.analysisComplete || analysis.waiting) {
+            } else if (state.workPending || analysis.waiting) {
                 TextButton(onClick = onResume) { Text(stringResource(R.string.smart_analysis_resume)) }
             }
         }

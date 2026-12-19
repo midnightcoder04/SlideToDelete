@@ -60,6 +60,11 @@ android {
         compose = true
         buildConfig = true
     }
+
+    // The photo-category model is memory-mapped straight from the APK, which needs it stored uncompressed.
+    androidResources {
+        noCompress += "tflite"
+    }
 }
 
 room {
@@ -105,6 +110,7 @@ dependencies {
     implementation(libs.media3.effect)
     implementation(libs.media3.muxer)
     implementation(libs.androidx.exifinterface)
+    implementation(libs.litert)
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)

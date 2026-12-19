@@ -10,6 +10,10 @@ import app.slidetodelete.data.analysis.MediaAnalysisScheduler
 import app.slidetodelete.data.browse.BrowseQuery
 import app.slidetodelete.data.browse.CustomDeckRepository
 import app.slidetodelete.data.browse.FilterSpec
+import app.slidetodelete.data.categories.CategoryKeys
+import app.slidetodelete.data.categories.CategoryRegistry
+import app.slidetodelete.data.categories.CategoryThreshold
+import app.slidetodelete.data.categories.PhotoCategory
 import app.slidetodelete.data.compress.CompressionRepository
 import app.slidetodelete.data.smart.AgePreset
 import app.slidetodelete.data.smart.ChatApp
@@ -64,6 +68,10 @@ sealed interface SmartEvent {
 
 data class SmartResultUiState(
     val card: SmartCard,
+    /** The category shown when [card] is [SmartCard.CATEGORY]. */
+    val category: PhotoCategory? = null,
+    /** Category confidence slider (see `CategoryThreshold`): 0 = fewer, surer; 1 = more, less sure. */
+    val categoryPosition: Float = 0.5f,
     val loading: Boolean = true,
     val analysis: AnalysisState = AnalysisState.Idle,
     val photoCount: Int = 0,
@@ -120,15 +128,27 @@ class SmartResultViewModel @Inject constructor(
     private val clock: Clock,
 ) : ViewModel() {
 
-    val card: SmartCard = SmartCard.fromKey(savedStateHandle.toRoute<AppRoute.SmartResult>().card) ?: SmartCard.DUPLICATES
+    private val route = savedStateHandle.toRoute<AppRoute.SmartResult>()
 
-    private data class Params(val sensitivity: Float, val agePreset: AgePreset, val chatFilter: ChatFilter)
+    val card: SmartCard = SmartCard.fromKey(route.card) ?: SmartCard.DUPLICATES
+
+    /** The category of a category result (an unknown or switched-off one shows nothing). */
+    val category: PhotoCategory? =
+        if (card == SmartCard.CATEGORY) PhotoCategory.fromKey(route.category)?.takeIf(CategoryRegistry::isEnabled) else null
+
+    /** deck_key of staged and kept rows: per category for category results, so stats still see smart cleanup. */
+    private val source: String = category?.let(CategoryKeys::sourceKey) ?: SmartCleanupRepository.sourceKey(card)
+
+    private val setKey: String = category?.let(CategoryKeys::setKey) ?: card.setKey
+
+    private data class Params(val sensitivity: Float, val agePreset: AgePreset, val chatFilter: ChatFilter, val categoryPosition: Float)
 
     private val params = MutableStateFlow(
         Params(
             sensitivity = if (card == SmartCard.DARK) Sensitivity.DEFAULT_DARK else Sensitivity.DEFAULT_BLUR,
             agePreset = AgePreset.DAYS_30,
             chatFilter = ChatFilter(),
+            categoryPosition = category?.let(CategoryThreshold::defaultPosition) ?: 0.5f,
         ),
     )
     private val selection = MutableStateFlow<Set<Long>>(emptySet())
@@ -194,17 +214,19 @@ class SmartResultViewModel @Inject constructor(
 
     fun setChatFilter(filter: ChatFilter) = params.update { it.copy(chatFilter = filter) }
 
+    fun setCategoryPosition(value: Float) = params.update { it.copy(categoryPosition = value.coerceIn(0f, 1f)) }
+
     // --- Actions -----------------------------------------------------------------------------------
 
     fun stageSelected() = act { ids ->
-        val outcome = repository.stage(ids, card)
+        val outcome = repository.stage(ids, card, source)
         selection.update { it - ids.toSet() }
         SmartEvent.Staged(outcome)
     }
 
     /** Hands the selection to the move queue and opens the Moves screen; protected items are left out. */
     fun moveSelected() = act { ids ->
-        val outcome = moves.draftMedia(ids, SmartCleanupRepository.sourceKey(card))
+        val outcome = moves.draftMedia(ids, source)
         if (outcome.drafted == 0) {
             SmartEvent.Staged(StageOutcome(0, outcome.protectedSkipped))
         } else {
@@ -214,7 +236,7 @@ class SmartResultViewModel @Inject constructor(
     }
 
     fun keepSelected() = act { ids ->
-        val n = repository.keep(ids, card)
+        val n = repository.keep(ids, card, source)
         selection.update { it - ids.toSet() }
         SmartEvent.Kept(n)
     }
@@ -231,12 +253,12 @@ class SmartResultViewModel @Inject constructor(
     }
 
     fun openInBrowse() = launchAction {
-        val key = repository.writeSet(card, uiState.value.visibleIds)
+        val key = repository.writeSet(setKey, uiState.value.visibleIds)
         SmartEvent.Navigate(AppRoute.Browse(smartSet = key))
     }
 
     fun swipeThese() = launchAction {
-        val key = repository.writeSet(card, uiState.value.visibleIds)
+        val key = repository.writeSet(setKey, uiState.value.visibleIds)
         val deck = customDecks.deckFor(BrowseQuery(filter = FilterSpec(smartSet = key), sort = deckOrder()))
         SmartEvent.Navigate(AppRoute.SwipeDeck(deck.key))
     }
@@ -302,6 +324,8 @@ class SmartResultViewModel @Inject constructor(
     ): SmartResultUiState {
         val base = SmartResultUiState(
             card = card,
+            category = category,
+            categoryPosition = p.categoryPosition,
             loading = snapshot == null,
             analysis = analysis,
             sensitivity = p.sensitivity,
@@ -335,6 +359,9 @@ class SmartResultViewModel @Inject constructor(
                 items = snapshot.motionPhotos.map { ListedItem(it.item, it.score) },
                 motionUnsupported = snapshot.motionUnsupported,
             )
+            SmartCard.CATEGORY -> base.copy(
+                items = category?.let { c -> SmartAnalysis.category(snapshot, c, p.categoryPosition).map { ListedItem(it.item, it.score) } }.orEmpty(),
+            )
             SmartCard.DOWNLOADS, SmartCard.EMPTY_FOLDERS, SmartCard.DUPLICATE_FILES -> base
         }
         val sizes = HashMap<Long, Long>()
@@ -348,7 +375,8 @@ class SmartResultViewModel @Inject constructor(
         val effective = selected.filterTo(HashSet()) { it in sizes && it !in keeperIds }
         return state.copy(
             photoCount = snapshot.photoCount,
-            photosAnalyzed = snapshot.photosAnalyzed,
+            // A category result is complete once every photo is sorted, not just analysed.
+            photosAnalyzed = if (card == SmartCard.CATEGORY) snapshot.photosCategorised else snapshot.photosAnalyzed,
             selected = effective,
             selectedBytes = effective.sumOf { sizes.getValue(it) },
         )

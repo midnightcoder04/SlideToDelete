@@ -46,7 +46,8 @@ private enum class License(val title: String, @param:RawRes val text: Int) {
     MIT("MIT License", R.raw.mit),
 }
 
-private data class Library(val name: String, val owner: String, val license: License)
+/** [detail]: source and checksum, for bundled data files such as the photo-category model. */
+private data class Library(val name: String, val owner: String, val license: License, val detail: String? = null)
 
 /** Every library in the release runtime classpath (checked against `dependencies --configuration playReleaseRuntimeClasspath`). */
 private val LIBRARIES = listOf(
@@ -66,6 +67,14 @@ private val LIBRARIES = listOf(
     Library("JSR 305 annotations", "FindBugs", License.APACHE_2),
     Library("Protocol Buffers (repackaged inside Glance)", "Google Inc.", License.BSD_3),
     Library("Checker Framework qualifiers", "The Checker Framework developers", License.MIT),
+    Library("LiteRT (formerly TensorFlow Lite) runtime 1.4.2", "Google LLC and The TensorFlow Authors", License.APACHE_2),
+    Library(
+        "EfficientNet-Lite0 image classifier (int8), used to sort photos into categories on the phone",
+        "Google LLC",
+        License.APACHE_2,
+        detail = "Trained on ImageNet-1k. Source: https://huggingface.co/litert-community/MediaPipe-ImageClassifier-EfficientNet-Lite0 " +
+            "(file efficientnet_lite0_int8.tflite, SHA-256 bc2ffe19c1118de0c0c2a9088992da5589722656e0fba81421385300a4a34b16)",
+    ),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -100,6 +109,9 @@ fun LicensesRoute(onBack: () -> Unit) {
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            lib.detail?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                 }

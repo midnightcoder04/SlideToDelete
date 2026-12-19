@@ -21,6 +21,8 @@ media3 = "1.11.1"
 exifinterface = "1.4.2"
 paging = "3.5.3"
 glance = "1.2.0"
+# On-device photo categories: LiteRT (formerly TensorFlow Lite) Interpreter API. No transitive dependencies.
+litert = "1.4.2"
 splashscreen = "1.2.0"
 junit = "4.13.2"
 
@@ -64,6 +66,7 @@ media3-ui-compose = { group = "androidx.media3", name = "media3-ui-compose", ver
 media3-transformer = { group = "androidx.media3", name = "media3-transformer", version.ref = "media3" }
 media3-effect = { group = "androidx.media3", name = "media3-effect", version.ref = "media3" }
 media3-muxer = { group = "androidx.media3", name = "media3-muxer", version.ref = "media3" }
+litert = { group = "com.google.ai.edge.litert", name = "litert", version.ref = "litert" }
 androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
 
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }

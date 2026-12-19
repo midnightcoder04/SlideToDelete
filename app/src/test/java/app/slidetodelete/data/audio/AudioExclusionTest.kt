@@ -29,7 +29,7 @@ import java.time.ZoneOffset
  */
 class AudioExclusionTest {
 
-    private val db = SchemaDb(9)
+    private val db = SchemaDb(11)
 
     @After fun tearDown() = db.close()
 

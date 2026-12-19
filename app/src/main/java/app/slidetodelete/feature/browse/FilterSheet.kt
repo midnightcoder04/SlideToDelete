@@ -1,5 +1,7 @@
 package app.slidetodelete.feature.browse
 
+import app.slidetodelete.data.categories.CategoryRegistry
+import app.slidetodelete.feature.smart.titleRes
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -128,6 +130,7 @@ fun FilterSheet(
                     }
                     FilterDimension.DURATION -> item(key = "duration") { DurationSection(spec, onChange) }
                     FilterDimension.RESOLUTION -> item(key = "resolution") { ResolutionSection(spec, onChange) }
+                    FilterDimension.CATEGORY -> item(key = "category") { CategorySection(spec, onChange) }
                     FilterDimension.VISIBILITY -> item(key = "visibility") { VisibilitySection(spec, onChange) }
                 }
                 if (dimension == null) item(key = "divider-$section") { HorizontalDivider(Modifier.padding(top = 12.dp)) }
@@ -411,6 +414,24 @@ private fun ResolutionSection(spec: FilterSpec, onChange: ((FilterSpec) -> Filte
                 label = { Text(stringResource(resolutionLabel(preset))) },
             )
         }
+    }
+}
+
+/** One category at a time (a photo has at most one), at the category's default confidence. */
+@Composable
+private fun CategorySection(spec: FilterSpec, onChange: ((FilterSpec) -> FilterSpec) -> Unit) {
+    Column {
+        Chips {
+            CategoryRegistry.shown.forEach { category ->
+                val selected = spec.category == category.key
+                FilterChip(
+                    selected = selected,
+                    onClick = { onChange { it.copy(category = if (selected) null else category.key) } },
+                    label = { Text(stringResource(category.titleRes())) },
+                )
+            }
+        }
+        Hint(stringResource(R.string.browse_category_hint))
     }
 }
 

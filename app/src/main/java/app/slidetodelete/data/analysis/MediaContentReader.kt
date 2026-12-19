@@ -11,6 +11,8 @@ import androidx.core.net.toUri
 import app.slidetodelete.data.compress.ChannelBytes
 import app.slidetodelete.data.compress.MotionPhoto
 import app.slidetodelete.data.compress.MotionScan
+import app.slidetodelete.data.categories.CategoryAnalyzer
+import app.slidetodelete.data.categories.CategoryDecision
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.FileInputStream
 import java.io.IOException
@@ -18,6 +20,9 @@ import java.nio.ByteBuffer
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.max
+
+/** What [MediaContentReader.inspect] computed from one decode. */
+data class Inspection(val visual: VisualSignals?, val category: CategoryDecision?)
 
 /**
  * Read-only access to media content for the analyzer: hashing streams and small decoded bitmaps. Never writes.
@@ -29,19 +34,40 @@ class MediaContentReader @Inject constructor(
 ) {
     private val resolver: ContentResolver get() = context.contentResolver
 
-    /** Visual signals of the image at [uri], or null if it cannot be decoded. */
-    fun visualSignals(uri: String): VisualSignals? {
-        val bitmap = decodeSmall(uri) ?: return null
+    /** Pixel buffer reused across [inspect] calls (the analyzer decodes one photo at a time on one thread). */
+    private var argbBuffer = IntArray(0)
+
+    /** Nanoseconds spent decoding in [inspect] since the last [takeDecodeNanos]. */
+    private var decodeNanos = 0L
+
+    /**
+     * Decodes the image at [uri] once and computes what is asked for: visual signals when [visual], its category when
+     * [categories] is given. Null if it cannot be decoded; [Inspection.category] is null if classifying failed.
+     */
+    @Synchronized
+    fun inspect(uri: String, visual: Boolean, categories: CategoryAnalyzer?): Inspection? {
+        val start = System.nanoTime()
+        val bitmap = decodeSmall(uri)
+        decodeNanos += System.nanoTime() - start
+        bitmap ?: return null
         return try {
             val w = bitmap.width
             val h = bitmap.height
-            val argb = IntArray(w * h)
-            bitmap.getPixels(argb, 0, w, 0, 0, w, h)
-            ImageSignals.analyze(argb, w, h)
+            if (argbBuffer.size < w * h) argbBuffer = IntArray(w * h)
+            bitmap.getPixels(argbBuffer, 0, w, 0, 0, w, h)
+            val gray = ImageSignals.grayFromArgb(argbBuffer, w, h)
+            Inspection(
+                visual = if (visual) ImageSignals.analyze(gray) else null,
+                category = categories?.decide(bitmap, gray),
+            )
         } finally {
             bitmap.recycle()
         }
     }
+
+    /** Decode time accumulated by [inspect], reset to zero. */
+    @Synchronized
+    fun takeDecodeNanos(): Long = decodeNanos.also { decodeNanos = 0 }
 
     /**
      * Hashes read the original bytes (`MediaStore.setRequireOriginal`), never the location-redacted view Android

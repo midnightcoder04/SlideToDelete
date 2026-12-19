@@ -100,6 +100,12 @@ object DeckQueryBuilder {
         }
         // Smart-cleanup results that are id-sets (duplicate groups, ranked lists) join their stored members.
         bound("EXISTS (SELECT 1 FROM smart_set_member x WHERE x.set_key = ? AND x.media_id = m.id)", filter.smartSetKey)
+        filter.category?.let { c ->
+            parts += categoryClause()
+            args += c.version
+            args += c.key
+            args += c.minScore
+        }
         if (filter.excludeKept) parts += NOT_KEPT
         if (filter.excludeStaged) parts += NOT_STAGED
         return SqlQuery(parts.joinToString(" AND "), args)
@@ -121,6 +127,15 @@ object DeckQueryBuilder {
         )
         DeckOrder.RANDOM -> SqlQuery(RANDOM_ORDER, listOf(randomMultiplier(randomSeed)))
     }
+
+    /**
+     * Photos with a stored category (bind: version, key, minimum score). The analysis row only counts while its change
+     * stamp equals the item's, like every other analysis read; only images are ever classified.
+     */
+    private fun categoryClause() =
+        "(m.media_type = 'IMAGE' AND EXISTS (SELECT 1 FROM media_analysis ca WHERE ca.media_id = m.id " +
+            "AND ca.size_bytes = m.size_bytes AND ca.date_modified_seconds = m.date_modified_seconds " +
+            "AND ca.category_version = ? AND ca.category = ? AND ca.category_score >= ?))"
 
     /** Escapes LIKE wildcards so user text matches literally (used with `ESCAPE '\'`). */
     internal fun escapeLike(text: String): String = buildString(text.length) {

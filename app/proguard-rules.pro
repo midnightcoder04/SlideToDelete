@@ -33,3 +33,8 @@
 }
 
 # Broadcast receivers, the widget receiver and the activity are referenced from the manifest (kept by AAPT rules).
+
+# LiteRT (TensorFlow Lite) Interpreter: InterpreterApi finds InterpreterFactoryImpl by class name, and the JNI library
+# looks up the wrapper and tensor classes and their fields by name. The package is small (about 30 classes), so it is
+# kept whole rather than relying on the library's @UsedByReflection annotations alone.
+-keep class org.tensorflow.lite.** { *; }

@@ -95,6 +95,12 @@ fun DeckPickerScreen(
                 items(state.builtIns, key = { it.id.key }) { entry ->
                     DeckRow(entry, deckTitle(entry.id), deckDescription(entry.id), onClick = { onOpenDeck(entry.id) }, Modifier.animateItem())
                 }
+                if (state.categories.isNotEmpty()) {
+                    item(key = "categories-header") { SectionHeader(stringResource(R.string.deck_section_categories)) }
+                    items(state.categories, key = { it.id.key }) { entry ->
+                        DeckRow(entry, deckTitle(entry.id), deckDescription(entry.id), onClick = { onOpenDeck(entry.id) }, Modifier.animateItem())
+                    }
+                }
                 if (state.saved.isNotEmpty()) {
                     item(key = "saved-header") { SectionHeader(stringResource(R.string.deck_section_saved)) }
                     items(state.saved, key = { it.id.key }) { entry ->

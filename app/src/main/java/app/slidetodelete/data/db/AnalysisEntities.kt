@@ -39,6 +39,15 @@ data class MediaAnalysisEntity(
     @ColumnInfo(name = "motion_video_bytes") val motionVideoBytes: Long? = null,
     /** For [MotionState.UNSUPPORTED]: the `MotionUnsupported` name. */
     @ColumnInfo(name = "motion_unsupported") val motionUnsupported: String? = null,
+    /**
+     * On-device photo category (schema v11): a `PhotoCategory.key`, or null for "none" (nothing confident, not a photo,
+     * or the picture could not be read). Only meaningful while [categoryVersion] equals `CategoryRegistry.version`.
+     */
+    val category: String? = null,
+    /** The category's score, 0..1; null when [category] is null. */
+    @ColumnInfo(name = "category_score") val categoryScore: Double? = null,
+    /** `CategoryRegistry.version` the category was computed with; 0 = not classified yet. Other values are recomputed. */
+    @ColumnInfo(name = "category_version", defaultValue = "0") val categoryVersion: Int = 0,
 )
 
 /** Motion-photo check of one photo (schema v9). */

@@ -48,7 +48,15 @@ data class SmartRow(
     /** `MotionState`, or null without a valid analysis row (schema v9). */
     @ColumnInfo(name = "motion_state") val motionState: Int? = null,
     @ColumnInfo(name = "motion_video_bytes") val motionVideoBytes: Long? = null,
+    /** `PhotoCategory.key` under the current classifier version, else null (schema v11). */
+    val category: String? = null,
+    @ColumnInfo(name = "category_score") val categoryScore: Double? = null,
+    /** True when the photo was classified with the current version (with or without a category). */
+    @ColumnInfo(name = "is_categorised") val isCategorised: Boolean = false,
 )
+
+/** Number of photos per stored category under one classifier version. */
+data class CategoryCountRow(val category: String, val count: Int)
 
 /** Analysis cache, smart-cleanup reads and the id-set table. Never touches user files. */
 @Dao
@@ -91,6 +99,16 @@ interface AnalysisDao {
 
     @Query("SELECT COUNT(*) FROM media_analysis WHERE visual_state != 0")
     fun observeAnalyzedCount(): Flow<Int>
+
+    /**
+     * Stored categories with their photo counts under [version] (any score). Cheap enough to observe: the deck picker
+     * only offers a category deck once analysis has found something for it.
+     */
+    @Query(
+        "SELECT category, COUNT(*) AS count FROM media_analysis WHERE category IS NOT NULL AND category_version = :version " +
+            "GROUP BY category",
+    )
+    fun observeCategoryCounts(version: Int): Flow<List<CategoryCountRow>>
 
     private companion object {
         const val CHUNK = 400

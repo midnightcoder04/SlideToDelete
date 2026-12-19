@@ -1,6 +1,9 @@
 package app.slidetodelete.data.browse
 
+import app.slidetodelete.data.categories.CategoryRegistry
+import app.slidetodelete.data.categories.PhotoCategory
 import app.slidetodelete.data.media.MediaType
+import app.slidetodelete.data.swipe.CategoryFilter
 import app.slidetodelete.data.swipe.DeckDefinition
 import app.slidetodelete.data.swipe.DeckId
 import app.slidetodelete.data.swipe.DeckOrder
@@ -128,6 +131,11 @@ data class FilterSpec(
      * ordinary filters, and then omitted from the JSON, so existing saved filters and deck hashes are unchanged.
      */
     val smartSet: String? = null,
+    /**
+     * On-device photo category (`PhotoCategory.key`) at its default confidence. Null for no restriction, and then
+     * omitted from the JSON like [smartSet]. A category that is unknown or switched off matches nothing.
+     */
+    val category: String? = null,
 ) {
     val sizePreset: SizePreset? get() = SizePreset.entries.firstOrNull { it.minBytes == minSizeBytes && maxSizeBytes == null }
     val durationPreset: DurationPreset?
@@ -140,7 +148,7 @@ data class FilterSpec(
     val activeCount: Int
         get() = listOf(
             kinds.isNotEmpty(), hasSize, !date.isEmpty, bucketIds.isNotEmpty(), hasDuration, resolution != null,
-            nameQuery.isNotBlank(), hideKept || hideStaged, smartSet != null,
+            nameQuery.isNotBlank(), hideKept || hideStaged, smartSet != null, category != null,
         ).count { it }
 
     fun toMediaFilter(now: Instant, zone: ZoneId): MediaFilter {
@@ -166,6 +174,11 @@ data class FilterSpec(
             smartSetKey = smartSet,
             excludeKept = hideKept,
             excludeStaged = hideStaged,
+            category = category?.let { key ->
+                // Unknown or disabled: a threshold above every score, so the filter matches nothing.
+                val known = PhotoCategory.fromKey(key)?.takeIf(CategoryRegistry::isEnabled)
+                CategoryFilter(key, known?.defaultThreshold?.toDouble() ?: NO_CATEGORY_SCORE, CategoryRegistry.version)
+            },
         )
     }
 
@@ -180,6 +193,9 @@ data class FilterSpec(
         const val UHD_LONG_EDGE = 3840
         const val LARGE_PHOTO_PIXELS = 20_000_000L
         const val SMALL_IMAGE_PIXELS = 1_000_000L
+
+        /** Minimum score for a category that does not exist (any more): above every real score. */
+        private const val NO_CATEGORY_SCORE = 2.0
     }
 }
 

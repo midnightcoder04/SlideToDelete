@@ -41,13 +41,14 @@ object ImageSignals {
      */
     const val MIN_MIXED_BITS = 5
 
-    fun analyze(argb: IntArray, width: Int, height: Int): VisualSignals {
-        val gray = grayFromArgb(argb, width, height)
+    fun analyze(argb: IntArray, width: Int, height: Int): VisualSignals = analyze(grayFromArgb(argb, width, height))
+
+    fun analyze(gray: GrayImage): VisualSignals {
         val work = normalised(gray)
         return VisualSignals(dHash(gray), laplacianVariance(work), meanLuminance(work))
     }
 
-    /** ITU-R BT.601 luma of packed ARGB pixels. Alpha is ignored. */
+    /** ITU-R BT.601 luma of packed ARGB pixels (the first width x height of [argb]). Alpha is ignored. */
     fun grayFromArgb(argb: IntArray, width: Int, height: Int): GrayImage {
         val out = IntArray(width * height)
         for (i in out.indices) {

@@ -1,5 +1,8 @@
 package app.slidetodelete.data.swipe
 
+import app.slidetodelete.data.categories.CategoryKeys
+import app.slidetodelete.data.categories.CategoryRegistry
+import app.slidetodelete.data.categories.PhotoCategory
 import app.slidetodelete.data.media.MediaType
 import java.time.YearMonth
 import java.time.ZoneId
@@ -58,7 +61,16 @@ data class MediaFilter(
     val excludeKept: Boolean = false,
     /** Leave out items already staged for deletion. Deck queues always do this regardless. */
     val excludeStaged: Boolean = false,
+    /** Only photos sorted into this on-device category (schema v11). */
+    val category: CategoryFilter? = null,
 )
+
+/**
+ * Photos whose stored category is [key] with a score of at least [minScore], computed by classifier [version]
+ * (normally `CategoryRegistry.version`; results of other versions never match). Only valid while the analysis row's
+ * change stamp still matches the item.
+ */
+data class CategoryFilter(val key: String, val minScore: Double, val version: Int)
 
 /** A deck's contents and order, resolved from its [DeckId]. */
 data class DeckDefinition(val id: DeckId, val filter: MediaFilter, val order: DeckOrder)
@@ -79,6 +91,14 @@ sealed interface DeckId {
 
     /** Every audio file, largest first. Opened from the Audio screen (needs audio access), not from the picker. */
     data object Audio : DeckId { override val key = "audio" }
+
+    /**
+     * Photos of one on-device category at its default confidence ([categoryKey] is a `PhotoCategory.key`). The key
+     * carries the smart-cleanup prefix, so whatever is staged from it counts as smart cleanup in stats.
+     */
+    data class Category(val categoryKey: String) : DeckId {
+        override val key get() = "${CategoryKeys.PREFIX}$categoryKey"
+    }
 
     data class Folder(val bucketId: Long) : DeckId {
         override val key get() = "$FOLDER_PREFIX$bucketId"
@@ -123,6 +143,7 @@ sealed interface DeckId {
                 mo.toInt().takeIf { it in 1..12 }?.let { Month(y.toInt(), it) }
             }
             key.startsWith(CUSTOM_PREFIX) && key.length > CUSTOM_PREFIX.length -> Custom(key.removePrefix(CUSTOM_PREFIX))
+            key.startsWith(CategoryKeys.PREFIX) && key.length > CategoryKeys.PREFIX.length -> Category(key.removePrefix(CategoryKeys.PREFIX))
             else -> null
         }
     }
@@ -151,6 +172,17 @@ fun DeckId.definition(zone: ZoneId): DeckDefinition? = when (this) {
                 dateToMillis = ym.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli(),
             ),
             DeckOrder.OLDEST,
+        )
+    }
+    // Unknown and switched-off categories have no deck (an old key then resolves to "deck gone").
+    is DeckId.Category -> PhotoCategory.fromKey(categoryKey)?.takeIf(CategoryRegistry::isEnabled)?.let { category ->
+        DeckDefinition(
+            this,
+            MediaFilter(
+                types = setOf(MediaType.IMAGE),
+                category = CategoryFilter(category.key, category.defaultThreshold.toDouble(), CategoryRegistry.version),
+            ),
+            DeckOrder.NEWEST,
         )
     }
     is DeckId.Custom -> null

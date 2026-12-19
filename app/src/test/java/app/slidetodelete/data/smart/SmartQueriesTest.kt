@@ -26,7 +26,7 @@ import java.time.ZoneOffset
 /** The id-set filter and the smart-cleanup row query, run against the exported v5 schema. */
 class SmartQueriesTest {
 
-    private val db = SchemaDb(9)
+    private val db = SchemaDb(11)
 
     @After fun tearDown() = db.close()
 

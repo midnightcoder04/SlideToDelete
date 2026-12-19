@@ -31,6 +31,9 @@ SMART CLEANUPS
 - Large and long videos
 - Downloads and documents in folders you choose: APKs, duplicate copies, large and old files
 - Duplicate files of any type (documents, archives, anything) in folders you choose, with a suggested copy to keep
+- Photo categories sorted on your phone: photos of receipts and documents, food, pets, landscapes, vehicles and
+  people, each as a list you can check, swipe or compress. The sorting is a guess made on the device; nothing is
+  selected for you and no photo leaves the phone
 
 AUDIO CLEANUP
 Find the music, voice recordings, chat voice notes, podcasts and ringtones taking up space. Listen before you

@@ -223,3 +223,22 @@ object Migration9To10 : Migration(9, 10) {
 
     override fun migrate(connection: SQLiteConnection) = statements.forEach(connection::execSQL)
 }
+
+/**
+ * v10 -> v11 (on-device photo categories), purely additive: `media_analysis` gains the category, its score and the
+ * classifier/rules version it was computed with. Every existing row starts unclassified (version 0), so the next
+ * analysis run classifies the library. Statements copied from the exported v11 schema and checked against it by
+ * Migration10To11Test.
+ */
+object Migration10To11 : Migration(10, 11) {
+
+    val statements: List<String> = listOf(
+        "ALTER TABLE `media_analysis` ADD COLUMN `category` TEXT",
+        "ALTER TABLE `media_analysis` ADD COLUMN `category_score` REAL",
+        "ALTER TABLE `media_analysis` ADD COLUMN `category_version` INTEGER NOT NULL DEFAULT 0",
+    )
+
+    override fun migrate(db: SupportSQLiteDatabase) = statements.forEach(db::execSQL)
+
+    override fun migrate(connection: SQLiteConnection) = statements.forEach(connection::execSQL)
+}

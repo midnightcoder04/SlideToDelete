@@ -1,5 +1,7 @@
 package app.slidetodelete.feature.browse
 
+import app.slidetodelete.data.categories.PhotoCategory
+import app.slidetodelete.feature.smart.titleRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -135,6 +137,7 @@ enum class FilterDimension(@param:StringRes val title: Int) {
     FOLDER(R.string.browse_filter_folder),
     DURATION(R.string.browse_filter_duration),
     RESOLUTION(R.string.browse_filter_resolution),
+    CATEGORY(R.string.browse_filter_category),
     VISIBILITY(R.string.browse_filter_visibility),
 }
 
@@ -162,6 +165,9 @@ fun chipLabel(dimension: FilterDimension, spec: FilterSpec, folders: List<Folder
         }
         FilterDimension.DURATION -> durationRangeLabel(spec.minDurationMillis, spec.maxDurationMillis)
         FilterDimension.RESOLUTION -> spec.resolution?.let { stringResource(resolutionLabel(it)) }
+        FilterDimension.CATEGORY -> spec.category?.let { key ->
+            PhotoCategory.fromKey(key)?.let { stringResource(it.titleRes()) } ?: stringResource(R.string.browse_filter_category)
+        }
         FilterDimension.VISIBILITY -> when {
             spec.hideKept && spec.hideStaged -> stringResource(R.string.browse_chip_hiding_both)
             spec.hideKept -> stringResource(R.string.browse_chip_hiding_kept)
@@ -179,6 +185,7 @@ fun isActive(dimension: FilterDimension, spec: FilterSpec): Boolean = when (dime
     FilterDimension.FOLDER -> spec.bucketIds.isNotEmpty()
     FilterDimension.DURATION -> spec.hasDuration
     FilterDimension.RESOLUTION -> spec.resolution != null
+    FilterDimension.CATEGORY -> spec.category != null
     FilterDimension.VISIBILITY -> spec.hideKept || spec.hideStaged
 }
 
@@ -190,5 +197,6 @@ fun FilterSpec.cleared(dimension: FilterDimension): FilterSpec = when (dimension
     FilterDimension.FOLDER -> copy(bucketIds = emptySet())
     FilterDimension.DURATION -> copy(minDurationMillis = null, maxDurationMillis = null)
     FilterDimension.RESOLUTION -> copy(resolution = null)
+    FilterDimension.CATEGORY -> copy(category = null)
     FilterDimension.VISIBILITY -> copy(hideKept = false, hideStaged = false)
 }

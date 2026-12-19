@@ -133,6 +133,7 @@ class SchemaDb(version: Int) : AutoCloseable {
         fun SQLiteStatement.bindArg(index: Int, arg: Any) = when (arg) {
             is Long -> bindLong(index, arg)
             is Int -> bindLong(index, arg.toLong())
+            is Double -> bindDouble(index, arg)
             is String -> bindText(index, arg)
             else -> error("unexpected arg type ${arg::class}")
         }
