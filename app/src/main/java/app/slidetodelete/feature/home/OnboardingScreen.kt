@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -19,7 +20,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -28,7 +32,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.slidetodelete.R
 import app.slidetodelete.data.access.AccessStatus
 import app.slidetodelete.ui.access.rememberAccessRequester
+import app.slidetodelete.ui.components.IconBadge
 import app.slidetodelete.ui.theme.SlideToDeleteTheme
+import app.slidetodelete.ui.theme.Spacing
 
 @Composable
 fun OnboardingRoute(
@@ -73,19 +79,28 @@ fun OnboardingScreen(
             .fillMaxSize()
             .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
-            .padding(24.dp),
+            .padding(Spacing.xl),
         verticalArrangement = Arrangement.Center,
     ) {
+        IconBadge(
+            painterResource(R.drawable.ic_browse),
+            size = 72.dp,
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+        Spacer(Modifier.height(Spacing.xl))
         Text(
             text = stringResource(R.string.onboarding_title),
             style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.semantics { heading() },
         )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(Spacing.l))
         Text(
             text = stringResource(R.string.onboarding_body),
             style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(Spacing.xxl))
 
         when (status) {
             AccessStatus.PERMANENTLY_DENIED -> {

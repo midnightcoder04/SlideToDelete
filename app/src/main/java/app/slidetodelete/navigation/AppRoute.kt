@@ -3,8 +3,8 @@ package app.slidetodelete.navigation
 import kotlinx.serialization.Serializable
 
 /**
- * Type-safe Navigation Compose routes. Routes of later phases are wired to a "coming soon" placeholder
- * until their feature screens land.
+ * Type-safe Navigation Compose routes. [Home], [Swipe], [Browse] (without arguments) and [Tools] are the roots
+ * of the four bottom-bar tabs (see TopLevelTab); everything else is pushed on top of a tab.
  */
 sealed interface AppRoute {
     @Serializable data object Onboarding : AppRoute
@@ -64,4 +64,8 @@ sealed interface AppRoute {
 
     /** The introduction again, opened from Settings (no permission step). */
     @Serializable data object Intro : AppRoute
+
+    // Round 2
+    /** The Tools tab: a grid of the cleanup tools (smart cleanup, compression, apps, storage map, ...). */
+    @Serializable data object Tools : AppRoute
 }

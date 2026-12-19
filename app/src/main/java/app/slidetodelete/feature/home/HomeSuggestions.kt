@@ -1,28 +1,26 @@
 package app.slidetodelete.feature.home
 
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.Row
 import app.slidetodelete.R
 import app.slidetodelete.data.smart.SmartCard
 import app.slidetodelete.data.suggestions.Suggestion
@@ -32,7 +30,11 @@ import app.slidetodelete.data.suggestions.SuggestionRanker
 import app.slidetodelete.data.suggestions.SuggestionStrip
 import app.slidetodelete.feature.smart.labelRes
 import app.slidetodelete.navigation.AppRoute
+import app.slidetodelete.ui.components.AccessPrompt
+import app.slidetodelete.ui.components.SectionHeader
 import app.slidetodelete.ui.components.formatSize
+import app.slidetodelete.ui.theme.Spacing
+import app.slidetodelete.ui.theme.numberLarge
 import java.text.NumberFormat
 
 /** Where each quick win leads: the existing result screen with the same items. */
@@ -45,19 +47,48 @@ fun SuggestionKind.route(): AppRoute = when (this) {
 }
 
 @Composable
-fun SuggestionsStrip(strip: SuggestionStrip, onNavigate: (AppRoute) -> Unit, onDismissPrompt: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.suggestions_title), style = MaterialTheme.typography.titleMedium)
+fun SuggestionsStrip(
+    strip: SuggestionStrip,
+    onNavigate: (AppRoute) -> Unit,
+    onDismissPrompt: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        SectionHeader(stringResource(R.string.suggestions_title), supporting = stringResource(R.string.suggestions_subtitle))
         if (strip.items.isNotEmpty()) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 8.dp)) {
+            val listState = rememberLazyListState()
+            // A carousel that snaps card by card. It bleeds to the screen edges (negative margin of the list's
+            // own padding) so the next card peeks in as a hint that the row scrolls.
+            LazyRow(
+                state = listState,
+                flingBehavior = rememberSnapFlingBehavior(listState, SnapPosition.Start),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+                contentPadding = PaddingValues(horizontal = Spacing.screen),
+                modifier = Modifier.layout { measurable, constraints ->
+                    val bleed = Spacing.screen.roundToPx()
+                    val placeable = measurable.measure(constraints.copy(maxWidth = constraints.maxWidth + 2 * bleed))
+                    layout(constraints.maxWidth, placeable.height) { placeable.place(-bleed, 0) }
+                },
+            ) {
                 items(strip.items, key = { it.kind.name }) { s ->
-                    ElevatedCard(onClick = { onNavigate(s.kind.route()) }, modifier = Modifier.widthIn(min = 150.dp, max = 220.dp)) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(suggestionTitle(s), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Card(
+                        onClick = { onNavigate(s.kind.route()) },
+                        modifier = Modifier.width(220.dp).animateItem(),
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                    ) {
+                        Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                             Text(
                                 formatSize(s.bytes),
+                                style = MaterialTheme.typography.numberLarge,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                            Text(
+                                suggestionTitle(s),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -65,18 +96,15 @@ fun SuggestionsStrip(strip: SuggestionStrip, onNavigate: (AppRoute) -> Unit, onD
             }
         }
         if (strip.prompt == SuggestionPrompt.USAGE_ACCESS) {
-            OutlinedCard(onClick = { onNavigate(AppRoute.UnusedApps) }, modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.suggestions_prompt_usage),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f).padding(vertical = 12.dp),
-                    )
-                    IconButton(onClick = onDismissPrompt) {
-                        Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.suggestions_prompt_dismiss))
-                    }
-                }
-            }
+            AccessPrompt(
+                title = stringResource(R.string.feature_apps_title),
+                body = stringResource(R.string.suggestions_prompt_usage),
+                actionLabel = stringResource(R.string.suggestions_prompt_open),
+                onAction = { onNavigate(AppRoute.UnusedApps) },
+                icon = R.drawable.ic_apps,
+                dismissLabel = stringResource(R.string.suggestions_prompt_dismiss_short),
+                onDismiss = onDismissPrompt,
+            )
         }
     }
 }

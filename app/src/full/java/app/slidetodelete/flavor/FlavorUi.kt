@@ -1,34 +1,23 @@
 package app.slidetodelete.flavor
 
 import android.content.ActivityNotFoundException
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,6 +30,12 @@ import app.slidetodelete.data.access.AccessRepository
 import app.slidetodelete.data.access.AccessStatus
 import app.slidetodelete.data.access.AccessTier
 import app.slidetodelete.data.access.AllFilesAccess
+import app.slidetodelete.ui.components.AppCard
+import app.slidetodelete.ui.components.AppInsets
+import app.slidetodelete.ui.components.AppTopBar
+import app.slidetodelete.ui.components.NavigationRow
+import app.slidetodelete.ui.components.listPadding
+import app.slidetodelete.ui.theme.Spacing
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -64,28 +59,12 @@ object FlavorUi {
 
     @Composable
     fun AllFilesSettingsRow(status: AccessStatus, onClick: () -> Unit) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.all_files_title), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(R.string.all_files_settings_row_body),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Spacer(Modifier.width(16.dp))
-            Text(
-                stringResource(if (status == AccessStatus.GRANTED) R.string.all_files_on else R.string.all_files_off),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
+        NavigationRow(
+            title = stringResource(R.string.all_files_title),
+            body = stringResource(R.string.all_files_settings_row_body),
+            trailing = stringResource(if (status == AccessStatus.GRANTED) R.string.all_files_on else R.string.all_files_off),
+            onClick = onClick,
+        )
     }
 
     /** Storage map coverage line when the whole shared storage is scanned. */
@@ -122,42 +101,46 @@ private fun AllFilesScreen(onBack: () -> Unit, viewModel: AllFilesViewModel = hi
     val granted by viewModel.granted.collectAsStateWithLifecycle()
     val context = LocalContext.current
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.all_files_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.action_back))
-                    }
-                },
-            )
-        },
+        contentWindowInsets = AppInsets.content,
+        topBar = { AppTopBar(stringResource(R.string.all_files_title), onBack = onBack) },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = listPadding(padding),
+            verticalArrangement = Arrangement.spacedBy(Spacing.m),
         ) {
-            listOf(R.string.all_files_explain_1, R.string.all_files_explain_2, R.string.all_files_explain_3, R.string.all_files_explain_4)
-                .forEach { Text(stringResource(it), style = MaterialTheme.typography.bodyLarge) }
-            if (granted) {
-                Text(stringResource(R.string.all_files_granted), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-            }
-            Button(
-                onClick = {
-                    viewModel.requestIntent()?.let {
-                        try {
-                            context.startActivity(it)
-                        } catch (_: ActivityNotFoundException) {
-                            // No settings page on this build; the screen keeps showing the current state.
-                        }
+            item(key = "explain") {
+                AppCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                        listOf(R.string.all_files_explain_1, R.string.all_files_explain_2, R.string.all_files_explain_3, R.string.all_files_explain_4)
+                            .forEach { Text(stringResource(it), style = MaterialTheme.typography.bodyLarge) }
                     }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(R.string.all_files_open_settings)) }
+                }
+            }
+            if (granted) {
+                item(key = "granted") {
+                    Text(
+                        stringResource(R.string.all_files_granted),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
+            item(key = "action") {
+                Button(
+                    onClick = {
+                        viewModel.requestIntent()?.let {
+                            try {
+                                context.startActivity(it)
+                            } catch (_: ActivityNotFoundException) {
+                                // No settings page on this build; the screen keeps showing the current state.
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().animateItem(),
+                ) { Text(stringResource(R.string.all_files_open_settings), textAlign = TextAlign.Center) }
+            }
         }
     }
 }

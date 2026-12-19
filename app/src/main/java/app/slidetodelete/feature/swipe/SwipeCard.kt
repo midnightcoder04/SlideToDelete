@@ -5,7 +5,17 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +26,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -141,8 +150,37 @@ fun SwipeCardStack(
             .collect { armed -> if (armed) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }
     }
 
+    val labelDelete = stringResource(R.string.swipe_action_delete)
+    val labelKeep = stringResource(R.string.swipe_action_keep)
+    val labelLater = stringResource(R.string.swipe_action_later)
+    val labelOpen = stringResource(R.string.swipe_action_open)
+    fun decideFromAccessibility(decision: SwipeDecision): Boolean {
+        val item = latestTop.value ?: return false
+        scope.launch {
+            if (topState.flyOut(decision)) {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                latestOnCommit.value(item, decision)
+            }
+        }
+        return true
+    }
+
     BoxWithConstraints(
         modifier = modifier
+            // TalkBack and Switch Access users decide with actions instead of drag gestures.
+            .semantics {
+                if (top != null) {
+                    customActions = listOf(
+                        CustomAccessibilityAction(labelDelete) { decideFromAccessibility(SwipeDecision.DELETE) },
+                        CustomAccessibilityAction(labelKeep) { decideFromAccessibility(SwipeDecision.KEEP) },
+                        CustomAccessibilityAction(labelLater) { decideFromAccessibility(SwipeDecision.LATER) },
+                        CustomAccessibilityAction(labelOpen) {
+                            latestTop.value?.let(onOpen)
+                            true
+                        },
+                    )
+                }
+            }
             // Gestures are read on this fixed box, not the moving card, so positions and velocity stay in
             // one coordinate space.
             .pointerInput(topState) {
@@ -225,42 +263,64 @@ private fun TopCard(item: MediaItem, state: SwipeCardState, playVideo: Boolean) 
     ) {
         MediaCard(item = item, isTop = true, playVideo = playVideo)
         val indicator = state.indicator
-        if (indicator.decision != null && indicator.progress > 0f) {
+        val decision = indicator.decision
+        if (decision != null && indicator.progress > 0f) {
+            val color = decisionColor(decision)
+            // A wash of the decision colour over the photo, stronger as the drag nears the commit distance.
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .clip(MaterialTheme.shapes.extraLarge)
+                    .drawBehind { drawRect(color.copy(alpha = TINT_ALPHA * indicator.progress)) },
+            )
             DecisionStamp(
-                decision = indicator.decision,
+                decision = decision,
                 modifier = Modifier
                     .align(
-                        when (indicator.decision) {
+                        when (decision) {
                             SwipeDecision.DELETE -> Alignment.TopEnd
                             SwipeDecision.KEEP -> Alignment.TopStart
                             SwipeDecision.LATER -> Alignment.Center
                         },
                     )
-                    .padding(24.dp)
-                    .graphicsLayer { alpha = indicator.progress },
+                    .padding(28.dp)
+                    .graphicsLayer {
+                        alpha = indicator.progress
+                        val s = STAMP_MIN_SCALE + (1f - STAMP_MIN_SCALE) * indicator.progress
+                        scaleX = s
+                        scaleY = s
+                    },
             )
         }
     }
 }
 
+private fun decisionColor(decision: SwipeDecision): Color = when (decision) {
+    SwipeDecision.DELETE -> SwipeDeleteColor
+    SwipeDecision.KEEP -> SwipeKeepColor
+    SwipeDecision.LATER -> SwipeLaterColor
+}
+
+/** Solid label of the decision the drag would make: icon plus word, tilted like a stamp. */
 @Composable
 private fun DecisionStamp(decision: SwipeDecision, modifier: Modifier = Modifier) {
-    val (label, color) = when (decision) {
-        SwipeDecision.DELETE -> stringResource(R.string.swipe_stamp_delete) to SwipeDeleteColor
-        SwipeDecision.KEEP -> stringResource(R.string.swipe_stamp_keep) to SwipeKeepColor
-        SwipeDecision.LATER -> stringResource(R.string.swipe_stamp_later) to SwipeLaterColor
+    val (label, icon) = when (decision) {
+        SwipeDecision.DELETE -> stringResource(R.string.swipe_stamp_delete) to R.drawable.ic_delete
+        SwipeDecision.KEEP -> stringResource(R.string.swipe_stamp_keep) to R.drawable.ic_check
+        SwipeDecision.LATER -> stringResource(R.string.swipe_stamp_later) to R.drawable.ic_arrow_upward
     }
-    Text(
-        text = label,
-        color = color,
-        style = MaterialTheme.typography.headlineMedium,
-        fontWeight = FontWeight.Black,
-        modifier = modifier
-            .graphicsLayer { rotationZ = if (decision == SwipeDecision.KEEP) -12f else if (decision == SwipeDecision.DELETE) 12f else 0f }
-            .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
-            .border(3.dp, color, RoundedCornerShape(8.dp))
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-    )
+    Row(
+        modifier
+            .graphicsLayer { rotationZ = if (decision == SwipeDecision.KEEP) -10f else if (decision == SwipeDecision.DELETE) 10f else 0f }
+            .shadow(8.dp, CircleShape)
+            .background(decisionColor(decision), CircleShape)
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(text = label, color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+    }
 }
 
 /** One card: the photo (or the playing video for the top card) with a metadata overlay. */
@@ -269,7 +329,7 @@ fun MediaCard(item: MediaItem, isTop: Boolean, playVideo: Boolean, modifier: Mod
     Box(
         modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(MaterialTheme.shapes.extraLarge)
             .background(Color.Black),
     ) {
         if (item.type == MediaType.VIDEO && isTop) {
@@ -321,3 +381,5 @@ private const val BEHIND_SCALE_STEP = 0.05f
 private const val BEHIND_OFFSET_DP = 10
 private const val MAX_ROTATION_DEGREES = 15f
 private const val MIN_FLING_DP = 600
+private const val TINT_ALPHA = 0.28f
+private const val STAMP_MIN_SCALE = 0.7f

@@ -1,35 +1,34 @@
 package app.slidetodelete.feature.stats
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -40,8 +39,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.slidetodelete.R
 import app.slidetodelete.data.stats.FreedSource
 import app.slidetodelete.data.stats.WeekBucket
+import app.slidetodelete.ui.components.AnimatedSizeText
+import app.slidetodelete.ui.components.AppCard
+import app.slidetodelete.ui.components.AppInsets
+import app.slidetodelete.ui.components.AppTopBar
+import app.slidetodelete.ui.components.ContentPhase
+import app.slidetodelete.ui.components.LoadingState
+import app.slidetodelete.ui.components.PhaseContent
+import app.slidetodelete.ui.components.SectionHeader
+import app.slidetodelete.ui.components.StatCard
 import app.slidetodelete.ui.components.formatItemCount
 import app.slidetodelete.ui.components.formatSize
+import app.slidetodelete.ui.components.listPadding
+import app.slidetodelete.ui.theme.Spacing
+import app.slidetodelete.ui.theme.numberHero
 import app.slidetodelete.util.ByteFormat
 import java.text.NumberFormat
 import java.time.Instant
@@ -59,100 +70,128 @@ fun StatsRoute(onBack: () -> Unit, viewModel: StatsViewModel = hiltViewModel()) 
 @Composable
 fun StatsScreen(state: StatsUiState, onBack: () -> Unit) {
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.stats_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.action_back))
-                    }
-                },
-            )
-        },
+        contentWindowInsets = AppInsets.content,
+        topBar = { AppTopBar(stringResource(R.string.stats_title), onBack = onBack) },
     ) { padding ->
-        if (!state.loaded) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            return@Scaffold
-        }
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        PhaseContent(
+            phase = if (state.loaded) ContentPhase.CONTENT else ContentPhase.LOADING,
+            modifier = Modifier.fillMaxSize(),
+            loading = { LoadingState(Modifier.padding(padding)) },
         ) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(stringResource(R.string.stats_lifetime), style = MaterialTheme.typography.titleSmall)
-                    Text(formatSize(state.totals.bytesFreed), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.height(8.dp))
-                    StatLine(stringResource(R.string.stats_items_removed), formatItemCount(state.totals.itemsRemoved.toIntClamped()))
-                    StatLine(stringResource(R.string.stats_swipes), NumberFormat.getIntegerInstance().format(state.totals.swipes))
-                    StatLine(stringResource(R.string.stats_kept), formatItemCount(state.keptCount))
-                    Spacer(Modifier.height(4.dp))
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = listPadding(padding),
+                verticalArrangement = Arrangement.spacedBy(Spacing.cardGap),
+            ) {
+                item(key = "hero") {
+                    AppCard(Modifier.animateItem(), containerColor = MaterialTheme.colorScheme.primaryContainer) {
+                        Text(
+                            stringResource(R.string.stats_lifetime),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        AnimatedSizeText(
+                            state.totals.bytesFreed,
+                            style = MaterialTheme.typography.numberHero,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
+                item(key = "tiles") {
+                    StatTiles(
+                        listOf(
+                            stringResource(R.string.stats_items_removed) to formatItemCount(state.totals.itemsRemoved.toIntClamped()),
+                            stringResource(R.string.stats_swipes) to NumberFormat.getIntegerInstance().format(state.totals.swipes),
+                            stringResource(R.string.stats_kept) to formatItemCount(state.keptCount),
+                        ),
+                        Modifier.animateItem(),
+                    )
+                }
+                item(key = "note") {
                     Text(
                         stringResource(R.string.stats_counts_note),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.animateItem().padding(horizontal = Spacing.xs),
                     )
                 }
-            }
-
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(stringResource(R.string.stats_weekly_title), style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(12.dp))
-                    WeeklyChart(state.weeks)
+                item(key = "weekly") {
+                    Column(Modifier.animateItem()) {
+                        SectionHeader(stringResource(R.string.stats_weekly_title), Modifier.padding(horizontal = Spacing.xs))
+                        AppCard { WeeklyChart(state.weeks) }
+                    }
                 }
-            }
-
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.stats_by_source_title), style = MaterialTheme.typography.titleSmall)
-                    val rows = state.breakdown.bySource.entries.sortedByDescending { it.value }
-                    val max = (rows.map { it.value } + state.breakdown.unattributedBytes).maxOrNull()?.coerceAtLeast(1L) ?: 1L
-                    if (rows.isEmpty() && state.breakdown.unattributedBytes == 0L) {
-                        Text(stringResource(R.string.stats_nothing_yet), style = MaterialTheme.typography.bodyMedium)
+                item(key = "sources") {
+                    Column(Modifier.animateItem()) {
+                        SectionHeader(stringResource(R.string.stats_by_source_title), Modifier.padding(horizontal = Spacing.xs))
+                        AppCard {
+                            Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                                val rows = state.breakdown.bySource.entries.sortedByDescending { it.value }
+                                val max = (rows.map { it.value } + state.breakdown.unattributedBytes).maxOrNull()?.coerceAtLeast(1L) ?: 1L
+                                if (rows.isEmpty() && state.breakdown.unattributedBytes == 0L) {
+                                    Text(stringResource(R.string.stats_nothing_yet), style = MaterialTheme.typography.bodyMedium)
+                                }
+                                rows.forEach { (source, bytes) -> SourceRow(stringResource(source.label()), bytes, max) }
+                                if (state.breakdown.unattributedBytes > 0) {
+                                    SourceRow(stringResource(R.string.stats_source_before), state.breakdown.unattributedBytes, max)
+                                }
+                                val since = state.trackingSinceMillis
+                                Text(
+                                    if (since != null) {
+                                        stringResource(R.string.stats_tracking_since, formatDate(since))
+                                    } else {
+                                        stringResource(R.string.stats_tracking_none)
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
-                    rows.forEach { (source, bytes) -> SourceRow(stringResource(source.label()), bytes, max) }
-                    if (state.breakdown.unattributedBytes > 0) {
-                        SourceRow(stringResource(R.string.stats_source_before), state.breakdown.unattributedBytes, max)
-                    }
-                    val since = state.trackingSinceMillis
-                    Text(
-                        if (since != null) {
-                            stringResource(R.string.stats_tracking_since, formatDate(since))
-                        } else {
-                            stringResource(R.string.stats_tracking_none)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
         }
     }
 }
 
+/**
+ * Headline figures as tiles: three in a row when they fit, fewer per row on narrow screens or with large text
+ * (the width per tile is judged in font-scaled dp).
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StatLine(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.bodyMedium)
+private fun StatTiles(tiles: List<Pair<String, String>>, modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val fontScale = LocalDensity.current.fontScale
+        val perRow = ((maxWidth.value / fontScale) / MIN_TILE_DP).toInt().coerceIn(1, tiles.size)
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+            verticalArrangement = Arrangement.spacedBy(Spacing.s),
+            maxItemsInEachRow = perRow,
+        ) {
+            tiles.forEach { (label, value) ->
+                StatCard(label = label, value = value, modifier = Modifier.weight(1f))
+            }
+        }
     }
 }
+
+private const val MIN_TILE_DP = 110f
 
 @Composable
 private fun SourceRow(label: String, bytes: Long, max: Long) {
     Column {
         Row(Modifier.fillMaxWidth()) {
             Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(Spacing.s))
             Text(formatSize(bytes), style = MaterialTheme.typography.bodyMedium)
         }
+        val shown by animateFloatAsState(ByteFormat.fraction(bytes, max), tween(700), label = "source")
         LinearProgressIndicator(
-            progress = { ByteFormat.fraction(bytes, max) },
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            progress = { shown },
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).height(8.dp),
+            strokeCap = StrokeCap.Round,
             drawStopIndicator = {},
         )
     }
@@ -189,13 +228,14 @@ private fun WeeklyChart(weeks: List<WeekBucket>) {
                 color = if (week.bytes == 0L) empty else bar,
                 topLeft = Offset(i * (w + gap), size.height - h),
                 size = Size(w, h),
-                cornerRadius = CornerRadius(3.dp.toPx()),
+                cornerRadius = CornerRadius(6.dp.toPx()),
             )
         }
     }
     Spacer(Modifier.height(4.dp))
     Row(Modifier.fillMaxWidth()) {
         Text(weeks.first().start.format(formatter), style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(Spacing.s))
         Text(stringResource(R.string.stats_this_week), style = MaterialTheme.typography.labelSmall)
     }
     if (max > 0) {

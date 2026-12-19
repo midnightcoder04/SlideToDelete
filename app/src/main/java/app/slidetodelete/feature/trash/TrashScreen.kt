@@ -1,63 +1,63 @@
 package app.slidetodelete.feature.trash
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.slidetodelete.R
 import app.slidetodelete.data.delete.TrashExpiry
+import app.slidetodelete.ui.components.AnimatedSizeText
+import app.slidetodelete.ui.components.AppInsets
+import app.slidetodelete.ui.components.AppTopBar
+import app.slidetodelete.ui.components.BottomActionBar
+import app.slidetodelete.ui.components.ContentPhase
+import app.slidetodelete.ui.components.DestructiveButton
+import app.slidetodelete.ui.components.EmptyState
+import app.slidetodelete.ui.components.LoadingState
+import app.slidetodelete.ui.components.MessageSnackbarEffect
+import app.slidetodelete.ui.components.PhaseContent
+import app.slidetodelete.ui.components.SectionHeader
+import app.slidetodelete.ui.components.ThumbnailRow
 import app.slidetodelete.ui.components.formatItemCount
 import app.slidetodelete.ui.components.formatSize
+import app.slidetodelete.ui.components.listPadding
 import app.slidetodelete.ui.delete.MediaRequestEffect
-import coil3.compose.AsyncImage
+import app.slidetodelete.ui.theme.Spacing
+import app.slidetodelete.ui.theme.appColors
+import app.slidetodelete.ui.theme.numberLarge
 import java.text.NumberFormat
 
 @Composable
@@ -107,30 +107,17 @@ fun TrashScreen(
 ) {
     val snackbar = remember { SnackbarHostState() }
     val messageText = state.message?.let { trashMessageText(it) }
-    LaunchedEffect(messageText) {
-        if (messageText != null) {
-            onMessageShown()
-            snackbar.showSnackbar(messageText)
-        }
-    }
+    MessageSnackbarEffect(messageText, snackbar, onMessageShown)
     val fileMessageText = state.fileMessage?.let { fileMessageText(it) }
-    LaunchedEffect(fileMessageText) {
-        if (fileMessageText != null) {
-            onFileMessageShown()
-            snackbar.showSnackbar(fileMessageText)
-        }
-    }
+    MessageSnackbarEffect(fileMessageText, snackbar, onFileMessageShown)
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
+        contentWindowInsets = AppInsets.content,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.feature_trash_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.action_back))
-                    }
-                },
+            AppTopBar(
+                title = stringResource(R.string.feature_trash_title),
+                onBack = onBack,
                 actions = {
                     if (!state.isEmpty) {
                         val all = state.selectedCount == state.totalCount
@@ -141,26 +128,43 @@ fun TrashScreen(
                 },
             )
         },
-        bottomBar = { if (!state.isEmpty) TrashActions(state, onRestore, onDelete, onEmpty) },
+        bottomBar = {
+            AnimatedVisibility(!state.isEmpty && !state.loading, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+                TrashActions(state, onRestore, onDelete, onEmpty)
+            }
+        },
     ) { padding ->
-        when {
-            state.loading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-            state.isEmpty -> Box(Modifier.fillMaxSize().padding(padding).padding(24.dp), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.trash_empty), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
-            }
-            else -> LazyColumn(
-                contentPadding = PaddingValues(
-                    top = padding.calculateTopPadding(),
-                    bottom = padding.calculateBottomPadding() + 8.dp,
-                ),
+        PhaseContent(
+            phase = when {
+                state.loading -> ContentPhase.LOADING
+                state.isEmpty -> ContentPhase.EMPTY
+                else -> ContentPhase.CONTENT
+            },
+            modifier = Modifier.fillMaxSize(),
+            loading = { LoadingState(Modifier.padding(padding)) },
+            empty = {
+                EmptyState(
+                    title = stringResource(R.string.trash_empty_title),
+                    body = stringResource(R.string.trash_empty_body),
+                    icon = R.drawable.ic_delete,
+                    modifier = Modifier.padding(padding),
+                )
+            },
+        ) {
+            LazyColumn(
+                contentPadding = listPadding(padding, horizontal = Spacing.s),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
             ) {
                 item(key = "summary") {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Column(Modifier.padding(horizontal = Spacing.s, vertical = Spacing.s)) {
+                        AnimatedSizeText(
+                            state.totalBytes,
+                            style = MaterialTheme.typography.numberLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                         Text(
-                            stringResource(R.string.trash_reclaimable, formatSize(state.totalBytes)),
-                            style = MaterialTheme.typography.titleMedium,
+                            stringResource(R.string.trash_reclaimable_label),
+                            style = MaterialTheme.typography.titleSmall,
                         )
                         Text(
                             stringResource(R.string.trash_summary, formatItemCount(state.rows.size)) +
@@ -171,15 +175,21 @@ fun TrashScreen(
                     }
                 }
                 if (state.fileRows.isNotEmpty() && state.rows.isNotEmpty()) {
-                    item(key = "media-header") { SectionHeader(stringResource(R.string.trash_media_header)) }
+                    item(key = "media-header") {
+                        SectionHeader(stringResource(R.string.trash_media_header), Modifier.padding(horizontal = Spacing.s))
+                    }
                 }
                 items(state.rows, key = { it.item.id }) { row ->
-                    TrashRowItem(row, selected = row.item.id in state.selectedIds, enabled = !state.busy) { onToggle(row.item.id) }
+                    TrashRowItem(row, selected = row.item.id in state.selectedIds, enabled = !state.busy, Modifier.animateItem()) {
+                        onToggle(row.item.id)
+                    }
                 }
                 if (state.fileRows.isNotEmpty()) {
-                    item(key = "files-header") { SectionHeader(stringResource(R.string.trash_files_header)) }
+                    item(key = "files-header") {
+                        SectionHeader(stringResource(R.string.trash_files_header), Modifier.padding(horizontal = Spacing.s))
+                    }
                     items(state.fileRows, key = { "file:" + it.record.id }) { row ->
-                        FileTrashRowItem(row, selected = row.record.id in state.selectedFileIds, enabled = !state.busy) {
+                        FileTrashRowItem(row, selected = row.record.id in state.selectedFileIds, enabled = !state.busy, Modifier.animateItem()) {
                             onToggleFile(row.record.id)
                         }
                     }
@@ -199,7 +209,7 @@ fun TrashScreen(
             text = { Text(stringResource(R.string.trash_confirm_delete_body, formatSize(bytes))) },
             confirmButton = {
                 TextButton(onClick = onConfirm) {
-                    Text(stringResource(R.string.action_delete_permanently), color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.action_delete_permanently), color = MaterialTheme.appColors.destructive)
                 }
             },
             dismissButton = { TextButton(onClick = onDismissConfirm) { Text(stringResource(R.string.action_cancel)) } },
@@ -207,81 +217,45 @@ fun TrashScreen(
     }
 }
 
+/** A selectable trash row; selection (for restore or delete) is the neutral tint plus a checkbox. */
 @Composable
-private fun TrashRowItem(row: TrashRow, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier
+private fun SelectableRow(selected: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) {
+    Box(
+        modifier
             .fillMaxWidth()
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AsyncImage(
-            model = row.item.uri,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(56.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(row.item.displayName, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                stringResource(R.string.home_folder_details, formatSize(row.item.sizeBytes), expiryText(row.expiry)),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Checkbox(checked = selected, onCheckedChange = { onClick() }, enabled = enabled)
-    }
+            .clip(MaterialTheme.shapes.medium)
+            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
+            .toggleable(value = selected, enabled = enabled, role = Role.Checkbox, onValueChange = { onClick() }),
+    ) { content() }
 }
 
 @Composable
-private fun SectionHeader(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
-    )
+private fun TrashRowItem(row: TrashRow, selected: Boolean, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    SelectableRow(selected, enabled, onClick, modifier) {
+        ThumbnailRow(
+            title = row.item.displayName,
+            model = row.item.uri,
+            subtitle = stringResource(R.string.home_folder_details, formatSize(row.item.sizeBytes), expiryText(row.expiry)),
+            trailingContent = { Checkbox(checked = selected, onCheckedChange = null, enabled = enabled) },
+        )
+    }
 }
 
 /** A file in the app-managed trash, labelled so it is not mistaken for a system-trash item. */
 @Composable
-private fun FileTrashRowItem(row: FileTrashRow, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .size(56.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(painterResource(R.drawable.ic_folder), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(row.record.originalName, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                stringResource(
-                    R.string.trash_file_details,
-                    stringResource(R.string.trash_file_label),
-                    formatSize(row.record.sizeBytes),
-                    expiryText(row.expiry, appTrash = true),
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Checkbox(checked = selected, onCheckedChange = { onClick() }, enabled = enabled)
+private fun FileTrashRowItem(row: FileTrashRow, selected: Boolean, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    SelectableRow(selected, enabled, onClick, modifier) {
+        ThumbnailRow(
+            title = row.record.originalName,
+            placeholderIcon = R.drawable.ic_folder,
+            subtitle = stringResource(
+                R.string.trash_file_details,
+                stringResource(R.string.trash_file_label),
+                formatSize(row.record.sizeBytes),
+                expiryText(row.expiry, appTrash = true),
+            ),
+            trailingContent = { Checkbox(checked = selected, onCheckedChange = null, enabled = enabled) },
+        )
     }
 }
 
@@ -301,32 +275,39 @@ private fun fileMessageText(message: FileTrashMessage): String {
     return parts.joinToString(". ")
 }
 
+/** Restore or permanently delete the selection, or empty the whole trash. Deleting always says it is permanent. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TrashActions(state: TrashUiState, onRestore: () -> Unit, onDelete: () -> Unit, onEmpty: () -> Unit) {
-    Surface(tonalElevation = 3.dp) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)) {
-            if (state.busy) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-                return@Column
-            }
-            val hasSelection = state.selectedCount > 0
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onRestore, enabled = hasSelection, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.trash_restore))
-                }
-                Button(
-                    onClick = onDelete,
-                    enabled = hasSelection,
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                ) {
-                    Text(stringResource(R.string.trash_delete))
-                }
-            }
-            TextButton(onClick = onEmpty, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Text(stringResource(R.string.trash_empty_action, formatSize(state.totalBytes)), color = MaterialTheme.colorScheme.error)
+    BottomActionBar {
+        if (state.busy) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            return@BottomActionBar
+        }
+        val hasSelection = state.selectedCount > 0
+        Text(
+            if (hasSelection) {
+                stringResource(R.string.home_folder_details, formatItemCount(state.selectedCount), formatSize(state.selectedBytes))
+            } else {
+                stringResource(R.string.trash_select_hint)
+            },
+            style = MaterialTheme.typography.titleSmall,
+        )
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+        ) {
+            OutlinedButton(onClick = onRestore, enabled = hasSelection) { Text(stringResource(R.string.trash_restore)) }
+            TextButton(onClick = onEmpty) {
+                Text(stringResource(R.string.trash_empty_action, formatSize(state.totalBytes)), color = MaterialTheme.appColors.destructive)
             }
         }
+        DestructiveButton(
+            text = stringResource(R.string.trash_delete_forever, formatSize(state.selectedBytes)),
+            onClick = onDelete,
+            enabled = hasSelection,
+        )
     }
 }
 

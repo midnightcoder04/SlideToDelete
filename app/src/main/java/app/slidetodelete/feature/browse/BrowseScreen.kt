@@ -1,10 +1,14 @@
 package app.slidetodelete.feature.browse
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -60,6 +64,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
@@ -83,6 +91,12 @@ import app.slidetodelete.data.media.MediaItem
 import app.slidetodelete.data.swipe.DeckId
 import app.slidetodelete.data.swipe.DeckOrder
 import app.slidetodelete.feature.swipe.FullScreenViewer
+import app.slidetodelete.navigation.HideNavigationChrome
+import app.slidetodelete.ui.components.AppInsets
+import app.slidetodelete.ui.components.BackButton
+import app.slidetodelete.ui.components.BottomActionBar
+import app.slidetodelete.ui.components.DestructiveButton
+import app.slidetodelete.ui.components.EmptyState
 import app.slidetodelete.ui.components.formatItemCount
 import app.slidetodelete.ui.components.formatSize
 import kotlinx.coroutines.launch
@@ -90,7 +104,7 @@ import java.text.NumberFormat
 
 @Composable
 fun BrowseRoute(
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onOpenDeck: (DeckId) -> Unit,
     onReview: () -> Unit,
     onFolders: () -> Unit,
@@ -175,7 +189,8 @@ fun BrowseRoute(
 
 /** Callbacks of the browse screen, grouped to keep the composable signatures readable. */
 class BrowseActions(
-    val onBack: () -> Unit,
+    /** Null on the Browse tab (no back arrow); set when Browse was opened on a folder or a cleanup result. */
+    val onBack: (() -> Unit)?,
     val onFolders: () -> Unit,
     val onFilterChange: ((FilterSpec) -> FilterSpec) -> Unit,
     val onResetFilters: () -> Unit,
@@ -221,6 +236,8 @@ fun BrowseScreen(
     val gridState = rememberLazyGridState()
 
     BackHandler(enabled = state.selecting) { actions.onClearSelection() }
+    // The selection bar takes the place of the app's bottom bar while selecting.
+    HideNavigationChrome(state.selecting)
     BackHandler(enabled = searching && !state.selecting) {
         searching = false
         actions.onNameInput("")
@@ -238,6 +255,7 @@ fun BrowseScreen(
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
+        contentWindowInsets = AppInsets.content,
         topBar = {
             if (state.selecting) {
                 SelectionTopBar(state, actions)
@@ -254,7 +272,11 @@ fun BrowseScreen(
                 )
             }
         },
-        bottomBar = { if (state.selecting) SelectionBar(state, actions) },
+        bottomBar = {
+            AnimatedVisibility(state.selecting, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+                SelectionBar(state, actions)
+            }
+        },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             FilterChipsRow(state, onOpen = { overlay = BrowseOverlay.Filters(it) }, onFilterChange = actions.onFilterChange, onReset = actions.onResetFilters)
@@ -364,14 +386,15 @@ private fun BrowseTopBar(
                     modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 )
             } else {
-                Text(state.appliedSaved?.name ?: stringResource(R.string.feature_browse_title), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    state.appliedSaved?.name ?: stringResource(R.string.nav_browse),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() },
+                )
             }
         },
-        navigationIcon = {
-            IconButton(onClick = actions.onBack) {
-                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.action_back))
-            }
-        },
+        navigationIcon = { actions.onBack?.let { BackButton(it) } },
         actions = {
             IconButton(onClick = { onSearchingChange(!searching) }) {
                 Icon(
@@ -604,9 +627,10 @@ private fun FilterChipsRow(
 
 @Composable
 private fun SummaryRow(state: BrowseUiState, onSwipe: () -> Unit) {
-    Row(
+    FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         val summary = state.summary
         Text(
@@ -615,10 +639,12 @@ private fun SummaryRow(state: BrowseUiState, onSwipe: () -> Unit) {
             } else {
                 stringResource(R.string.home_folder_details, formatItemCount(summary.itemCount), formatSize(summary.totalBytes))
             },
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(top = 8.dp, bottom = 8.dp, end = 8.dp),
         )
         FilledTonalButton(onClick = onSwipe, enabled = (summary?.itemCount ?: 0) > 0 && !state.selecting) {
+            Icon(painterResource(R.drawable.ic_swipe), contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.browse_swipe_these))
         }
     }
@@ -626,52 +652,55 @@ private fun SummaryRow(state: BrowseUiState, onSwipe: () -> Unit) {
 
 @Composable
 private fun EmptyResult(filtered: Boolean, onReset: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            stringResource(if (filtered) R.string.browse_empty_filtered else R.string.browse_empty),
-            style = MaterialTheme.typography.bodyLarge,
-            textAlign = TextAlign.Center,
-        )
-        if (filtered) {
-            Spacer(Modifier.height(12.dp))
-            OutlinedButton(onClick = onReset) { Text(stringResource(R.string.browse_clear_all)) }
-        }
-    }
+    EmptyState(
+        title = stringResource(if (filtered) R.string.browse_empty_filtered else R.string.browse_empty),
+        icon = if (filtered) R.drawable.ic_filter else R.drawable.ic_browse,
+        actionLabel = if (filtered) stringResource(R.string.browse_clear_all) else null,
+        onAction = onReset,
+    )
 }
 
+/**
+ * Actions on the selection. The main action (stage for deletion) is a full-width button; the others are labelled
+ * buttons that wrap onto a second line at large font sizes instead of squeezing.
+ */
 @Composable
 private fun SelectionBar(state: BrowseUiState, actions: BrowseActions) {
-    Surface(tonalElevation = 3.dp) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)) {
-            if (state.busy) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-                Spacer(Modifier.height(8.dp))
+    val haptics = LocalHapticFeedback.current
+    BottomActionBar {
+        if (state.busy) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        Text(
+            stringResource(R.string.home_folder_details, formatItemCount(state.selectedCount), formatSize(state.selectedBytes)),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        val enabled = !state.busy && state.selectedCount > 0
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = actions.onKeep, enabled = enabled) {
+                Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.browse_action_keep))
             }
-            Text(
-                stringResource(R.string.home_folder_details, formatItemCount(state.selectedCount), formatSize(state.selectedBytes)),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Spacer(Modifier.height(8.dp))
-            val enabled = !state.busy && state.selectedCount > 0
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = actions.onShare, enabled = enabled) {
-                    Icon(painterResource(R.drawable.ic_share), contentDescription = stringResource(R.string.browse_action_share))
-                }
-                IconButton(onClick = actions.onCompress, enabled = enabled) {
-                    Icon(painterResource(R.drawable.ic_compress), contentDescription = stringResource(R.string.browse_action_compress))
-                }
-                OutlinedButton(onClick = actions.onKeep, enabled = enabled, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.browse_action_keep), maxLines = 1)
-                }
-                Button(onClick = actions.onStage, enabled = enabled, modifier = Modifier.weight(1.4f)) {
-                    Text(stringResource(R.string.browse_action_stage), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+            OutlinedButton(onClick = actions.onShare, enabled = enabled) {
+                Icon(painterResource(R.drawable.ic_share), contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.browse_action_share))
+            }
+            OutlinedButton(onClick = actions.onCompress, enabled = enabled) {
+                Icon(painterResource(R.drawable.ic_compress), contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.browse_action_compress))
             }
         }
+        DestructiveButton(
+            text = stringResource(R.string.browse_action_stage_size, formatSize(state.selectedBytes)),
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                actions.onStage()
+            },
+            enabled = enabled,
+        )
     }
 }
 
@@ -686,7 +715,7 @@ private fun SavedFiltersSheet(
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))) {
-        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), modifier = Modifier.navigationBarsPadding()) {
             item(key = "title") {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.browse_menu_saved), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))

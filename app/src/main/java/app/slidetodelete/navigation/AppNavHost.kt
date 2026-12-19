@@ -1,31 +1,47 @@
 package app.slidetodelete.navigation
 
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import app.slidetodelete.R
 import app.slidetodelete.feature.apps.AppsRoute
 import app.slidetodelete.feature.browse.BrowseRoute
-import app.slidetodelete.feature.map.StorageMapRoute
-import app.slidetodelete.feature.compress.CompressRoute
 import app.slidetodelete.feature.browse.FoldersRoute
+import app.slidetodelete.feature.compress.CompressRoute
 import app.slidetodelete.feature.home.HomeRoute
-import app.slidetodelete.feature.home.OnboardingRoute
 import app.slidetodelete.feature.home.IntroPager
+import app.slidetodelete.feature.home.OnboardingRoute
+import app.slidetodelete.feature.map.StorageMapRoute
 import app.slidetodelete.feature.settings.LicensesRoute
-import app.slidetodelete.feature.stats.StatsRoute
-import app.slidetodelete.R
 import app.slidetodelete.feature.settings.SettingsRoute
 import app.slidetodelete.feature.smart.FilesCleanupRoute
 import app.slidetodelete.feature.smart.SmartHubRoute
 import app.slidetodelete.feature.smart.SmartResultRoute
-import app.slidetodelete.flavor.FlavorUi
+import app.slidetodelete.feature.stats.StatsRoute
 import app.slidetodelete.feature.swipe.DeckPickerRoute
 import app.slidetodelete.feature.swipe.ReviewRoute
 import app.slidetodelete.feature.swipe.SwipeRoute
+import app.slidetodelete.feature.tools.ToolsRoute
 import app.slidetodelete.feature.trash.TrashRoute
+import app.slidetodelete.flavor.FlavorUi
 
 @Composable
 fun AppNavHost(
@@ -33,8 +49,48 @@ fun AppNavHost(
     pendingRoute: AppRoute? = null,
     onPendingRouteHandled: () -> Unit = {},
     navController: NavHostController = rememberNavController(),
+    chromeViewModel: ChromeViewModel = hiltViewModel(),
 ) {
-    NavHost(navController = navController, startDestination = startDestination) {
+    val staged by chromeViewModel.staged.collectAsStateWithLifecycle()
+    AppNavigationFrame(
+        navController = navController,
+        staged = staged,
+        onReview = { navController.navigate(AppRoute.Review) { launchSingleTop = true } },
+    ) {
+        AppNavGraph(navController, startDestination)
+    }
+    // Runs after the graph is set: a screen requested from outside (a notification or the widget), opened once.
+    LaunchedEffect(pendingRoute) {
+        if (pendingRoute != null) {
+            val tab = TopLevelTab.of(pendingRoute)
+            if (tab != null) {
+                navController.navigateToTab(tab)
+            } else {
+                navController.navigate(pendingRoute) { launchSingleTop = true }
+            }
+            onPendingRouteHandled()
+        }
+    }
+}
+
+@Composable
+private fun AppNavGraph(navController: NavHostController, startDestination: AppRoute) {
+    // Screens hand over typed routes (AppRoute, or a flavor route); a tab root switches tabs instead of stacking.
+    val navigate: (Any) -> Unit = { route ->
+        val tab = (route as? AppRoute)?.let(TopLevelTab::of)
+        if (tab != null) navController.navigateToTab(tab) else navController.navigate(route)
+    }
+    val back: () -> Unit = { navController.popBackStack() }
+    NavHost(
+        navController = navController,
+        startDestination = startDestination,
+        // Shared-axis (horizontal) for push and pop, fade-through between tabs. Pop transitions are what the
+        // predictive back gesture scrubs through (Navigation Compose seeks them while the user drags).
+        enterTransition = { if (isTabSwitch()) fadeThroughIn() else sharedAxisIn(forward = true) },
+        exitTransition = { if (isTabSwitch()) fadeThroughOut() else sharedAxisOut(forward = true) },
+        popEnterTransition = { if (isTabSwitch()) fadeThroughIn() else sharedAxisIn(forward = false) },
+        popExitTransition = { if (isTabSwitch()) fadeThroughOut() else sharedAxisOut(forward = false) },
+    ) {
         composable<AppRoute.Onboarding> {
             OnboardingRoute(
                 onAccessGranted = {
@@ -45,91 +101,84 @@ fun AppNavHost(
             )
         }
         composable<AppRoute.Home> {
-            HomeRoute(onNavigate = { route -> navController.navigate(route) })
+            TopLevelContent { HomeRoute(onNavigate = navigate) }
+        }
+        composable<AppRoute.Swipe> {
+            TopLevelContent {
+                DeckPickerRoute(onOpenDeck = { deck -> navController.navigate(AppRoute.SwipeDeck(deck.key)) })
+            }
+        }
+        composable<AppRoute.Tools> {
+            TopLevelContent { ToolsRoute(onNavigate = navigate) }
+        }
+        composable<AppRoute.Browse> { entry ->
+            val route = entry.toRoute<AppRoute.Browse>()
+            val isTab = TopLevelTab.of(route) != null
+            val browse = @Composable {
+                BrowseRoute(
+                    onBack = if (isTab) null else back,
+                    onOpenDeck = { deck -> navController.navigate(AppRoute.SwipeDeck(deck.key)) },
+                    onReview = { navController.navigate(AppRoute.Review) },
+                    onFolders = { navController.navigate(AppRoute.Folders) },
+                    onCompress = { set -> navController.navigate(AppRoute.Compress(selectionSet = set)) },
+                )
+            }
+            if (isTab) TopLevelContent(browse) else browse()
         }
 
-        composable<AppRoute.Swipe> {
-            DeckPickerRoute(
-                onBack = { navController.popBackStack() },
-                onOpenDeck = { deck -> navController.navigate(AppRoute.SwipeDeck(deck.key)) },
-                onReview = { navController.navigate(AppRoute.Review) },
-            )
-        }
         composable<AppRoute.SwipeDeck> {
-            SwipeRoute(
-                onBack = { navController.popBackStack() },
-                onReview = { navController.navigate(AppRoute.Review) },
-            )
+            SwipeRoute(onBack = back, onReview = { navController.navigate(AppRoute.Review) })
         }
         composable<AppRoute.Review> {
             ReviewRoute(
-                onBack = { navController.popBackStack() },
+                onBack = back,
                 // Replace Review with Trash so Back from Trash returns to where Review was opened.
                 onOpenTrash = { navController.navigate(AppRoute.Trash) { popUpTo<AppRoute.Review> { inclusive = true } } },
             )
         }
-        composable<AppRoute.Browse> {
-            BrowseRoute(
-                onBack = { navController.popBackStack() },
-                onOpenDeck = { deck -> navController.navigate(AppRoute.SwipeDeck(deck.key)) },
-                onReview = { navController.navigate(AppRoute.Review) },
-                onFolders = { navController.navigate(AppRoute.Folders) },
-                onCompress = { set -> navController.navigate(AppRoute.Compress(selectionSet = set)) },
-            )
-        }
         composable<AppRoute.Folders> {
             FoldersRoute(
-                onBack = { navController.popBackStack() },
+                onBack = back,
                 onOpenFolder = { bucketId -> navController.navigate(AppRoute.Browse(bucketId)) },
             )
         }
-        composable<AppRoute.Trash> { TrashRoute(onBack = { navController.popBackStack() }) }
-        composable<AppRoute.Settings> {
-            SettingsRoute(
-                onBack = { navController.popBackStack() },
-                onNavigate = { route -> navController.navigate(route) },
-            )
-        }
-
-        composable<AppRoute.SmartCleanup> {
-            SmartHubRoute(
-                onBack = { navController.popBackStack() },
-                onNavigate = { route -> navController.navigate(route) },
-            )
-        }
-        composable<AppRoute.SmartResult> {
-            SmartResultRoute(
-                onBack = { navController.popBackStack() },
-                onNavigate = { route -> navController.navigate(route) },
-            )
-        }
-        composable<AppRoute.SmartFiles> {
-            FilesCleanupRoute(
-                onBack = { navController.popBackStack() },
-                onNavigate = { route -> navController.navigate(route) },
-            )
-        }
+        composable<AppRoute.Trash> { TrashRoute(onBack = back) }
+        composable<AppRoute.Settings> { SettingsRoute(onBack = back, onNavigate = navigate) }
+        composable<AppRoute.SmartCleanup> { SmartHubRoute(onBack = back, onNavigate = navigate) }
+        composable<AppRoute.SmartResult> { SmartResultRoute(onBack = back, onNavigate = navigate) }
+        composable<AppRoute.SmartFiles> { FilesCleanupRoute(onBack = back, onNavigate = navigate) }
         with(FlavorUi) { flavorDestinations(navController) }
 
-        composable<AppRoute.Compress> { CompressRoute(onBack = { navController.popBackStack() }) }
-        composable<AppRoute.UnusedApps> { AppsRoute(onBack = { navController.popBackStack() }) }
-        composable<AppRoute.Stats> { StatsRoute(onBack = { navController.popBackStack() }) }
-        composable<AppRoute.Licenses> { LicensesRoute(onBack = { navController.popBackStack() }) }
+        composable<AppRoute.Compress> { CompressRoute(onBack = back) }
+        composable<AppRoute.UnusedApps> { AppsRoute(onBack = back) }
+        composable<AppRoute.Stats> { StatsRoute(onBack = back) }
+        composable<AppRoute.Licenses> { LicensesRoute(onBack = back) }
         composable<AppRoute.Intro> {
-            IntroPager(onDone = { navController.popBackStack() }, doneLabel = R.string.intro_done)
+            IntroPager(onDone = back, doneLabel = R.string.intro_done)
         }
-        composable<AppRoute.StorageMap> {
-            StorageMapRoute(
-                onBack = { navController.popBackStack() },
-                onNavigate = { route -> navController.navigate(route) },
-            )
-        }
-    }
-    // Runs after the graph is set: a screen requested from outside (a notification), opened once.
-    LaunchedEffect(pendingRoute) {
-        if (pendingRoute != null) {
-            navController.navigate(pendingRoute) { launchSingleTop = true }
-            onPendingRouteHandled()
-        }
+        composable<AppRoute.StorageMap> { StorageMapRoute(onBack = back, onNavigate = navigate) }
     }
 }
+
+private const val NAV_MILLIS = 300
+private const val FADE_THROUGH_MILLIS = 210
+private const val FADE_THROUGH_OUT_MILLIS = 90
+private val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+private val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch(): Boolean =
+    initialState.topLevelTab() != null && targetState.topLevelTab() != null
+
+private fun sharedAxisIn(forward: Boolean): EnterTransition =
+    slideInHorizontally(tween(NAV_MILLIS, easing = EmphasizedDecelerate)) { w -> (if (forward) w else -w) / 10 } +
+        fadeIn(tween(NAV_MILLIS / 2, delayMillis = NAV_MILLIS / 6))
+
+private fun sharedAxisOut(forward: Boolean): ExitTransition =
+    slideOutHorizontally(tween(NAV_MILLIS, easing = EmphasizedAccelerate)) { w -> (if (forward) -w else w) / 10 } +
+        fadeOut(tween(NAV_MILLIS / 3))
+
+private fun fadeThroughIn(): EnterTransition =
+    fadeIn(tween(FADE_THROUGH_MILLIS, delayMillis = FADE_THROUGH_OUT_MILLIS)) +
+        scaleIn(tween(FADE_THROUGH_MILLIS, delayMillis = FADE_THROUGH_OUT_MILLIS), initialScale = 0.94f)
+
+private fun fadeThroughOut(): ExitTransition = fadeOut(tween(FADE_THROUGH_OUT_MILLIS))

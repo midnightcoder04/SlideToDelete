@@ -3,10 +3,14 @@ package app.slidetodelete.feature.apps
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,25 +22,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -48,7 +43,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -60,7 +57,21 @@ import app.slidetodelete.data.apps.AppEntry
 import app.slidetodelete.data.apps.AppRanking
 import app.slidetodelete.data.apps.AppSort
 import app.slidetodelete.data.apps.IdleFilter
+import app.slidetodelete.ui.components.AnimatedSizeText
+import app.slidetodelete.ui.components.AppCard
+import app.slidetodelete.ui.components.AppInsets
+import app.slidetodelete.ui.components.AppTopBar
+import app.slidetodelete.ui.components.CenteredMessage
+import app.slidetodelete.ui.components.ChipRow
+import app.slidetodelete.ui.components.DestructiveButton
+import app.slidetodelete.ui.components.IconBadge
+import app.slidetodelete.ui.components.LoadingState
+import app.slidetodelete.ui.components.SwitchRow
 import app.slidetodelete.ui.components.formatSize
+import app.slidetodelete.ui.components.listPadding
+import app.slidetodelete.ui.theme.Spacing
+import app.slidetodelete.ui.theme.numberLarge
+import app.slidetodelete.ui.theme.numberMedium
 import java.text.DateFormat
 import java.text.NumberFormat
 import java.util.Date
@@ -106,115 +117,120 @@ private fun AppsScreen(
     onAppInfo: (String) -> Unit,
 ) {
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.feature_apps_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.action_back))
-                    }
-                },
-            )
-        },
+        contentWindowInsets = AppInsets.content,
+        topBar = { AppTopBar(stringResource(R.string.feature_apps_title), onBack = onBack) },
     ) { padding ->
-        when {
+        val phase = when {
             // The first access check is still running: a loader rather than an empty screen.
-            state.usageAccess == null || (state.loading && state.apps.isEmpty()) ->
-                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            state.usageAccess != AccessStatus.GRANTED -> UsageAccessExplanation(Modifier.padding(padding), onOpenUsageAccess)
-            else -> LazyColumn(
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = padding.calculateTopPadding() + 8.dp,
-                    bottom = padding.calculateBottomPadding() + 16.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                item(key = "summary") { Summary(state) }
-                item(key = "filters") { Filters(state, vm) }
-                if (state.apps.isEmpty()) {
-                    item(key = "empty") {
-                        Text(stringResource(R.string.apps_empty), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 24.dp))
+            state.usageAccess == null || (state.loading && state.apps.isEmpty()) -> AppsPhase.LOADING
+            state.usageAccess != AccessStatus.GRANTED -> AppsPhase.NEEDS_ACCESS
+            else -> AppsPhase.CONTENT
+        }
+        AnimatedContent(
+            targetState = phase,
+            transitionSpec = { fadeIn(tween(220, delayMillis = 60)) togetherWith fadeOut(tween(120)) },
+            label = "apps",
+        ) { p ->
+            when (p) {
+                AppsPhase.LOADING -> LoadingState(Modifier.padding(padding))
+                AppsPhase.NEEDS_ACCESS -> UsageAccessExplanation(Modifier.padding(padding), onOpenUsageAccess)
+                AppsPhase.CONTENT -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = listPadding(padding),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.s),
+                ) {
+                    item(key = "summary") { Summary(state, Modifier.animateItem()) }
+                    item(key = "filters") { Filters(state, vm, Modifier.animateItem()) }
+                    if (state.apps.isEmpty()) {
+                        item(key = "empty") { CenteredMessage(stringResource(R.string.apps_empty), Modifier.animateItem()) }
                     }
-                }
-                items(state.apps, key = { it.packageName }) { app ->
-                    AppRow(
-                        app = app,
-                        nowMillis = state.nowMillis,
-                        expanded = state.expanded == app.packageName,
-                        onClick = { vm.toggleExpanded(app.packageName) },
-                        onUninstall = { onUninstall(app.packageName) },
-                        onAppInfo = { onAppInfo(app.packageName) },
-                        vm = vm,
-                    )
+                    items(state.apps, key = { it.packageName }) { app ->
+                        AppRow(
+                            app = app,
+                            nowMillis = state.nowMillis,
+                            expanded = state.expanded == app.packageName,
+                            onClick = { vm.toggleExpanded(app.packageName) },
+                            onUninstall = { onUninstall(app.packageName) },
+                            onAppInfo = { onAppInfo(app.packageName) },
+                            vm = vm,
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
                 }
             }
         }
     }
 }
 
+private enum class AppsPhase { LOADING, NEEDS_ACCESS, CONTENT }
+
 @Composable
 private fun UsageAccessExplanation(modifier: Modifier, onOpen: () -> Unit) {
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = Spacing.xl, vertical = Spacing.l),
+        verticalArrangement = Arrangement.spacedBy(Spacing.m),
     ) {
-        Text(stringResource(R.string.apps_access_title), style = MaterialTheme.typography.titleLarge)
+        IconBadge(painterResource(R.drawable.ic_apps), size = 64.dp)
+        Text(
+            stringResource(R.string.apps_access_title),
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.semantics { heading() },
+        )
         listOf(R.string.apps_access_explain_1, R.string.apps_access_explain_2, R.string.apps_access_explain_3)
             .forEach { Text(stringResource(it), style = MaterialTheme.typography.bodyLarge) }
+        Spacer(Modifier.height(Spacing.s))
         Button(onClick = onOpen, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.apps_access_open)) }
     }
 }
 
 @Composable
-private fun Summary(state: AppsUiState) {
-    Card {
-        Column(Modifier.padding(16.dp)) {
-            Text(
-                pluralStringResource(
-                    R.plurals.apps_summary,
-                    state.allCount,
-                    NumberFormat.getIntegerInstance().format(state.allCount),
-                    formatSize(state.totalBytes),
-                ),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(stringResource(R.string.apps_cache_total, formatSize(state.totalCacheBytes)), style = MaterialTheme.typography.bodyMedium)
-            Text(
-                stringResource(R.string.apps_cache_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+private fun Summary(state: AppsUiState, modifier: Modifier = Modifier) {
+    AppCard(modifier) {
+        AnimatedSizeText(state.totalBytes, style = MaterialTheme.typography.numberLarge, color = MaterialTheme.colorScheme.primary)
+        Text(
+            pluralStringResource(
+                R.plurals.apps_summary,
+                state.allCount,
+                NumberFormat.getIntegerInstance().format(state.allCount),
+                formatSize(state.totalBytes),
+            ),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Spacer(Modifier.height(Spacing.s))
+        Text(stringResource(R.string.apps_cache_total, formatSize(state.totalCacheBytes)), style = MaterialTheme.typography.bodyMedium)
+        Text(
+            stringResource(R.string.apps_cache_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
 @Composable
-private fun Filters(state: AppsUiState, vm: AppsViewModel) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(R.string.apps_sort), style = MaterialTheme.typography.labelLarge)
-        ChipRow(AppSort.entries, { it == state.sort }, { stringResource(sortLabel(it)) }, vm::setSort)
-        Text(stringResource(R.string.apps_idle), style = MaterialTheme.typography.labelLarge)
-        ChipRow(IdleFilter.entries, { it == state.idle }, { idleLabel(it) }, vm::setIdle)
-        Row(
-            Modifier.fillMaxWidth().toggleable(state.includeSystem, role = Role.Switch, onValueChange = vm::setIncludeSystem).padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.apps_show_system), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            Switch(checked = state.includeSystem, onCheckedChange = null)
+private fun Filters(state: AppsUiState, vm: AppsViewModel, modifier: Modifier = Modifier) {
+    AppCard(modifier, contentPadding = PaddingValues(top = Spacing.l, bottom = Spacing.xs)) {
+        Column(Modifier.padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            Text(stringResource(R.string.apps_sort), style = MaterialTheme.typography.labelLarge)
+            ChipRow(AppSort.entries, state.sort, vm::setSort, { stringResource(sortLabel(it)) })
+            Text(stringResource(R.string.apps_idle), style = MaterialTheme.typography.labelLarge)
+            ChipRow(IdleFilter.entries, state.idle, vm::setIdle, { idleLabel(it) })
         }
+        SwitchRow(
+            title = stringResource(R.string.apps_show_system),
+            checked = state.includeSystem,
+            onCheckedChange = vm::setIncludeSystem,
+        )
     }
 }
 
-@Composable
-private fun <T> ChipRow(options: List<T>, selected: (T) -> Boolean, label: @Composable (T) -> String, onClick: (T) -> Unit) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(options) { option -> FilterChip(selected = selected(option), onClick = { onClick(option) }, label = { Text(label(option)) }) }
-    }
-}
-
+/**
+ * One app; tapping expands its storage breakdown and actions. Android has no public link to another app's
+ * storage page, so there is one "App info" button (Storage & cache is one tap from there) plus Uninstall,
+ * stacked so both stay readable at large font sizes.
+ */
 @Composable
 private fun AppRow(
     app: AppEntry,
@@ -224,35 +240,37 @@ private fun AppRow(
     onUninstall: () -> Unit,
     onAppInfo: () -> Unit,
     vm: AppsViewModel,
+    modifier: Modifier = Modifier,
 ) {
-    OutlinedCard(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Column(Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AppIcon(app.packageName, vm)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(app.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(lastUsedText(app, nowMillis), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Text(formatSize(app.totalBytes), style = MaterialTheme.typography.labelLarge)
+    AppCard(modifier.animateContentSize(), onClick = onClick, contentPadding = PaddingValues(Spacing.m)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AppIcon(app.packageName, vm)
+            Spacer(Modifier.width(Spacing.m))
+            Column(Modifier.weight(1f)) {
+                Text(app.label, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(lastUsedText(app, nowMillis), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (expanded) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    stringResource(R.string.apps_breakdown, formatSize(app.appBytes ?: 0L), formatSize(app.dataBytes ?: 0L), formatSize(app.cacheBytes ?: 0L)),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    stringResource(R.string.apps_storage_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onAppInfo, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.apps_storage), maxLines = 1) }
-                    OutlinedButton(onClick = onAppInfo, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.apps_info), maxLines = 1) }
-                    Button(onClick = onUninstall, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.apps_uninstall), maxLines = 1) }
+            Spacer(Modifier.width(Spacing.s))
+            Text(formatSize(app.totalBytes), style = MaterialTheme.typography.numberMedium)
+        }
+        if (expanded) {
+            Spacer(Modifier.height(Spacing.s))
+            Text(
+                stringResource(R.string.apps_breakdown, formatSize(app.appBytes ?: 0L), formatSize(app.dataBytes ?: 0L), formatSize(app.cacheBytes ?: 0L)),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Text(
+                stringResource(R.string.apps_storage_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = Spacing.xs),
+            )
+            Spacer(Modifier.height(Spacing.s))
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                OutlinedButton(onClick = onAppInfo, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.apps_info), textAlign = TextAlign.Center)
                 }
+                DestructiveButton(stringResource(R.string.apps_uninstall), onClick = onUninstall)
             }
         }
     }

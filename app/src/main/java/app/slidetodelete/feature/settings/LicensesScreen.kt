@@ -1,6 +1,8 @@
 package app.slidetodelete.feature.settings
 
 import androidx.annotation.RawRes
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,6 +32,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import app.slidetodelete.R
+import app.slidetodelete.ui.components.AppCard
+import app.slidetodelete.ui.components.AppInsets
+import app.slidetodelete.ui.components.AppTopBar
+import app.slidetodelete.ui.components.SectionHeader
+import app.slidetodelete.ui.components.listPadding
+import app.slidetodelete.ui.theme.Spacing
 
 /** A licence and the bundled libraries released under it. Names follow the libraries' own POMs. */
 private enum class License(val title: String, @param:RawRes val text: Int) {
@@ -66,49 +74,58 @@ fun LicensesRoute(onBack: () -> Unit) {
     val resources = LocalResources.current
     var open by rememberSaveable { mutableStateOf<License?>(null) }
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.settings_licenses)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.action_back))
-                    }
-                },
-            )
-        },
+        contentWindowInsets = AppInsets.content,
+        topBar = { AppTopBar(stringResource(R.string.settings_licenses), onBack = onBack) },
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp)) {
-            item {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = listPadding(padding),
+            verticalArrangement = Arrangement.spacedBy(Spacing.s),
+        ) {
+            item(key = "intro") {
                 Text(
                     stringResource(R.string.licenses_intro),
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(16.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = Spacing.s),
                 )
             }
-            items(LIBRARIES) { lib ->
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Text(lib.name, style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "${lib.owner} · ${lib.license.title}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            item(key = "libraries") {
+                AppCard(contentPadding = PaddingValues(vertical = Spacing.s)) {
+                    LIBRARIES.forEach { lib ->
+                        Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)) {
+                            Text(lib.name, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "${lib.owner} · ${lib.license.title}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
-            item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
-            items(License.entries) { license ->
-                TextButton(onClick = { open = if (open == license) null else license }, modifier = Modifier.padding(horizontal = 8.dp)) {
-                    Text(stringResource(if (open == license) R.string.licenses_hide else R.string.licenses_show, license.title))
-                }
-                if (open == license) {
-                    val text = remember(license) {
-                        resources.openRawResource(license.text).bufferedReader().use { it.readText() }
-                    }
+            item(key = "texts-header") { SectionHeader(stringResource(R.string.licenses_texts)) }
+            items(License.entries, key = { it.name }) { license ->
+                AppCard(
+                    Modifier.animateItem().animateContentSize(),
+                    onClick = { open = if (open == license) null else license },
+                    contentPadding = PaddingValues(Spacing.l),
+                ) {
                     Text(
-                        text,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        stringResource(if (open == license) R.string.licenses_hide else R.string.licenses_show, license.title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
                     )
+                    if (open == license) {
+                        val text = remember(license) {
+                            resources.openRawResource(license.text).bufferedReader().use { it.readText() }
+                        }
+                        Text(
+                            text,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            modifier = Modifier.padding(top = Spacing.m),
+                        )
+                    }
                 }
             }
         }

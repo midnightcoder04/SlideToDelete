@@ -38,8 +38,7 @@ data class HomeUiState(
     val largestFolders: List<FolderSummary> = emptyList(),
     val indexing: IndexingState = IndexingState.Idle,
     val mediaAccess: AccessStatus = AccessStatus.GRANTED,
-    val features: List<CleanupFeature> = CleanupFeature.entries,
-    /** Items staged for deletion but not yet committed; home offers "Review staged" while non-empty. */
+    /** Items staged for deletion but not yet committed (the app-wide Review pill shows them). */
     val staged: StagedTotal = StagedTotal(0, 0L),
     /** Null when no goal is set. */
     val goal: GoalProgress? = null,

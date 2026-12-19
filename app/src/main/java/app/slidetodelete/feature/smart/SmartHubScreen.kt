@@ -1,35 +1,36 @@
 package app.slidetodelete.feature.smart
 
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,8 +41,14 @@ import app.slidetodelete.flavor.FlavorUi
 import app.slidetodelete.navigation.AppRoute
 import app.slidetodelete.ui.access.OriginalMediaAccessEffect
 import app.slidetodelete.ui.access.rememberFolderPicker
+import app.slidetodelete.ui.components.AnimatedSizeText
+import app.slidetodelete.ui.components.AppCard
+import app.slidetodelete.ui.components.AppInsets
+import app.slidetodelete.ui.components.AppTopBar
 import app.slidetodelete.ui.components.formatItemCount
-import app.slidetodelete.ui.components.formatSize
+import app.slidetodelete.ui.components.listPadding
+import app.slidetodelete.ui.theme.Spacing
+import app.slidetodelete.ui.theme.numberLarge
 import java.text.NumberFormat
 
 @Composable
@@ -82,28 +89,15 @@ fun SmartHubScreen(
     onScan: (SmartCard) -> Unit,
 ) {
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.feature_smart_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.action_back))
-                    }
-                },
-            )
-        },
+        contentWindowInsets = AppInsets.content,
+        topBar = { AppTopBar(stringResource(R.string.feature_smart_title), onBack = onBack) },
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = padding.calculateTopPadding() + 8.dp,
-                bottom = padding.calculateBottomPadding() + 16.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = listPadding(padding),
+            verticalArrangement = Arrangement.spacedBy(Spacing.cardGap),
         ) {
-            item(key = "analysis") { AnalysisStatus(state, onPause, onResume) }
+            item(key = "analysis") { AnalysisStatus(state, onPause, onResume, Modifier.animateItem()) }
             items(state.cards, key = { it.card.key }) { card ->
                 HubCardView(
                     card = card,
@@ -113,6 +107,7 @@ fun SmartHubScreen(
                     onPickFolder = onPickFolder,
                     onAllFiles = onAllFiles,
                     onScan = { onScan(card.card) },
+                    modifier = Modifier.animateItem(),
                 )
             }
         }
@@ -120,10 +115,14 @@ fun SmartHubScreen(
 }
 
 @Composable
-private fun AnalysisStatus(state: SmartHubUiState, onPause: () -> Unit, onResume: () -> Unit) {
+private fun AnalysisStatus(state: SmartHubUiState, onPause: () -> Unit, onResume: () -> Unit, modifier: Modifier = Modifier) {
     val analysis = state.analysis
-    Column(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    AppCard(modifier.animateContentSize(), containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             val title = when {
                 analysis.running -> when (analysis.phase) {
                     AnalysisProgress.Phase.VISUAL -> stringResource(R.string.smart_analysis_running)
@@ -134,7 +133,13 @@ private fun AnalysisStatus(state: SmartHubUiState, onPause: () -> Unit, onResume
                 state.loaded && state.analysisComplete -> stringResource(R.string.smart_analysis_done)
                 else -> stringResource(R.string.smart_analysis_preparing)
             }
-            Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier
+                    .padding(vertical = Spacing.s)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+            )
             if (analysis.running) {
                 TextButton(onClick = onPause) { Text(stringResource(R.string.smart_analysis_pause)) }
             } else if (!state.analysisComplete || analysis.waiting) {
@@ -142,9 +147,11 @@ private fun AnalysisStatus(state: SmartHubUiState, onPause: () -> Unit, onResume
             }
         }
         if (analysis.running) {
+            Spacer(Modifier.height(Spacing.s))
             val fraction = analysis.fraction
             if (fraction != null) {
-                LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+                LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth(), strokeCap = StrokeCap.Round)
+                Spacer(Modifier.height(Spacing.xs))
                 val nf = NumberFormat.getIntegerInstance()
                 Text(
                     stringResource(R.string.smart_analysis_progress, nf.format(analysis.processed), nf.format(analysis.total)),
@@ -152,9 +159,10 @@ private fun AnalysisStatus(state: SmartHubUiState, onPause: () -> Unit, onResume
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                LinearProgressIndicator(Modifier.fillMaxWidth(), strokeCap = StrokeCap.Round)
             }
         }
+        Spacer(Modifier.height(Spacing.xs))
         Text(
             stringResource(R.string.smart_analysis_note),
             style = MaterialTheme.typography.bodySmall,
@@ -163,6 +171,7 @@ private fun AnalysisStatus(state: SmartHubUiState, onPause: () -> Unit, onResume
     }
 }
 
+/** One cleanup: what it finds, and the size it found as the headline figure. */
 @Composable
 private fun HubCardView(
     card: HubCard,
@@ -172,60 +181,85 @@ private fun HubCardView(
     onPickFolder: () -> Unit,
     onAllFiles: () -> Unit,
     onScan: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val openable = !card.needsAccess && card.summary != null
-    Card(Modifier.fillMaxWidth().clickable(enabled = openable, onClick = onOpen)) {
-        Column(Modifier.padding(16.dp)) {
-            Text(stringResource(card.card.titleRes()), style = MaterialTheme.typography.titleMedium)
-            Text(
-                stringResource(card.card.bodyRes()),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(8.dp))
-            val summary = card.summary
-            when {
-                card.needsAccess && card.card == SmartCard.DOWNLOADS -> {
-                    Text(stringResource(R.string.smart_card_needs_folder), style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        stringResource(R.string.files_picker_limits),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onPickFolder) { Text(stringResource(R.string.smart_choose_folder)) }
-                        if (state.allFilesSupported) FlavorUi.AllFilesPrompt(onAllFiles)
-                    }
-                }
-                // Only reachable where all-files access exists (the card is hidden in `play`).
-                card.needsAccess -> FlavorUi.AllFilesPrompt(onAllFiles)
-                card.scanning -> {
-                    Text(stringResource(R.string.smart_card_scanning), style = MaterialTheme.typography.bodyMedium)
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
-                summary == null && card.card.nonMedia -> TextButton(onClick = onScan) { Text(stringResource(R.string.smart_card_scan)) }
-                summary == null -> Text(stringResource(R.string.smart_card_loading), style = MaterialTheme.typography.bodyMedium)
-                summary.count == 0 -> Text(stringResource(R.string.smart_card_nothing), style = MaterialTheme.typography.bodyMedium)
-                else -> Text(
-                    stringResource(R.string.smart_card_summary, formatItemCount(summary.count), formatSize(summary.bytes)),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            if (analysing && summary != null) {
-                Spacer(Modifier.height(4.dp))
-                val nf = NumberFormat.getIntegerInstance()
+    AppCard(modifier.animateContentSize(), onClick = if (openable) onOpen else null) {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(card.card.titleRes()), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    stringResource(R.string.smart_analysis_partial, nf.format(state.photosAnalyzed), nf.format(state.photoCount)),
+                    stringResource(card.card.bodyRes()),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (state.photoCount > 0) {
-                    LinearProgressIndicator(
-                        progress = { state.photosAnalyzed.toFloat() / state.photoCount },
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    )
+            }
+            if (openable) {
+                Spacer(Modifier.width(Spacing.s))
+                Icon(
+                    painterResource(R.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(Spacing.m))
+        val summary = card.summary
+        when {
+            card.needsAccess && card.card == SmartCard.DOWNLOADS -> {
+                Text(stringResource(R.string.smart_card_needs_folder), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    stringResource(R.string.files_picker_limits),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(Spacing.s))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    FilledTonalButton(onClick = onPickFolder) { Text(stringResource(R.string.smart_choose_folder)) }
+                    if (state.allFilesSupported) FlavorUi.AllFilesPrompt(onAllFiles)
                 }
+            }
+            // Only reachable where all-files access exists (the card is hidden in `play`).
+            card.needsAccess -> FlavorUi.AllFilesPrompt(onAllFiles)
+            card.scanning -> {
+                Text(stringResource(R.string.smart_card_scanning), style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(Spacing.xs))
+                LinearProgressIndicator(Modifier.fillMaxWidth(), strokeCap = StrokeCap.Round)
+            }
+            summary == null && card.card.nonMedia -> FilledTonalButton(onClick = onScan) { Text(stringResource(R.string.smart_card_scan)) }
+            summary == null -> Text(
+                stringResource(R.string.smart_card_loading),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            summary.count == 0 -> Text(
+                stringResource(R.string.smart_card_nothing),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            else -> Column {
+                AnimatedSizeText(summary.bytes, style = MaterialTheme.typography.numberLarge, color = MaterialTheme.colorScheme.primary)
+                Text(
+                    formatItemCount(summary.count),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (analysing && summary != null) {
+            Spacer(Modifier.height(Spacing.s))
+            val nf = NumberFormat.getIntegerInstance()
+            Text(
+                stringResource(R.string.smart_analysis_partial, nf.format(state.photosAnalyzed), nf.format(state.photoCount)),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (state.photoCount > 0) {
+                LinearProgressIndicator(
+                    progress = { state.photosAnalyzed.toFloat() / state.photoCount },
+                    modifier = Modifier.fillMaxWidth().padding(top = Spacing.xs),
+                    strokeCap = StrokeCap.Round,
+                )
             }
         }
     }

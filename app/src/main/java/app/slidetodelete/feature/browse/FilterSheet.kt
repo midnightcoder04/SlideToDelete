@@ -1,6 +1,6 @@
 package app.slidetodelete.feature.browse
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -25,7 +25,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
@@ -40,6 +39,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,7 +54,10 @@ import app.slidetodelete.data.browse.ResolutionPreset
 import app.slidetodelete.data.browse.SizePreset
 import app.slidetodelete.data.db.FolderDeckRow
 import app.slidetodelete.data.swipe.MediaKind
+import app.slidetodelete.ui.components.SectionHeader
+import app.slidetodelete.ui.components.SwitchRow
 import app.slidetodelete.ui.components.formatItemCount
+import app.slidetodelete.ui.theme.Spacing
 import app.slidetodelete.ui.components.formatSize
 import java.math.BigDecimal
 import java.time.Instant
@@ -92,7 +97,7 @@ fun FilterSheet(
                     Text(
                         stringResource(dimension?.title ?: R.string.browse_filters),
                         style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).semantics { heading() },
                     )
                     if (dimension == null) {
                         TextButton(onClick = onReset, enabled = spec.activeCount > 0) { Text(stringResource(R.string.browse_clear_all)) }
@@ -144,7 +149,7 @@ fun FilterSheet(
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp))
+    SectionHeader(text, Modifier.padding(horizontal = Spacing.l))
 }
 
 @Composable
@@ -162,7 +167,7 @@ private fun Hint(text: String) {
 private fun Chips(content: @Composable () -> Unit) {
     FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
     ) { content() }
 }
 
@@ -328,11 +333,14 @@ private fun DateSection(rule: DateRule, months: List<YearMonth>, onChange: (Date
                 }
             }
         }
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             OutlinedButton(onClick = onPickRange) { Text(stringResource(R.string.browse_date_custom)) }
             val custom = rule.takeIf { it.preset == null && it.year == null }?.let { dateRuleLabel(it) }
             if (custom != null) {
-                Spacer(Modifier.width(12.dp))
                 Text(custom, style = MaterialTheme.typography.bodyMedium)
             }
         }
@@ -371,11 +379,11 @@ private fun FolderRow(folder: FolderDeckRow, checked: Boolean, onCheckedChange: 
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange)
             .padding(horizontal = 8.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked = checked, onCheckedChange = onCheckedChange)
+        Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.padding(Spacing.m))
         Column(Modifier.weight(1f)) {
             Text(
                 folder.bucketName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.home_folder_unknown),
@@ -408,26 +416,19 @@ private fun ResolutionSection(spec: FilterSpec, onChange: ((FilterSpec) -> Filte
 
 @Composable
 private fun VisibilitySection(spec: FilterSpec, onChange: ((FilterSpec) -> FilterSpec) -> Unit) {
-    Column(Modifier.padding(horizontal = 16.dp)) {
-        SwitchRow(stringResource(R.string.browse_show_kept), !spec.hideKept) { show -> onChange { it.copy(hideKept = !show) } }
-        SwitchRow(stringResource(R.string.browse_show_staged), !spec.hideStaged) { show -> onChange { it.copy(hideStaged = !show) } }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            stringResource(R.string.browse_visibility_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+    Column {
+        SwitchRow(
+            title = stringResource(R.string.browse_show_kept),
+            checked = !spec.hideKept,
+            onCheckedChange = { show -> onChange { it.copy(hideKept = !show) } },
         )
-    }
-}
-
-@Composable
-private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable { onCheckedChange(!checked) }.padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        SwitchRow(
+            title = stringResource(R.string.browse_show_staged),
+            checked = !spec.hideStaged,
+            onCheckedChange = { show -> onChange { it.copy(hideStaged = !show) } },
+        )
+        Spacer(Modifier.height(4.dp))
+        Hint(stringResource(R.string.browse_visibility_hint))
     }
 }
 

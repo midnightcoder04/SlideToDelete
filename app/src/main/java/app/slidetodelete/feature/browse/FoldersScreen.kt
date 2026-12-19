@@ -1,6 +1,6 @@
 package app.slidetodelete.feature.browse
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -44,7 +45,16 @@ import androidx.lifecycle.viewModelScope
 import app.slidetodelete.R
 import app.slidetodelete.data.db.FolderDeckRow
 import app.slidetodelete.data.swipe.SwipeRepository
+import app.slidetodelete.ui.components.AppCard
+import app.slidetodelete.ui.components.AppInsets
+import app.slidetodelete.ui.components.AppTopBar
+import app.slidetodelete.ui.components.ContentPhase
+import app.slidetodelete.ui.components.EmptyState
+import app.slidetodelete.ui.components.LoadingState
+import app.slidetodelete.ui.components.PhaseContent
 import app.slidetodelete.ui.components.formatItemCount
+import app.slidetodelete.ui.components.listPadding
+import app.slidetodelete.ui.theme.Spacing
 import app.slidetodelete.ui.components.formatSize
 import app.slidetodelete.util.ByteFormat
 import coil3.compose.AsyncImage
@@ -83,30 +93,28 @@ fun FoldersRoute(
 @Composable
 fun FoldersScreen(state: FoldersUiState, onBack: () -> Unit, onOpenFolder: (Long) -> Unit) {
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.folders_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.action_back))
-                    }
-                },
-            )
-        },
+        contentWindowInsets = AppInsets.content,
+        topBar = { AppTopBar(stringResource(R.string.folders_title), onBack = onBack) },
     ) { padding ->
-        when {
-            state.loading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            state.folders.isEmpty() -> Box(Modifier.fillMaxSize().padding(padding).padding(24.dp), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.browse_folders_empty), textAlign = TextAlign.Center)
-            }
-            else -> LazyColumn(
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = padding.calculateTopPadding() + 8.dp,
-                    bottom = padding.calculateBottomPadding() + 24.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+        PhaseContent(
+            phase = when {
+                state.loading -> ContentPhase.LOADING
+                state.folders.isEmpty() -> ContentPhase.EMPTY
+                else -> ContentPhase.CONTENT
+            },
+            modifier = Modifier.fillMaxSize(),
+            loading = { LoadingState(Modifier.padding(padding)) },
+            empty = {
+                EmptyState(
+                    title = stringResource(R.string.browse_folders_empty),
+                    icon = R.drawable.ic_folder,
+                    modifier = Modifier.padding(padding),
+                )
+            },
+        ) {
+            LazyColumn(
+                contentPadding = listPadding(padding),
+                verticalArrangement = Arrangement.spacedBy(Spacing.s),
             ) {
                 item(key = "summary") {
                     Text(
@@ -116,60 +124,60 @@ fun FoldersScreen(state: FoldersUiState, onBack: () -> Unit, onOpenFolder: (Long
                             NumberFormat.getIntegerInstance().format(state.folders.size),
                             formatSize(state.totalBytes),
                         ),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 8.dp),
+                        modifier = Modifier.padding(bottom = Spacing.s),
                     )
                 }
-                val largest = state.folders.maxOf { it.totalBytes }
+                val largest = state.folders.maxOfOrNull { it.totalBytes } ?: 0L
                 items(state.folders, key = { it.bucketId }) { folder ->
-                    FolderOverviewRow(folder, largest, onClick = { onOpenFolder(folder.bucketId) })
+                    FolderOverviewRow(folder, largest, onClick = { onOpenFolder(folder.bucketId) }, Modifier.animateItem())
                 }
             }
         }
     }
 }
 
+/** A folder as a tonal card: cover, name, count, size, and a bar relative to the largest folder. */
 @Composable
-private fun FolderOverviewRow(folder: FolderDeckRow, largestBytes: Long, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp, horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AsyncImage(
-            model = MediaThumbnail(folder.coverUri),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)),
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+private fun FolderOverviewRow(folder: FolderDeckRow, largestBytes: Long, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    AppCard(modifier, onClick = onClick, contentPadding = PaddingValues(Spacing.m)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AsyncImage(
+                model = MediaThumbnail(folder.coverUri),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(MaterialTheme.shapes.small)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            )
+            Spacer(Modifier.width(Spacing.m))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.Top) {
+                    Text(
+                        folder.bucketName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.home_folder_unknown),
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(Spacing.s))
+                    Text(formatSize(folder.totalBytes), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                }
                 Text(
-                    folder.bucketName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.home_folder_unknown),
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    formatItemCount(folder.itemCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(formatSize(folder.totalBytes), style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(Spacing.s))
+                LinearProgressIndicator(
+                    progress = { ByteFormat.fraction(folder.totalBytes, largestBytes) },
+                    modifier = Modifier.fillMaxWidth(),
+                    strokeCap = StrokeCap.Round,
+                    drawStopIndicator = {},
+                )
             }
-            Text(
-                formatItemCount(folder.itemCount),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(4.dp))
-            // Bar relative to the largest folder.
-            LinearProgressIndicator(
-                progress = { ByteFormat.fraction(folder.totalBytes, largestBytes) },
-                modifier = Modifier.fillMaxWidth(),
-                drawStopIndicator = {},
-            )
         }
     }
 }

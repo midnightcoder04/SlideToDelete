@@ -6,45 +6,41 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,12 +48,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -77,12 +79,29 @@ import app.slidetodelete.data.compress.VideoPreset
 import app.slidetodelete.data.db.CompressJobEntity
 import app.slidetodelete.data.media.MediaType
 import app.slidetodelete.ui.access.OriginalMediaAccessEffect
+import app.slidetodelete.ui.components.AnimatedSizeText
+import app.slidetodelete.ui.components.AppCard
+import app.slidetodelete.ui.components.AppInsets
+import app.slidetodelete.ui.components.AppTopBar
+import app.slidetodelete.ui.components.BottomActionBar
+import app.slidetodelete.ui.components.CenteredMessage
+import app.slidetodelete.ui.components.ChipRow
+import app.slidetodelete.ui.components.ContentPhase
+import app.slidetodelete.ui.components.DestructiveButton
+import app.slidetodelete.ui.components.LoadingState
+import app.slidetodelete.ui.components.MediaThumbnail
+import app.slidetodelete.ui.components.PhaseContent
+import app.slidetodelete.ui.components.SectionHeader
+import app.slidetodelete.ui.components.StatCard
 import app.slidetodelete.ui.components.formatItemCount
 import app.slidetodelete.ui.components.formatSize
+import app.slidetodelete.ui.components.listPadding
 import app.slidetodelete.ui.delete.MediaRequestEffect
+import app.slidetodelete.ui.theme.Spacing
+import app.slidetodelete.ui.theme.appColors
+import app.slidetodelete.ui.theme.numberLarge
 import app.slidetodelete.util.DurationFormat
 import coil3.compose.AsyncImage
-import app.slidetodelete.ui.components.MediaThumbnail
 import java.text.NumberFormat
 
 @Composable
@@ -138,162 +157,185 @@ private fun CompressScreen(
 ) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.feature_compress_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.action_back))
-                    }
-                },
-            )
-        },
+        contentWindowInsets = AppInsets.content,
+        topBar = { AppTopBar(stringResource(R.string.feature_compress_title), onBack = onBack) },
         bottomBar = {
-            if (state.selected.isNotEmpty()) {
-                Surface(tonalElevation = 3.dp) {
-                    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)) {
-                        Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                stringResource(R.string.compress_start, formatItemCount(state.selectedCandidates.size), formatSize(state.selectedSaving)),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+            AnimatedVisibility(
+                visible = state.selected.isNotEmpty(),
+                enter = slideInVertically { it },
+                exit = slideOutVertically { it },
+            ) {
+                BottomActionBar {
+                    Text(
+                        stringResource(
+                            if (state.settings.originals == OriginalHandling.TRASH) R.string.compress_originals_note_trash else R.string.compress_originals_note_keep,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            stringResource(R.string.compress_start, formatItemCount(state.selectedCandidates.size), formatSize(state.selectedSaving)),
+                            textAlign = TextAlign.Center,
+                        )
                     }
                 }
             }
         },
     ) { padding ->
-        if (state.loading) {
-            Column(Modifier.fillMaxSize().padding(padding), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                CircularProgressIndicator()
-            }
-            return@Scaffold
-        }
-        LazyColumn(
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = padding.calculateTopPadding() + 8.dp,
-                bottom = padding.calculateBottomPadding() + 16.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        PhaseContent(
+            phase = if (state.loading) ContentPhase.LOADING else ContentPhase.CONTENT,
+            modifier = Modifier.fillMaxSize(),
+            loading = { LoadingState(Modifier.padding(padding)) },
         ) {
-            if (state.needsOriginalAccess) item(key = "access") { WarningCard(stringResource(R.string.compress_needs_location)) }
-            if (state.queueActive || state.queueMode == QueueMode.PAUSED || state.queueMode == QueueMode.LOW_SPACE) {
-                item(key = "queue") { QueueCard(state, vm) }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = listPadding(padding),
+                verticalArrangement = Arrangement.spacedBy(Spacing.cardGap),
+            ) {
+                if (state.needsOriginalAccess) {
+                    item(key = "access") { WarningCard(stringResource(R.string.compress_needs_location), Modifier.animateItem()) }
+                }
+                if (state.queueActive || state.queueMode == QueueMode.PAUSED || state.queueMode == QueueMode.LOW_SPACE) {
+                    item(key = "queue") { QueueCard(state, vm, Modifier.animateItem()) }
+                }
+                if (state.awaitingTrash.isNotEmpty()) item(key = "originals") { OriginalsCard(state, vm, Modifier.animateItem()) }
+                if (state.finished.isNotEmpty()) results(state, vm)
+                item(key = "presets") { PresetsCard(state, vm, Modifier.animateItem()) }
+                candidates(state, vm)
             }
-            if (state.awaitingTrash.isNotEmpty()) item(key = "originals") { OriginalsCard(state, vm) }
-            if (state.finished.isNotEmpty()) results(state, vm)
-            item(key = "presets") { PresetsCard(state, vm) }
-            candidates(state, vm)
         }
     }
 }
 
 @Composable
-private fun WarningCard(text: String) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp))
+private fun WarningCard(text: String, modifier: Modifier = Modifier) {
+    AppCard(modifier, containerColor = MaterialTheme.appColors.destructiveContainer) {
+        Row(verticalAlignment = Alignment.Top) {
+            Icon(
+                painterResource(R.drawable.ic_info),
+                contentDescription = null,
+                tint = MaterialTheme.appColors.onDestructiveContainer,
+            )
+            Spacer(Modifier.width(Spacing.m))
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.appColors.onDestructiveContainer)
+        }
     }
 }
 
 @Composable
-private fun QueueCard(state: CompressUiState, vm: CompressViewModel) {
-    Card {
-        Column(Modifier.padding(16.dp)) {
-            Text(stringResource(R.string.compress_queue_title), style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(8.dp))
-            val running = state.running
-            when {
-                running != null -> {
-                    Text(running.displayName, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val fraction = state.progress.fraction.takeIf { state.progress.jobId == running.id }
-                    if (fraction != null) {
-                        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
-                    } else {
-                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
-                    }
+private fun QueueCard(state: CompressUiState, vm: CompressViewModel, modifier: Modifier = Modifier) {
+    AppCard(modifier.animateContentSize()) {
+        Text(stringResource(R.string.compress_queue_title), style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(Spacing.s))
+        val running = state.running
+        when {
+            running != null -> {
+                Text(running.displayName, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val fraction = state.progress.fraction.takeIf { state.progress.jobId == running.id }
+                if (fraction != null) {
+                    val shown by animateFloatAsState(fraction, label = "compress progress")
+                    LinearProgressIndicator(
+                        progress = { shown },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.s),
+                        strokeCap = StrokeCap.Round,
+                    )
+                } else {
+                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = Spacing.s), strokeCap = StrokeCap.Round)
                 }
-                state.queueMode == QueueMode.PAUSED -> Text(stringResource(R.string.compress_queue_paused), style = MaterialTheme.typography.bodyMedium)
-                state.queueMode == QueueMode.LOW_SPACE -> Text(
-                    stringResource(R.string.compress_queue_low_space),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-                else -> Text(stringResource(R.string.compress_queue_waiting), style = MaterialTheme.typography.bodyMedium)
             }
-            if (state.queued > 0) {
-                Text(
-                    pluralStringResource(R.plurals.compress_queue_waiting_count, state.queued, NumberFormat.getIntegerInstance().format(state.queued)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            state.queueMode == QueueMode.PAUSED -> Text(stringResource(R.string.compress_queue_paused), style = MaterialTheme.typography.bodyMedium)
+            state.queueMode == QueueMode.LOW_SPACE -> Text(
+                stringResource(R.string.compress_queue_low_space),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.appColors.destructive,
+            )
+            else -> Text(stringResource(R.string.compress_queue_waiting), style = MaterialTheme.typography.bodyMedium)
+        }
+        if (state.queued > 0) {
             Text(
-                stringResource(R.string.compress_queue_safety),
+                pluralStringResource(R.plurals.compress_queue_waiting_count, state.queued, NumberFormat.getIntegerInstance().format(state.queued)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
             )
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = vm::cancel, enabled = state.queueActive) { Text(stringResource(R.string.action_cancel)) }
-                val paused = state.queueMode == QueueMode.PAUSED || state.queueMode == QueueMode.LOW_SPACE
-                if (paused) {
-                    TextButton(onClick = vm::resume, enabled = state.queued > 0) { Text(stringResource(R.string.compress_action_resume)) }
-                } else {
-                    TextButton(onClick = vm::pause, enabled = state.queueActive) { Text(stringResource(R.string.compress_action_pause)) }
-                }
+        }
+        Text(
+            stringResource(R.string.compress_queue_safety),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = Spacing.xs),
+        )
+        FlowRow(
+            Modifier.fillMaxWidth().padding(top = Spacing.s),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End),
+        ) {
+            TextButton(onClick = vm::cancel, enabled = state.queueActive) { Text(stringResource(R.string.action_cancel)) }
+            val paused = state.queueMode == QueueMode.PAUSED || state.queueMode == QueueMode.LOW_SPACE
+            if (paused) {
+                FilledTonalButton(onClick = vm::resume, enabled = state.queued > 0) { Text(stringResource(R.string.compress_action_resume)) }
+            } else {
+                FilledTonalButton(onClick = vm::pause, enabled = state.queueActive) { Text(stringResource(R.string.compress_action_pause)) }
             }
         }
     }
 }
 
+/** Compressed copies are verified; the originals wait for one confirmation to go to the system trash. */
 @Composable
-private fun OriginalsCard(state: CompressUiState, vm: CompressViewModel) {
+private fun OriginalsCard(state: CompressUiState, vm: CompressViewModel, modifier: Modifier = Modifier) {
     val waiting = state.awaitingTrash
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-        Column(Modifier.padding(16.dp)) {
-            Text(
-                pluralStringResource(
-                    R.plurals.compress_originals_waiting,
-                    waiting.size,
-                    NumberFormat.getIntegerInstance().format(waiting.size),
-                    formatSize(waiting.sumOf { it.savedBytes ?: 0L }),
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Spacer(Modifier.height(8.dp))
-            Button(onClick = vm::moveOriginalsToTrash, enabled = !state.trashing, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.compress_trash_originals))
-            }
-        }
+    AppCard(modifier, containerColor = MaterialTheme.colorScheme.primaryContainer) {
+        AnimatedSizeText(
+            waiting.sumOf { it.savedBytes ?: 0L },
+            style = MaterialTheme.typography.numberLarge,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+        Spacer(Modifier.height(Spacing.xs))
+        Text(
+            pluralStringResource(
+                R.plurals.compress_originals_waiting,
+                waiting.size,
+                NumberFormat.getIntegerInstance().format(waiting.size),
+                formatSize(waiting.sumOf { it.savedBytes ?: 0L }),
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+        Spacer(Modifier.height(Spacing.m))
+        DestructiveButton(
+            text = stringResource(R.string.compress_trash_originals),
+            onClick = vm::moveOriginalsToTrash,
+            enabled = !state.trashing,
+        )
     }
 }
 
 private fun LazyListScope.results(state: CompressUiState, vm: CompressViewModel) {
-    item(key = "results-header") {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.compress_results_title), style = MaterialTheme.typography.titleMedium)
-                if (state.savedTotal > 0) {
-                    Text(
-                        stringResource(R.string.compress_results_saved, formatSize(state.savedTotal)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            TextButton(onClick = vm::clearFinished) { Text(stringResource(R.string.compress_clear_finished)) }
+    if (state.savedTotal > 0) {
+        item(key = "results-saved") {
+            StatCard(
+                label = stringResource(R.string.compress_saved_label),
+                value = formatSize(state.savedTotal),
+                supporting = stringResource(R.string.compress_results_saved, formatSize(state.savedTotal)),
+                valueColor = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.fillMaxWidth().animateItem(),
+            )
         }
     }
-    items(state.finished, key = { "job-${it.id}" }) { job -> ResultRow(job) }
+    item(key = "results-header") {
+        SectionHeader(
+            stringResource(R.string.compress_results_title),
+            action = { TextButton(onClick = vm::clearFinished) { Text(stringResource(R.string.compress_clear_finished)) } },
+            modifier = Modifier.animateItem(),
+        )
+    }
+    items(state.finished, key = { "job-${it.id}" }) { job -> ResultRow(job, Modifier.animateItem()) }
 }
 
 @Composable
-private fun ResultRow(job: CompressJobEntity) {
-    Column(Modifier.fillMaxWidth()) {
-        Text(job.displayName, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun ResultRow(job: CompressJobEntity, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().padding(horizontal = Spacing.xs)) {
+        Text(job.displayName, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         val detail = when (job.state) {
             JobState.DONE -> stringResource(
                 R.string.compress_result_done,
@@ -315,23 +357,27 @@ private fun ResultRow(job: CompressJobEntity) {
         Text(
             detail,
             style = MaterialTheme.typography.bodySmall,
-            color = if (job.state == JobState.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (job.state == JobState.FAILED) MaterialTheme.appColors.destructive else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
 
 @Composable
-private fun PresetsCard(state: CompressUiState, vm: CompressViewModel) {
-    Card {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.compress_presets_title), style = MaterialTheme.typography.titleMedium)
+private fun PresetsCard(state: CompressUiState, vm: CompressViewModel, modifier: Modifier = Modifier) {
+    AppCard(modifier) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            Text(
+                stringResource(R.string.compress_presets_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() },
+            )
             Text(stringResource(R.string.compress_video_quality), style = MaterialTheme.typography.labelLarge)
-            ChipRow(VideoPreset.entries, { it == state.settings.videoPreset }, { stringResource(videoPresetLabel(it)) }, vm::setVideoPreset)
+            ChipRow(VideoPreset.entries, state.settings.videoPreset, vm::setVideoPreset, { stringResource(videoPresetLabel(it)) })
             Text(stringResource(videoPresetBody(state.settings.videoPreset)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(stringResource(R.string.compress_photo_quality), style = MaterialTheme.typography.labelLarge)
-            ChipRow(PhotoPreset.entries, { it == state.settings.photoPreset }, { stringResource(photoPresetLabel(it)) }, vm::setPhotoPreset)
+            ChipRow(PhotoPreset.entries, state.settings.photoPreset, vm::setPhotoPreset, { stringResource(photoPresetLabel(it)) })
             Text(stringResource(R.string.compress_photo_max), style = MaterialTheme.typography.labelLarge)
-            ChipRow(PhotoMaxDimension.entries, { it == state.settings.photoMaxDimension }, { photoMaxLabel(it) }, vm::setPhotoMax)
+            ChipRow(PhotoMaxDimension.entries, state.settings.photoMaxDimension, vm::setPhotoMax, { photoMaxLabel(it) })
             Text(
                 stringResource(if (state.settings.originals == OriginalHandling.TRASH) R.string.compress_originals_note_trash else R.string.compress_originals_note_keep),
                 style = MaterialTheme.typography.bodySmall,
@@ -341,16 +387,9 @@ private fun PresetsCard(state: CompressUiState, vm: CompressViewModel) {
     }
 }
 
-@Composable
-private fun <T> ChipRow(options: List<T>, selected: (T) -> Boolean, label: @Composable (T) -> String, onClick: (T) -> Unit) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(options) { option -> FilterChip(selected = selected(option), onClick = { onClick(option) }, label = { Text(label(option)) }) }
-    }
-}
-
 private fun LazyListScope.candidates(state: CompressUiState, vm: CompressViewModel) {
     item(key = "tabs") {
-        Column {
+        Column(Modifier.animateItem()) {
             state.handedOver?.let { count ->
                 Text(
                     pluralStringResource(R.plurals.compress_handed_over, count, NumberFormat.getIntegerInstance().format(count)) +
@@ -361,10 +400,10 @@ private fun LazyListScope.candidates(state: CompressUiState, vm: CompressViewMod
                         },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp),
+                    modifier = Modifier.padding(bottom = Spacing.s),
                 )
             }
-            PrimaryTabRow(selectedTabIndex = state.tab.ordinal) {
+            PrimaryTabRow(selectedTabIndex = state.tab.ordinal, containerColor = MaterialTheme.colorScheme.surface) {
                 Tab(selected = state.tab == CompressTab.VIDEOS, onClick = { vm.setTab(CompressTab.VIDEOS) }, text = {
                     Text(stringResource(R.string.compress_tab_videos, NumberFormat.getIntegerInstance().format(state.videos.size)))
                 })
@@ -372,7 +411,7 @@ private fun LazyListScope.candidates(state: CompressUiState, vm: CompressViewMod
                     Text(stringResource(R.string.compress_tab_photos, NumberFormat.getIntegerInstance().format(state.photos.size)))
                 })
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.End)) {
                 if (state.selected.isNotEmpty()) TextButton(onClick = vm::clearSelection) { Text(stringResource(R.string.review_select_none)) }
                 TextButton(onClick = vm::selectAllInTab, enabled = state.candidates.isNotEmpty()) { Text(stringResource(R.string.review_select_all)) }
             }
@@ -380,35 +419,47 @@ private fun LazyListScope.candidates(state: CompressUiState, vm: CompressViewMod
     }
     if (state.candidates.isEmpty()) {
         item(key = "empty") {
-            Text(
-                stringResource(R.string.compress_no_candidates),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(vertical = 24.dp),
-            )
+            CenteredMessage(stringResource(R.string.compress_no_candidates), Modifier.animateItem())
         }
     }
     items(state.candidates, key = { "c-${it.item.id}" }) { candidate ->
-        CandidateRow(candidate, selected = candidate.item.id in state.selected, onToggle = { vm.toggle(candidate.item.id) })
+        CandidateRow(
+            candidate,
+            selected = candidate.item.id in state.selected,
+            onToggle = { vm.toggle(candidate.item.id) },
+            modifier = Modifier.animateItem(),
+        )
     }
 }
 
+/** A candidate: the saving is the headline, size before and after below it. The whole row toggles. */
 @Composable
-private fun CandidateRow(candidate: Candidate, selected: Boolean, onToggle: () -> Unit) {
+private fun CandidateRow(candidate: Candidate, selected: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val item = candidate.item
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onToggle).padding(vertical = 4.dp),
+        modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else Color.Transparent)
+            .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onToggle() })
+            .padding(vertical = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked = selected, onCheckedChange = { onToggle() })
+        Checkbox(checked = selected, onCheckedChange = null, modifier = Modifier.padding(horizontal = Spacing.m))
         AsyncImage(
             model = MediaThumbnail(item.uri),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)),
+            modifier = Modifier.size(56.dp).clip(MaterialTheme.shapes.small),
         )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
+        Spacer(Modifier.width(Spacing.m))
+        Column(Modifier.weight(1f).padding(end = Spacing.s)) {
             Text(item.displayName, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                stringResource(R.string.compress_saving, formatSize(candidate.savingBytes)),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
             val extra = if (item.type == MediaType.VIDEO) {
                 listOfNotNull(item.durationMillis?.let { DurationFormat.format(it) }, item.height?.let { h -> item.width?.let { w -> "${minOf(w, h)}p" } })
             } else {
@@ -420,11 +471,6 @@ private fun CandidateRow(candidate: Candidate, selected: Boolean, onToggle: () -
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Text(
-            stringResource(R.string.compress_saving, formatSize(candidate.savingBytes)),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-        )
     }
 }
 

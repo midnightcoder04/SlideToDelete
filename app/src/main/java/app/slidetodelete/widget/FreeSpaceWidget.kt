@@ -7,9 +7,11 @@ import androidx.glance.Button
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
+import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
@@ -54,6 +56,9 @@ import javax.inject.Singleton
  */
 class FreeSpaceWidget : GlanceAppWidget() {
 
+    // Exact size so the content can drop lines that would not fit (large font sizes in a small cell).
+    override val sizeMode: SizeMode = SizeMode.Exact
+
     @EntryPoint
     @InstallIn(SingletonComponent::class)
     interface Dependencies {
@@ -71,9 +76,18 @@ class FreeSpaceWidget : GlanceAppWidget() {
         }
     }
 
+    /**
+     * Free space first, then the goal, then the button, each only when the widget is tall enough for it at the
+     * current font size (the whole widget opens the app anyway, so dropping the button loses nothing). Text wraps
+     * to at most two lines instead of being cut mid-line.
+     */
     @Composable
     private fun WidgetContent(context: Context, storage: DeviceStorage, goal: GoalProgress?) {
         val open = actionStartActivity(MainActivity.openIntent(context, MainActivity.OPEN_SWIPE))
+        val fontScale = context.resources.configuration.fontScale.coerceAtLeast(1f)
+        val height = LocalSize.current.height.value
+        val showGoal = goal != null && height >= GOAL_MIN_HEIGHT_DP * fontScale
+        val showButton = height >= BUTTON_MIN_HEIGHT_DP * fontScale + (if (showGoal) GOAL_EXTRA_DP * fontScale else 0f)
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
@@ -86,8 +100,9 @@ class FreeSpaceWidget : GlanceAppWidget() {
             Text(
                 context.getString(R.string.widget_free, formatSize(context.resources, storage.freeBytes)),
                 style = TextStyle(color = GlanceTheme.colors.onSurface, fontWeight = FontWeight.Bold),
+                maxLines = 2,
             )
-            if (goal != null) {
+            if (showGoal && goal != null) {
                 Spacer(GlanceModifier.height(6.dp))
                 Text(
                     if (goal.complete) {
@@ -100,7 +115,7 @@ class FreeSpaceWidget : GlanceAppWidget() {
                         )
                     },
                     style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant),
-                    maxLines = 1,
+                    maxLines = 2,
                 )
                 Spacer(GlanceModifier.height(4.dp))
                 LinearProgressIndicator(
@@ -110,9 +125,18 @@ class FreeSpaceWidget : GlanceAppWidget() {
                     backgroundColor = GlanceTheme.colors.surfaceVariant,
                 )
             }
-            Spacer(GlanceModifier.height(8.dp))
-            Button(text = context.getString(R.string.widget_start_swiping), onClick = open)
+            if (showButton) {
+                Spacer(GlanceModifier.height(8.dp))
+                Button(text = context.getString(R.string.widget_start_swiping), onClick = open, maxLines = 1)
+            }
         }
+    }
+
+    private companion object {
+        /** Rough heights (dp at font scale 1) that each part needs, padding included. */
+        const val GOAL_MIN_HEIGHT_DP = 80f
+        const val BUTTON_MIN_HEIGHT_DP = 96f
+        const val GOAL_EXTRA_DP = 40f
     }
 }
 

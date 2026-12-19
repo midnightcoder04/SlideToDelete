@@ -2,7 +2,6 @@ package app.slidetodelete.feature.browse
 
 import android.os.SystemClock
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
@@ -23,7 +22,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -48,6 +46,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,6 +59,9 @@ import app.slidetodelete.data.browse.Selection
 import app.slidetodelete.data.media.MediaItem
 import app.slidetodelete.data.media.MediaType
 import app.slidetodelete.feature.swipe.formatMonth
+import app.slidetodelete.ui.components.SelectableMediaTile
+import app.slidetodelete.ui.components.SelectionMark
+import app.slidetodelete.ui.components.TileBadge
 import app.slidetodelete.ui.components.formatSize
 import app.slidetodelete.ui.theme.SwipeDeleteColor
 import app.slidetodelete.ui.theme.SwipeKeepColor
@@ -200,6 +202,7 @@ fun BrowseGrid(
                             // The release that ends a long press also reaches the cell's clickable.
                             if (longPress.swallowsClick()) return@onClick
                             if (selecting) {
+                                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                 onSelectionChange(selection.toggle(entry.item.id, entry.item.sizeBytes))
                             } else {
                                 onOpen(entry.item)
@@ -275,58 +278,47 @@ fun groupLabel(group: GroupKey): String = when (group) {
 
 @Composable
 private fun GroupHeader(group: GroupKey, modifier: Modifier = Modifier, pinned: Boolean = false) {
-    Surface(modifier, tonalElevation = if (pinned) 3.dp else 0.dp) {
+    Surface(modifier, color = if (pinned) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface) {
         Text(
             groupLabel(group),
             style = MaterialTheme.typography.titleSmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .semantics { heading() },
         )
     }
 }
 
+/**
+ * A grid cell: the shared [SelectableMediaTile] with square corners (dense grid). Size and duration are shown
+ * only when cells are big enough ([showBadges]); videos always get the play mark.
+ */
 @Composable
 private fun GridCell(entry: BrowseEntry.Item, selecting: Boolean, selected: Boolean, showBadges: Boolean, modifier: Modifier = Modifier) {
     val item = entry.item
-    val shape = RoundedCornerShape(if (selected) 12.dp else 0.dp)
-    Box(modifier.aspectRatio(1f).background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)) {
-        AsyncImage(
-            model = MediaThumbnail(item.uri),
-            contentDescription = item.displayName,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(if (selected) 8.dp else 0.dp)
-                .clip(shape)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-        )
-        if (selecting) {
-            SelectionMark(selected, Modifier.align(Alignment.TopStart).padding(4.dp))
-        }
-        DecisionBadges(entry, Modifier.align(Alignment.TopEnd).padding(4.dp))
-        if (showBadges || item.type == MediaType.VIDEO) {
-            Row(
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.45f))
-                    .padding(horizontal = 4.dp, vertical = 1.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (item.type == MediaType.VIDEO) {
-                    Icon(painterResource(R.drawable.ic_play), contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
-                    if (showBadges && item.durationMillis != null) {
-                        Text(DurationFormat.format(item.durationMillis), color = Color.White, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                if (showBadges) {
-                    Text(formatSize(item.sizeBytes), color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                }
-            }
-        }
+    val caption = if (showBadges) {
+        val duration = item.durationMillis?.takeIf { item.type == MediaType.VIDEO }?.let(DurationFormat::format)
+        listOfNotNull(duration, formatSize(item.sizeBytes)).joinToString(" · ")
+    } else {
+        null
     }
+    SelectableMediaTile(
+        thumbnailUri = item.uri,
+        contentDescription = item.displayName,
+        selected = selected,
+        showMark = selecting,
+        cornerRadius = 0.dp,
+        caption = caption,
+        isVideo = item.type == MediaType.VIDEO,
+        topEnd = if (entry.isKept || entry.isStaged) {
+            { DecisionBadges(entry, Modifier.align(Alignment.TopEnd).padding(4.dp)) }
+        } else {
+            null
+        },
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -339,14 +331,14 @@ private fun ListRow(entry: BrowseEntry.Item, selecting: Boolean, selected: Boole
         modifier
             .fillMaxWidth()
             .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (selecting) {
-            SelectionMark(selected)
+            SelectionMark(selected, MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(8.dp))
         }
-        Box(Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+        Box(Modifier.size(56.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceVariant)) {
             AsyncImage(model = MediaThumbnail(item.uri), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             if (item.type == MediaType.VIDEO) {
                 Icon(
@@ -378,40 +370,14 @@ private fun ListRow(entry: BrowseEntry.Item, selecting: Boolean, selected: Boole
     }
 }
 
-@Composable
-private fun SelectionMark(selected: Boolean, modifier: Modifier = Modifier) {
-    Icon(
-        painterResource(if (selected) R.drawable.ic_check_circle else R.drawable.ic_circle_outline),
-        contentDescription = stringResource(if (selected) R.string.browse_cell_selected else R.string.browse_cell_unselected),
-        tint = if (selected) MaterialTheme.colorScheme.primary else Color.White,
-        modifier = modifier
-            .size(22.dp)
-            .background(if (selected) Color.White else Color.Black.copy(alpha = 0.3f), CircleShape),
-    )
-}
-
 /** Small marks for items already kept (green check) or staged for deletion (red bin). */
 @Composable
 private fun DecisionBadges(entry: BrowseEntry.Item, modifier: Modifier = Modifier) {
     if (!entry.isKept && !entry.isStaged) return
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        if (entry.isStaged) Badge(R.drawable.ic_delete, R.string.browse_badge_staged, SwipeDeleteColor)
-        if (entry.isKept) Badge(R.drawable.ic_check, R.string.browse_badge_kept, SwipeKeepColor)
+        if (entry.isStaged) TileBadge(R.drawable.ic_delete, stringResource(R.string.browse_badge_staged), SwipeDeleteColor)
+        if (entry.isKept) TileBadge(R.drawable.ic_check, stringResource(R.string.browse_badge_kept), SwipeKeepColor)
     }
-}
-
-@Composable
-private fun Badge(icon: Int, label: Int, color: Color) {
-    Icon(
-        painterResource(icon),
-        contentDescription = stringResource(label),
-        tint = Color.White,
-        modifier = Modifier
-            .size(18.dp)
-            .background(color, CircleShape)
-            .border(1.dp, Color.White, CircleShape)
-            .padding(2.dp),
-    )
 }
 
 private val AUTO_SCROLL_EDGE = 64.dp

@@ -1,27 +1,24 @@
 package app.slidetodelete.feature.smart
 
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -29,10 +26,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,10 +35,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -57,8 +57,18 @@ import app.slidetodelete.data.smart.SmartCard
 import app.slidetodelete.flavor.FlavorUi
 import app.slidetodelete.navigation.AppRoute
 import app.slidetodelete.ui.access.rememberFolderPicker
+import app.slidetodelete.ui.components.AccessPrompt
+import app.slidetodelete.ui.components.AppInsets
+import app.slidetodelete.ui.components.AppTopBar
+import app.slidetodelete.ui.components.BottomActionBar
+import app.slidetodelete.ui.components.CenteredMessage
+import app.slidetodelete.ui.components.ChipRow
+import app.slidetodelete.ui.components.DestructiveButton
 import app.slidetodelete.ui.components.formatItemCount
 import app.slidetodelete.ui.components.formatSize
+import app.slidetodelete.ui.components.listPadding
+import app.slidetodelete.ui.theme.Spacing
+import app.slidetodelete.ui.theme.appColors
 import java.text.NumberFormat
 
 @Composable
@@ -115,14 +125,11 @@ private fun FilesCleanupScreen(
     val folders = state.card == SmartCard.EMPTY_FOLDERS
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
+        contentWindowInsets = AppInsets.content,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(state.card.titleRes())) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.action_back))
-                    }
-                },
+            AppTopBar(
+                title = stringResource(state.card.titleRes()),
+                onBack = onBack,
                 actions = {
                     if (state.visibleKeys.isNotEmpty()) {
                         val all = state.selected.size == state.visibleKeys.size
@@ -134,28 +141,33 @@ private fun FilesCleanupScreen(
             )
         },
         bottomBar = {
-            if (state.visibleKeys.isNotEmpty()) {
-                Surface(tonalElevation = 3.dp) {
-                    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)) {
-                        Text(
-                            stringResource(R.string.smart_selected_summary, formatItemCount(state.selected.size), formatSize(state.selectedBytes)),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Button(
-                            onClick = if (folders) vm::requestRemoveFolders else vm::stageSelected,
-                            enabled = !state.busy && state.selected.isNotEmpty(),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(stringResource(if (folders) R.string.files_remove_folders else R.string.smart_stage_selected))
-                        }
-                    }
+            AnimatedVisibility(
+                visible = state.visibleKeys.isNotEmpty(),
+                enter = slideInVertically { it },
+                exit = slideOutVertically { it },
+            ) {
+                BottomActionBar {
+                    Text(
+                        stringResource(R.string.smart_selected_summary, formatItemCount(state.selected.size), formatSize(state.selectedBytes)),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        stringResource(if (folders) R.string.files_remove_folders_note else R.string.smart_review_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    DestructiveButton(
+                        text = stringResource(if (folders) R.string.files_remove_folders else R.string.smart_stage_selected),
+                        onClick = if (folders) vm::requestRemoveFolders else vm::stageSelected,
+                        enabled = !state.busy && state.selected.isNotEmpty(),
+                    )
                 }
             }
         },
     ) { padding ->
         LazyColumn(
-            contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 12.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = listPadding(padding, horizontal = 0.dp, top = 0.dp, bottom = Spacing.m),
         ) {
             item(key = "header") { Header(state, vm, onPickFolder, onAllFiles) }
             if (folders) {
@@ -166,6 +178,7 @@ private fun FilesCleanupScreen(
                         selected = dir.path in state.selected,
                         enabled = !state.busy,
                         onClick = { vm.toggle(dir.path) },
+                        modifier = Modifier.animateItem(),
                     )
                 }
             } else {
@@ -180,16 +193,13 @@ private fun FilesCleanupScreen(
                         selected = row.entry.location in state.selected,
                         enabled = !state.busy,
                         onClick = { vm.toggle(row.entry.location) },
+                        modifier = Modifier.animateItem(),
                     )
                 }
             }
             if (state.scanned && !state.scanning && state.visibleKeys.isEmpty()) {
                 item(key = "empty") {
-                    Text(
-                        stringResource(R.string.smart_empty_result),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(24.dp),
-                    )
+                    CenteredMessage(stringResource(R.string.smart_empty_result), Modifier.animateItem())
                 }
             }
         }
@@ -203,7 +213,7 @@ private fun FilesCleanupScreen(
             text = { Text(stringResource(R.string.files_remove_folders_body)) },
             confirmButton = {
                 TextButton(onClick = vm::confirmRemoveFolders) {
-                    Text(stringResource(R.string.files_remove_folders_action), color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.files_remove_folders_action), color = MaterialTheme.appColors.destructive)
                 }
             },
             dismissButton = { TextButton(onClick = vm::dismissRemove) { Text(stringResource(R.string.action_cancel)) } },
@@ -213,34 +223,38 @@ private fun FilesCleanupScreen(
 
 @Composable
 private fun Header(state: FilesCleanupUiState, vm: FilesCleanupViewModel, onPickFolder: () -> Unit, onAllFiles: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.s),
+        verticalArrangement = Arrangement.spacedBy(Spacing.s),
+    ) {
         val folders = state.card == SmartCard.EMPTY_FOLDERS
         if (folders && state.mode != FileAccessMode.ALL_FILES) {
             FlavorUi.AllFilesPrompt(onAllFiles)
             return@Column
         }
         if (!folders && state.mode == FileAccessMode.NONE) {
-            Text(stringResource(R.string.files_no_access_title), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.files_no_access_body), style = MaterialTheme.typography.bodyMedium)
-            Text(
-                stringResource(R.string.files_picker_limits),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            AccessPrompt(
+                title = stringResource(R.string.files_no_access_title),
+                body = stringResource(R.string.files_no_access_body) + "\n\n" + stringResource(R.string.files_picker_limits),
+                actionLabel = stringResource(R.string.smart_choose_folder),
+                onAction = onPickFolder,
+                icon = R.drawable.ic_folder,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onPickFolder) { Text(stringResource(R.string.smart_choose_folder)) }
-                if (state.allFilesSupported) FlavorUi.AllFilesPrompt(onAllFiles)
-            }
+            if (state.allFilesSupported) FlavorUi.AllFilesPrompt(onAllFiles)
             return@Column
         }
         if (state.scanning) {
-            Text(stringResource(R.string.smart_card_scanning), style = MaterialTheme.typography.bodyMedium)
-            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(
+                stringResource(R.string.smart_card_scanning),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            LinearProgressIndicator(Modifier.fillMaxWidth(), strokeCap = StrokeCap.Round)
             if (!folders && state.scannedCount > 0) {
                 Text(formatItemCount(state.scannedCount), style = MaterialTheme.typography.bodySmall)
             }
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 OutlinedButton(onClick = vm::scan) { Text(stringResource(R.string.files_scan_again)) }
                 if (!folders && state.mode == FileAccessMode.FOLDERS) {
                     OutlinedButton(onClick = onPickFolder) { Text(stringResource(R.string.settings_folders_add)) }
@@ -248,7 +262,11 @@ private fun Header(state: FilesCleanupUiState, vm: FilesCleanupViewModel, onPick
             }
         }
         if (folders) {
-            Text(stringResource(R.string.files_empty_folders_hint), style = MaterialTheme.typography.bodySmall)
+            Text(
+                stringResource(R.string.files_empty_folders_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             return@Column
         }
         if (state.mode == FileAccessMode.FOLDERS) {
@@ -259,57 +277,61 @@ private fun Header(state: FilesCleanupUiState, vm: FilesCleanupViewModel, onPick
             )
         }
         if (state.truncated) Text(stringResource(R.string.files_truncated), style = MaterialTheme.typography.bodySmall)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(DOWNLOAD_TABS) { tab ->
+        ChipRow(
+            options = DOWNLOAD_TABS,
+            selected = state.tab,
+            onSelect = vm::setTab,
+            label = { tab ->
                 val count = state.tabCounts[tab]
-                FilterChip(
-                    selected = tab == state.tab,
-                    onClick = { vm.setTab(tab) },
-                    label = { Text(stringResource(tab.labelRes()) + (count?.let { " ($it)" } ?: "")) },
-                )
-            }
-        }
+                stringResource(tab.labelRes()) + (count?.let { " ($it)" } ?: "")
+            },
+        )
         if (state.tab == DownloadCategory.OLD) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(AgePreset.entries) { preset ->
-                    FilterChip(selected = preset == state.agePreset, onClick = { vm.setAgePreset(preset) }, label = { Text(stringResource(preset.labelRes())) })
-                }
-            }
+            ChipRow(
+                options = AgePreset.entries,
+                selected = state.agePreset,
+                onSelect = vm::setAgePreset,
+                label = { stringResource(it.labelRes()) },
+            )
         }
         Text(
             stringResource(state.tab.hintRes()),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Text(
-            stringResource(R.string.smart_review_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
+/** A file or folder with a checkbox; the whole row toggles and reads as one checkbox to TalkBack. */
 @Composable
-private fun SelectRow(title: String, subtitle: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun SelectRow(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .toggleable(value = selected, enabled = enabled, role = Role.Checkbox, onValueChange = { onClick() })
+            .background(if (selected) MaterialTheme.appColors.destructiveContainer.copy(alpha = 0.35f) else Color.Transparent)
+            .padding(horizontal = Spacing.screen, vertical = Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.width(8.dp))
-        Checkbox(checked = selected, onCheckedChange = { onClick() }, enabled = enabled)
+        Spacer(Modifier.width(Spacing.s))
+        Checkbox(checked = selected, onCheckedChange = null, enabled = enabled)
     }
 }
 

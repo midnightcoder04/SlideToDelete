@@ -2,6 +2,7 @@ package app.slidetodelete.feature.home
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -12,15 +13,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,13 +36,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.slidetodelete.R
 import app.slidetodelete.data.stats.GoalMath
 import app.slidetodelete.data.stats.GoalProgress
+import app.slidetodelete.ui.components.AppCard
 import app.slidetodelete.ui.components.formatSize
+import app.slidetodelete.ui.theme.Spacing
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -50,14 +54,15 @@ import kotlin.random.Random
 /** No goal yet: a quiet invitation to set one. */
 @Composable
 fun SetGoalCard(onSetGoal: () -> Unit) {
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    AppCard(contentPadding = PaddingValues(start = Spacing.card, end = Spacing.s, top = Spacing.m, bottom = Spacing.m)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(R.string.goal_invite),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onSetGoal) { Text(stringResource(R.string.goal_set)) }
+            Spacer(Modifier.width(Spacing.s))
+            FilledTonalButton(onClick = onSetGoal) { Text(stringResource(R.string.goal_set)) }
         }
     }
 }
@@ -66,37 +71,38 @@ fun SetGoalCard(onSetGoal: () -> Unit) {
 @Composable
 fun GoalCard(progress: GoalProgress, onNewGoal: () -> Unit, onClear: () -> Unit, onCelebrated: () -> Unit) {
     val complete = progress.complete
-    Card(
-        Modifier.fillMaxWidth(),
-        colors = if (complete) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer) else CardDefaults.cardColors(),
-    ) {
-        Box {
-            Column(Modifier.padding(16.dp)) {
-                Text(
-                    stringResource(if (complete) R.string.goal_done_title else R.string.goal_title, formatSize(progress.goal.targetBytes)),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Spacer(Modifier.height(8.dp))
-                LinearProgressIndicator(progress = { progress.fraction }, modifier = Modifier.fillMaxWidth().height(8.dp))
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    if (complete) {
-                        stringResource(R.string.goal_done_body, formatSize(progress.freedBytes))
-                    } else {
-                        stringResource(R.string.goal_progress, formatSize(progress.freedBytes), formatSize(progress.remainingBytes))
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onClear) { Text(stringResource(R.string.goal_clear)) }
-                    TextButton(onClick = onNewGoal) {
-                        Text(stringResource(if (complete) R.string.goal_new else R.string.goal_change))
-                    }
+    val shown by animateFloatAsState(progress.fraction, tween(900), label = "goal")
+    Box {
+        AppCard(containerColor = if (complete) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow) {
+            Text(
+                stringResource(if (complete) R.string.goal_done_title else R.string.goal_title, formatSize(progress.goal.targetBytes)),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(Modifier.height(Spacing.m))
+            LinearProgressIndicator(
+                progress = { shown },
+                modifier = Modifier.fillMaxWidth().height(10.dp),
+                strokeCap = StrokeCap.Round,
+                gapSize = 4.dp,
+            )
+            Spacer(Modifier.height(Spacing.s))
+            Text(
+                if (complete) {
+                    stringResource(R.string.goal_done_body, formatSize(progress.freedBytes))
+                } else {
+                    stringResource(R.string.goal_progress, formatSize(progress.freedBytes), formatSize(progress.remainingBytes))
+                },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.End)) {
+                TextButton(onClick = onClear) { Text(stringResource(R.string.goal_clear)) }
+                TextButton(onClick = onNewGoal) {
+                    Text(stringResource(if (complete) R.string.goal_new else R.string.goal_change))
                 }
             }
-            if (complete && !progress.goal.celebrated) {
-                Confetti(onFinished = onCelebrated, modifier = Modifier.matchParentSize())
-            }
+        }
+        if (complete && !progress.goal.celebrated) {
+            Confetti(onFinished = onCelebrated, modifier = Modifier.matchParentSize())
         }
     }
 }

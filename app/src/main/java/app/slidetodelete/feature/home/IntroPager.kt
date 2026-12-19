@@ -14,15 +14,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -46,6 +47,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -53,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import app.slidetodelete.R
 import app.slidetodelete.feature.swipe.SwipeHintRows
 import app.slidetodelete.ui.theme.SlideToDeleteTheme
+import app.slidetodelete.ui.theme.Spacing
 import app.slidetodelete.ui.theme.SwipeDeleteColor
 import app.slidetodelete.ui.theme.SwipeKeepColor
 import app.slidetodelete.ui.theme.SwipeLaterColor
@@ -87,7 +90,7 @@ fun IntroPager(onDone: () -> Unit, modifier: Modifier = Modifier, doneLabel: Int
                 Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                    .padding(horizontal = Spacing.xl, vertical = Spacing.l),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -107,10 +110,20 @@ fun IntroPager(onDone: () -> Unit, modifier: Modifier = Modifier, doneLabel: Int
                         }
                     }
                 }
-                Spacer(Modifier.height(24.dp))
-                Text(stringResource(page.title), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(12.dp))
-                Text(stringResource(page.body), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(Spacing.xl))
+                Text(
+                    stringResource(page.title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Spacer(Modifier.height(Spacing.m))
+                Text(
+                    stringResource(page.body),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
             }
         }
         val position = stringResource(R.string.intro_page_position, pager.currentPage + 1, PAGES.size)
@@ -169,32 +182,42 @@ private fun SwipeDemoCard(animate: Boolean) {
             }
         }
     }
-    Box(Modifier.size(width = 220.dp, height = 170.dp), contentAlignment = Alignment.Center) {
+    // Sized by its content, not fixed: the card grows when the label is bigger (large font sizes) and the stage
+    // leaves room for the card to travel.
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 170.dp)
+            .padding(vertical = Spacing.s),
+        contentAlignment = Alignment.Center,
+    ) {
         Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shadowElevation = 4.dp,
             modifier = Modifier
-                .size(width = 120.dp, height = 150.dp)
+                .widthIn(min = 120.dp, max = 220.dp)
+                .heightIn(min = 150.dp)
                 .graphicsLayer {
                     translationX = x.value
                     translationY = y.value
                     rotationZ = x.value / travel * 12f
                 },
         ) {
-            Box(contentAlignment = Alignment.Center) {
+            Box(Modifier.padding(Spacing.s), contentAlignment = Alignment.Center) {
                 val current = label
                 if (current != null) {
-                    Surface(shape = RoundedCornerShape(8.dp), color = current.second) {
+                    Surface(shape = MaterialTheme.shapes.small, color = current.second) {
                         Text(
                             stringResource(current.first),
                             color = Color.White,
                             style = MaterialTheme.typography.labelLarge,
+                            textAlign = TextAlign.Center,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         )
                     }
                 } else {
-                    Box(Modifier.width(64.dp).height(48.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.outlineVariant))
+                    Box(Modifier.width(64.dp).height(48.dp).clip(MaterialTheme.shapes.extraSmall).background(MaterialTheme.colorScheme.outlineVariant))
                 }
             }
         }

@@ -5,7 +5,6 @@
     <!-- Common -->
     <string name="action_back">Back</string>
     <string name="action_settings">Settings</string>
-    <string name="coming_soon">Coming soon</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_close">Close</string>
     <string name="action_done">Done</string>
@@ -45,21 +44,17 @@
 
     <string name="home_storage_title">Phone storage</string>
     <string name="home_storage_used">%1$s used of %2$s</string>
-    <string name="home_storage_free">%1$s free</string>
     <string name="home_storage_loading">Reading storage</string>
 
-    <string name="home_media_title">Photos and videos</string>
     <string name="home_media_photos">Photos</string>
     <string name="home_media_videos">Videos</string>
     <string name="home_media_empty">No photos or videos found yet.</string>
-    <string name="home_media_total">%1$s in total</string>
 
     <string name="home_folders_title">Largest folders</string>
     <string name="home_folder_unknown">Unnamed folder</string>
     <string name="home_folder_details">%1$s · %2$s</string>
     <string name="home_folders_see_all">See all</string>
 
-    <string name="home_cleanup_title">Clean up</string>
 
     <!-- Quantity follows the total (%2$s). -->
     <plurals name="home_indexing_scanning">
@@ -74,9 +69,6 @@
 
     <!-- Cleanup features (later phases) -->
     <string name="feature_swipe_title">Swipe to delete</string>
-    <string name="feature_swipe_body">Go through photos and videos one by one: left to delete, right to keep.</string>
-    <string name="feature_browse_title">Browse and filter</string>
-    <string name="feature_browse_body">Find big, old or long items by size, date, folder and type.</string>
     <string name="feature_smart_title">Smart cleanup</string>
     <string name="feature_smart_body">Duplicates, similar shots, blurry photos, old screenshots and chat media.</string>
     <string name="feature_compress_title">Compress videos and photos</string>
@@ -151,7 +143,6 @@
 
     <!-- Review -->
     <string name="review_title">Review</string>
-    <string name="review_banner_title">Ready to free up space</string>
     <string name="review_banner_action">Review</string>
     <!-- %1$s is a size such as "1.2 GB" -->
     <string name="review_cta">Review and free %1$s</string>
@@ -311,7 +302,6 @@
     </plurals>
     <string name="browse_clear_selection">Clear selection</string>
     <string name="browse_invert_selection">Invert selection</string>
-    <string name="browse_action_stage">Stage for deletion</string>
     <string name="browse_action_keep">Keep</string>
     <string name="browse_action_share">Share</string>
     <string name="browse_share_title">Share</string>
@@ -348,11 +338,8 @@
     </plurals>
 
     <!-- Trash -->
-    <string name="trash_empty">The trash is empty.</string>
-    <string name="trash_reclaimable">%1$s can be freed</string>
     <string name="trash_summary">%1$s in the system trash</string>
     <string name="trash_restore">Restore</string>
-    <string name="trash_delete">Delete</string>
     <string name="trash_empty_action">Empty trash (%1$s)</string>
     <string name="trash_expires_today">Removed by the system today</string>
     <string name="trash_expires_unknown">No expiry date</string>
@@ -424,7 +411,6 @@
     <string name="smart_analysis_resume">Resume</string>
     <string name="smart_analysis_note">Runs on the phone only, in small batches, and pauses when the battery is low.</string>
     <!-- %1$s item count ("12 items"), %2$s size -->
-    <string name="smart_card_summary">%1$s · %2$s reclaimable</string>
     <string name="smart_card_nothing">Nothing found</string>
     <string name="smart_card_loading">Counting…</string>
     <string name="smart_card_scanning">Scanning…</string>
@@ -456,7 +442,7 @@
     <string name="smart_empty_folders_body">Folders with nothing in them.</string>
 
     <!-- Smart result views -->
-    <string name="smart_stage_selected">Stage</string>
+    <string name="smart_stage_selected">Stage for deletion</string>
     <string name="smart_keep_selected">Keep</string>
     <string name="smart_open_browse">Open in Browse</string>
     <string name="smart_swipe_these">Swipe these</string>
@@ -551,7 +537,7 @@
     <string name="files_no_access_body">SlideToDelete can only see the folders you choose. Pick a folder such as one inside Download or Documents.</string>
     <string name="files_picker_limits">Android does not let apps pick the Download folder itself, the root of storage or Android/data. Choose a folder inside them instead, for example Download/Telegram.</string>
     <string name="files_empty_folders_hint">These folders contain no files. Removing them frees no space but tidies up storage. They cannot be restored, but they held nothing.</string>
-    <string name="files_remove_folders">Remove selected</string>
+    <string name="files_remove_folders">Remove selected empty folders</string>
     <plurals name="files_remove_folders_title">
         <item quantity="one">Remove %1$s empty folder?</item>
         <item quantity="other">Remove %1$s empty folders?</item>
@@ -763,9 +749,8 @@
     <string name="apps_empty">No apps match these filters.</string>
     <!-- %1$s app size, %2$s data size, %3$s cache size -->
     <string name="apps_breakdown">App %1$s · Data %2$s (of which cache %3$s)</string>
-    <string name="apps_storage_note">Android has no direct link to another app\'s storage page: \"Clear cache or data\" opens the app\'s info page, then tap Storage &amp; cache.</string>
-    <string name="apps_storage">Clear cache or data</string>
-    <string name="apps_info">App info</string>
+    <string name="apps_storage_note">Android has no direct link to another app\'s storage page: App info opens the app\'s info page, then tap Storage &amp; cache.</string>
+    <string name="apps_info">App info, storage and cache</string>
     <string name="apps_uninstall">Uninstall</string>
     <string name="apps_used_today">Used today</string>
     <!-- %1$s number of days, %2$s date -->
@@ -881,7 +866,6 @@
     <string name="suggestion_chat">%1$s media</string>
     <string name="suggestion_chat_generic">Chat app media</string>
     <string name="suggestions_prompt_usage">Turn on usage access to spot apps you no longer use.</string>
-    <string name="suggestions_prompt_dismiss">Dismiss suggestion</string>
 
     <!-- Phase 6: stats -->
     <string name="stats_title">Stats</string>
@@ -965,4 +949,52 @@
     <string name="widget_goal">Goal: %1$s of %2$s</string>
     <string name="widget_goal_done">Goal of %1$s reached</string>
     <string name="widget_start_swiping">Start swiping</string>
+
+    <!-- Round 2: navigation chrome -->
+    <string name="nav_home">Home</string>
+    <string name="nav_swipe">Swipe</string>
+    <string name="nav_browse">Browse</string>
+    <string name="nav_tools">Tools</string>
+    <!-- Pill above the bottom bar. %1$s is an item count ("12 items"), %2$s a size. -->
+    <string name="nav_review_pill">Review %1$s · %2$s</string>
+
+    <!-- Round 2: Tools tab -->
+    <string name="tools_intro">More ways to free up space. Nothing is deleted until you review it.</string>
+    <string name="tools_more">More</string>
+    <string name="tools_folders_title">Folders</string>
+    <string name="tools_folders_body">Every folder by size; open one to browse it.</string>
+    <string name="tools_stats_body">How much space you have freed so far.</string>
+
+    <!-- Round 2: Home -->
+    <string name="home_storage_percent">%1$d%%</string>
+    <string name="home_storage_used_label">used</string>
+    <string name="home_storage_free_label">Free space</string>
+    <string name="home_legend_other">Apps, system and other files</string>
+    <string name="home_ring_description">%1$s used of %2$s, %3$s free</string>
+    <string name="home_start_body">Swipe through photos and videos: left to delete, right to keep. Nothing is removed until you review it.</string>
+    <string name="home_start_action">Start swiping</string>
+    <string name="suggestions_subtitle">Found on your phone, ready to review</string>
+    <string name="suggestions_prompt_open">Turn on</string>
+    <string name="suggestions_prompt_dismiss_short">Not now</string>
+    <string name="swipe_action_open">Open full screen</string>
+    <string name="deck_picker_intro">Pick a set to sort. Swipe left to delete, right to keep, up to decide later.</string>
+    <string name="review_empty_title">Nothing to review</string>
+    <string name="review_action_keep">keep this item</string>
+    <string name="review_action_delete">delete this item</string>
+    <string name="review_trash_note">Photos and videos go to the trash, where you can restore them for about 30 days.</string>
+    <string name="browse_action_stage_size">Stage %1$s for deletion</string>
+
+    <!-- Round 2: settings/stats/misc -->
+    <string name="settings_skip_trash_on_warning">On: confirmed items are deleted for good and cannot be recovered.</string>
+    <string name="licenses_texts">Licence texts</string>
+    <string name="trash_empty_title">The trash is empty</string>
+    <string name="trash_empty_body">Photos, videos and files you delete wait here until they expire, so you can still restore them.</string>
+    <string name="trash_reclaimable_label">can be freed by emptying the trash</string>
+    <string name="trash_select_hint">Select items to restore or delete</string>
+    <!-- %1$s is the size of the selected items. -->
+    <string name="trash_delete_forever">Delete forever · %1$s</string>
+
+    <!-- Round 2: tools screens -->
+    <string name="compress_saved_label">Space saved by compression</string>
+    <string name="files_remove_folders_note">Empty folders are removed right away. They hold no files, so nothing is lost.</string>
 </resources>

@@ -1,6 +1,9 @@
 package app.slidetodelete.feature.swipe
 
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.annotation.OptIn
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -23,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,6 +56,7 @@ import app.slidetodelete.ui.components.formatSize
 import app.slidetodelete.util.DurationFormat
 import coil3.compose.AsyncImage
 import java.text.DateFormat
+import kotlin.coroutines.cancellation.CancellationException
 import java.util.Date
 import androidx.media3.common.MediaItem as PlayerMediaItem
 
@@ -94,6 +99,10 @@ fun LoopingVideo(uri: String, muted: Boolean, modifier: Modifier = Modifier, pla
 /**
  * Full-screen view of one item: pinch-zoom and pan for photos (double-tap toggles zoom), sound on for videos.
  * With [showDetails] an info button toggles a panel with the file's name, size, date, resolution and folder.
+ *
+ * The predictive back gesture shrinks and rounds the viewer as the user drags, then closes it; cancelling the
+ * gesture springs it back. The handler is registered on the dialog's own back dispatcher (a Compose Dialog is a
+ * ComponentDialog), after the dialog's default back callback, so it takes precedence.
  */
 @Composable
 fun FullScreenViewer(item: MediaItem, onDismiss: () -> Unit, showDetails: Boolean = false) {
@@ -102,7 +111,31 @@ fun FullScreenViewer(item: MediaItem, onDismiss: () -> Unit, showDetails: Boolea
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
+        val backProgress = remember { Animatable(0f) }
+        val dismiss by rememberUpdatedState(onDismiss)
+        PredictiveBackHandler { events ->
+            try {
+                events.collect { backProgress.snapTo(it.progress) }
+                dismiss()
+            } catch (e: CancellationException) {
+                backProgress.animateTo(0f)
+                throw e
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val p = backProgress.value
+                    val s = 1f - BACK_SCALE * p
+                    scaleX = s
+                    scaleY = s
+                    alpha = 1f - BACK_FADE * p
+                    shape = RoundedCornerShape(BACK_CORNER * p)
+                    clip = p > 0f
+                }
+                .background(Color.Black),
+        ) {
             when (item.type) {
                 MediaType.IMAGE -> ZoomableImage(item.uri, Modifier.fillMaxSize())
                 MediaType.VIDEO -> LoopingVideo(item.uri, muted = false, modifier = Modifier.fillMaxSize())
@@ -200,4 +233,7 @@ private fun ZoomableImage(uri: String, modifier: Modifier = Modifier) {
 }
 
 private const val MAX_SCALE = 6f
+private const val BACK_SCALE = 0.12f
+private const val BACK_FADE = 0.25f
+private val BACK_CORNER = 32.dp
 private const val DOUBLE_TAP_SCALE = 2.5f

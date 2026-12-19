@@ -1,37 +1,32 @@
 package app.slidetodelete.feature.map
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -39,10 +34,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,13 +47,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -80,7 +77,23 @@ import app.slidetodelete.data.map.Squarify
 import app.slidetodelete.data.map.StorageTotals
 import app.slidetodelete.flavor.FlavorUi
 import app.slidetodelete.navigation.AppRoute
+import app.slidetodelete.ui.components.AnimatedSizeText
+import app.slidetodelete.ui.components.AppCard
+import app.slidetodelete.ui.components.AppInsets
+import app.slidetodelete.ui.components.AppTopBar
+import app.slidetodelete.ui.components.BottomActionBar
+import app.slidetodelete.ui.components.CenteredMessage
+import app.slidetodelete.ui.components.ContentPhase
+import app.slidetodelete.ui.components.DestructiveButton
+import app.slidetodelete.ui.components.LoadingState
+import app.slidetodelete.ui.components.PhaseContent
+import app.slidetodelete.ui.components.SectionHeader
 import app.slidetodelete.ui.components.formatSize
+import app.slidetodelete.ui.components.listPadding
+import app.slidetodelete.ui.theme.Spacing
+import app.slidetodelete.ui.theme.appColors
+import app.slidetodelete.ui.theme.numberLarge
+import app.slidetodelete.ui.theme.numberMedium
 import app.slidetodelete.util.ByteFormat
 import java.text.NumberFormat
 
@@ -132,103 +145,120 @@ private fun StorageMapScreen(
 ) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
+        contentWindowInsets = AppInsets.content,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.feature_map_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onClose) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.action_back))
-                    }
-                },
+            AppTopBar(
+                title = stringResource(R.string.feature_map_title),
+                onBack = onClose,
                 actions = {
                     TextButton(onClick = { vm.rescan(full = true) }, enabled = !state.map.scanning) { Text(stringResource(R.string.map_rescan)) }
                 },
             )
         },
         bottomBar = {
-            if (state.selected.isNotEmpty()) {
-                Surface(tonalElevation = 3.dp) {
-                    Button(
+            AnimatedVisibility(
+                visible = state.selected.isNotEmpty(),
+                enter = slideInVertically { it },
+                exit = slideOutVertically { it },
+            ) {
+                BottomActionBar {
+                    Text(
+                        stringResource(R.string.smart_review_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val files = state.selectedFiles
+                    DestructiveButton(
+                        text = stringResource(R.string.map_stage_selected, NumberFormat.getIntegerInstance().format(files.size), formatSize(files.sumOf { it.sizeBytes })),
                         onClick = vm::stageSelected,
                         enabled = !state.busy,
-                        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp),
-                    ) {
-                        val files = state.selectedFiles
-                        Text(stringResource(R.string.map_stage_selected, NumberFormat.getIntegerInstance().format(files.size), formatSize(files.sumOf { it.sizeBytes })))
-                    }
+                    )
                 }
             }
         },
     ) { padding ->
         val node = state.node
-        if (node == null) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator()
-                    Spacer(Modifier.height(8.dp))
-                    Text(stringResource(R.string.map_scanning, NumberFormat.getIntegerInstance().format(state.map.scannedFolders)))
-                }
-            }
-            return@Scaffold
-        }
-        LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        PhaseContent(
+            phase = if (node == null) ContentPhase.LOADING else ContentPhase.CONTENT,
+            modifier = Modifier.fillMaxSize(),
+            loading = {
+                LoadingState(
+                    Modifier.padding(padding),
+                    text = stringResource(R.string.map_scanning, NumberFormat.getIntegerInstance().format(state.map.scannedFolders)),
+                )
+            },
         ) {
-            if (state.map.scanning) {
-                item(key = "scanning") {
-                    Column {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Text(
-                            stringResource(R.string.map_scanning, NumberFormat.getIntegerInstance().format(state.map.scannedFolders)),
-                            style = MaterialTheme.typography.bodySmall,
+            if (node != null) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = listPadding(padding),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.m),
+                ) {
+                    if (state.map.scanning) {
+                        item(key = "scanning") {
+                            Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                LinearProgressIndicator(Modifier.fillMaxWidth(), strokeCap = StrokeCap.Round)
+                                Text(
+                                    stringResource(R.string.map_scanning, NumberFormat.getIntegerInstance().format(state.map.scannedFolders)),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                )
+                            }
+                        }
+                    }
+                    item(key = "coverage") { CoverageCard(state.map.coverage, state.map.totals, onSettings, onAllFiles, Modifier.animateItem()) }
+                    item(key = "crumbs") { Breadcrumbs(state.crumbs, onOpen = vm::open, onUp = onBack) }
+                    item(key = "view") {
+                        FlowRow(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            FilterChip(selected = state.view == MapView.FOLDERS, onClick = { vm.setView(MapView.FOLDERS) }, label = { Text(stringResource(R.string.map_by_folder)) })
+                            FilterChip(selected = state.view == MapView.TYPES, onClick = { vm.setView(MapView.TYPES) }, label = { Text(stringResource(R.string.map_by_type)) })
+                            Spacer(Modifier.weight(1f))
+                            Text(formatSize(node.bytes), style = MaterialTheme.typography.numberMedium, modifier = Modifier.padding(vertical = Spacing.s))
+                        }
+                    }
+                    item(key = "treemap") {
+                        if (state.tiles.isEmpty()) {
+                            CenteredMessage(stringResource(R.string.map_empty))
+                        } else {
+                            Treemap(state.tiles, onTap = vm::onTile, modifier = Modifier.fillMaxWidth().aspectRatio(1f))
+                        }
+                    }
+                    item(key = "legend") { Legend(node.byKind) }
+                    item(key = "actions") {
+                        OutlinedButton(onClick = vm::openInBrowse, enabled = !state.busy) { Text(stringResource(R.string.map_open_browse)) }
+                    }
+                    item(key = "largest-title") {
+                        val kind = state.kind
+                        SectionHeader(
+                            if (kind != null) stringResource(R.string.map_largest_kind, stringResource(kindLabel(kind))) else stringResource(R.string.map_largest),
+                        )
+                    }
+                    items(state.largest, key = { "f-${it.path}" }) { file ->
+                        FileRow(
+                            file,
+                            selected = file.path in state.selected,
+                            stageable = vm.stageable(file),
+                            onToggle = { vm.toggle(file) },
+                            modifier = Modifier.animateItem(),
                         )
                     }
                 }
-            }
-            item(key = "coverage") { CoverageCard(state.map.coverage, state.map.totals, onSettings, onAllFiles) }
-            item(key = "crumbs") { Breadcrumbs(state.crumbs, onOpen = vm::open, onUp = onBack) }
-            item(key = "view") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FilterChip(selected = state.view == MapView.FOLDERS, onClick = { vm.setView(MapView.FOLDERS) }, label = { Text(stringResource(R.string.map_by_folder)) })
-                    FilterChip(selected = state.view == MapView.TYPES, onClick = { vm.setView(MapView.TYPES) }, label = { Text(stringResource(R.string.map_by_type)) })
-                    Spacer(Modifier.weight(1f))
-                    Text(formatSize(node.bytes), style = MaterialTheme.typography.titleMedium)
-                }
-            }
-            item(key = "treemap") {
-                if (state.tiles.isEmpty()) {
-                    Text(stringResource(R.string.map_empty), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 24.dp))
-                } else {
-                    Treemap(state.tiles, onTap = vm::onTile, modifier = Modifier.fillMaxWidth().aspectRatio(1f))
-                }
-            }
-            item(key = "legend") { Legend(node.byKind) }
-            item(key = "actions") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = vm::openInBrowse, enabled = !state.busy) { Text(stringResource(R.string.map_open_browse)) }
-                }
-            }
-            item(key = "largest-title") {
-                val kind = state.kind
-                Text(
-                    if (kind != null) stringResource(R.string.map_largest_kind, stringResource(kindLabel(kind))) else stringResource(R.string.map_largest),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
-            items(state.largest, key = { "f-${it.path}" }) { file ->
-                FileRow(file, selected = file.path in state.selected, stageable = vm.stageable(file), onToggle = { vm.toggle(file) })
             }
         }
     }
 }
 
 @Composable
-private fun CoverageCard(coverage: MapCoverage, totals: StorageTotals?, onSettings: () -> Unit, onAllFiles: () -> Unit) {
-    Card {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+private fun CoverageCard(coverage: MapCoverage, totals: StorageTotals?, onSettings: () -> Unit, onAllFiles: () -> Unit, modifier: Modifier = Modifier) {
+    AppCard(modifier) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             if (totals != null && totals.usedBytes > 0) {
                 val percent = (ByteFormat.fraction(totals.mappedBytes, totals.usedBytes) * 100).toInt()
+                AnimatedSizeText(totals.mappedBytes, style = MaterialTheme.typography.numberLarge, color = MaterialTheme.colorScheme.primary)
                 Text(
                     stringResource(R.string.map_coverage_share, formatSize(totals.mappedBytes), formatSize(totals.usedBytes), NumberFormat.getIntegerInstance().format(percent)),
                     style = MaterialTheme.typography.bodyMedium,
@@ -256,7 +286,7 @@ private fun CoverageCard(coverage: MapCoverage, totals: StorageTotals?, onSettin
                 )
             }
             if (coverage != MapCoverage.ALL_FILES) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     TextButton(onClick = onSettings) { Text(stringResource(R.string.map_add_folders)) }
                     FlavorUi.AllFilesPrompt(onAllFiles)
                 }
@@ -265,20 +295,31 @@ private fun CoverageCard(coverage: MapCoverage, totals: StorageTotals?, onSettin
     }
 }
 
+/**
+ * Where we are in the folder tree. Wraps onto more lines instead of scrolling sideways, so every level stays
+ * visible and tappable at large font sizes; very long folder names are cut with an ellipsis.
+ */
 @Composable
 private fun Breadcrumbs(crumbs: List<String>, onOpen: (String) -> Unit, onUp: () -> Unit) {
-    LazyRow(verticalAlignment = Alignment.CenterVertically) {
-        item {
-            TextButton(onClick = { onOpen("") }) { Text(stringResource(R.string.map_root)) }
-        }
-        itemsIndexed(crumbs) { index, name ->
+    FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = { onOpen("") }) { Text(stringResource(R.string.map_root)) }
+        crumbs.forEachIndexed { index, name ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("›", style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { onOpen(crumbs.take(index + 1).joinToString("/")) }, enabled = index < crumbs.lastIndex) { Text(name, maxLines = 1) }
+                Icon(
+                    painterResource(R.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+                TextButton(
+                    onClick = { onOpen(crumbs.take(index + 1).joinToString("/")) },
+                    enabled = index < crumbs.lastIndex,
+                    modifier = Modifier.widthIn(max = 240.dp),
+                ) { Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             }
         }
         if (crumbs.isNotEmpty()) {
-            item { TextButton(onClick = onUp) { Text(stringResource(R.string.map_up)) } }
+            OutlinedButton(onClick = onUp, modifier = Modifier.padding(start = Spacing.s)) { Text(stringResource(R.string.map_up)) }
         }
     }
 }
@@ -290,15 +331,15 @@ private fun Treemap(tiles: List<TileItem>, onTap: (TileItem) -> Unit, modifier: 
     val filesHere = stringResource(R.string.map_files_here)
     val otherFolders = stringResource(R.string.map_other_folders)
     val kindNames = FileKind.entries.associateWith { stringResource(kindLabel(it)) }
-    val labels = tiles.map { tile ->
-        val name = when {
+    val names = tiles.map { tile ->
+        when {
             tile.isRest -> otherFolders
             tile.key == "own" -> filesHere
             tile.label != null -> tile.label
             else -> kindNames.getValue(tile.kind)
         }
-        name + "\n" + formatSize(tile.bytes)
     }
+    val labels = tiles.mapIndexed { i, tile -> names[i] + "\n" + formatSize(tile.bytes) }
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val description = pluralStringResource(R.plurals.map_treemap_description, tiles.size, tiles.size)
     val latestTap by rememberUpdatedState(onTap)
@@ -310,7 +351,7 @@ private fun Treemap(tiles: List<TileItem>, onTap: (TileItem) -> Unit, modifier: 
     }
     Canvas(
         modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .semantics { contentDescription = description }
             .pointerInput(tiles) {
                 detectTapGestures { offset ->
@@ -327,21 +368,33 @@ private fun Treemap(tiles: List<TileItem>, onTap: (TileItem) -> Unit, modifier: 
             // Tiles that cannot be opened (files directly here, merged small folders) are drawn lighter.
             val color = kindColor(tile.kind, dark).let { if (tile.key == "own" || tile.isRest) it.copy(alpha = 0.7f) else it }
             drawRect(color, Offset((box.x + gap).toFloat(), (box.y + gap).toFloat()), Size((box.width - 2 * gap).toFloat(), (box.height - 2 * gap).toFloat()))
-            if (box.width > 56.dp.toPx() && box.height > 28.dp.toPx()) {
-                val text = labels[i]
+            // Labels use sp (they follow the font size), so they are measured against the tile: two lines (name
+            // and size), else just the name on one line, else nothing. A label never spills out of its tile.
+            val pad = 4.dp.toPx()
+            val availW = (box.width - 2 * pad).toInt()
+            val availH = (box.height - 2 * pad).toInt()
+            if (availW > MIN_LABEL_PX && availH > MIN_LABEL_PX) {
                 val textColor = if (color.luminance() > 0.45f) Color.Black else Color.White
-                val result = measurer.measure(
-                    text,
-                    style = TextStyle(color = textColor, fontSize = 11.sp),
-                    overflow = TextOverflow.Ellipsis,
-                    maxLines = 2,
-                    constraints = Constraints(maxWidth = (box.width - 8.dp.toPx()).toInt().coerceAtLeast(1), maxHeight = (box.height - 8.dp.toPx()).toInt().coerceAtLeast(1)),
-                )
-                drawText(result, topLeft = Offset((box.x + 4.dp.toPx()).toFloat(), (box.y + 4.dp.toPx()).toFloat()))
+                val style = TextStyle(color = textColor, fontSize = 11.sp)
+                val result = listOf(labels[i] to 2, names[i] to 1).firstNotNullOfOrNull { (text, lines) ->
+                    measurer.measure(
+                        text,
+                        style = style,
+                        overflow = TextOverflow.Ellipsis,
+                        maxLines = lines,
+                        softWrap = lines > 1,
+                        constraints = Constraints(maxWidth = availW),
+                    ).takeIf { it.size.height <= availH }
+                }
+                if (result != null) {
+                    drawText(result, topLeft = Offset((box.x + pad).toFloat(), (box.y + pad).toFloat()))
+                }
             }
         }
     }
 }
+
+private const val MIN_LABEL_PX = 12
 
 @Composable
 private fun Legend(byKind: Map<FileKind, Long>) {
@@ -361,24 +414,30 @@ private fun Legend(byKind: Map<FileKind, Long>) {
 }
 
 @Composable
-private fun FileRow(file: MapFile, selected: Boolean, stageable: Boolean, onToggle: () -> Unit) {
+private fun FileRow(file: MapFile, selected: Boolean, stageable: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(enabled = stageable, onClick = onToggle),
+        modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(if (selected) MaterialTheme.appColors.destructiveContainer.copy(alpha = 0.35f) else Color.Transparent)
+            .toggleable(value = selected, enabled = stageable, role = Role.Checkbox, onValueChange = { onToggle() })
+            .padding(end = Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked = selected, onCheckedChange = { onToggle() }, enabled = stageable)
+        Checkbox(checked = selected, onCheckedChange = null, enabled = stageable, modifier = Modifier.padding(Spacing.m))
         Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(kindColor(file.kind, false)))
-        Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f)) {
-            Text(file.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.width(Spacing.s))
+        Column(Modifier.weight(1f).padding(vertical = Spacing.xs)) {
+            Text(file.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 if (stageable) file.folder.ifEmpty { "/" } else stringResource(R.string.map_not_stageable, file.folder.ifEmpty { "/" }),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        Spacer(Modifier.width(Spacing.s))
         Text(formatSize(file.sizeBytes), style = MaterialTheme.typography.labelLarge)
     }
 }

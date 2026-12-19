@@ -2,12 +2,9 @@ package app.slidetodelete.feature.settings
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.compose.runtime.LaunchedEffect
-import app.slidetodelete.MainActivity
-import app.slidetodelete.navigation.AppRoute
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,41 +12,33 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.slidetodelete.MainActivity
 import app.slidetodelete.R
 import app.slidetodelete.data.access.AccessStatus
 import app.slidetodelete.data.access.FolderGrant
@@ -62,9 +51,18 @@ import app.slidetodelete.feature.compress.photoMaxLabel
 import app.slidetodelete.feature.compress.photoPresetLabel
 import app.slidetodelete.feature.compress.videoPresetLabel
 import app.slidetodelete.flavor.FlavorUi
+import app.slidetodelete.navigation.AppRoute
 import app.slidetodelete.ui.access.rememberFolderPicker
+import app.slidetodelete.ui.components.AppInsets
+import app.slidetodelete.ui.components.AppTopBar
+import app.slidetodelete.ui.components.ChipRow
+import app.slidetodelete.ui.components.NavigationRow
+import app.slidetodelete.ui.components.SwitchRow
 import app.slidetodelete.ui.components.formatItemCount
 import app.slidetodelete.ui.components.formatSize
+import app.slidetodelete.ui.components.listPadding
+import app.slidetodelete.ui.theme.Spacing
+import app.slidetodelete.ui.theme.appColors
 import java.text.NumberFormat
 
 @Composable
@@ -123,26 +121,35 @@ fun SettingsRoute(
         onResetKeeps = viewModel::resetAllKeeps,
         compression = { CompressionSection(state.compression, viewModel::setCompression) },
         extras = {
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            AppearanceSection(state.appearance, viewModel::setTheme, viewModel::setDynamicColor)
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            RemindersSection(
-                settings = state.reminders,
-                notificationsAllowed = state.notificationsAllowed,
-                onUpdate = viewModel::updateReminders,
-                onPermissionResult = viewModel::refreshNotificationPermission,
-            )
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            AboutSection(
-                onNavigateLicenses = { onNavigate(AppRoute.Licenses) },
-                onShowIntro = { onNavigate(AppRoute.Intro) },
-                onStats = { onNavigate(AppRoute.Stats) },
-            )
-            ResetSection(onReset = viewModel::resetAllData)
+            item(key = "appearance") {
+                AppearanceSection(state.appearance, viewModel::setTheme, viewModel::setDynamicColor, Modifier.animateItem())
+            }
+            item(key = "reminders") {
+                RemindersSection(
+                    settings = state.reminders,
+                    notificationsAllowed = state.notificationsAllowed,
+                    onUpdate = viewModel::updateReminders,
+                    onPermissionResult = viewModel::refreshNotificationPermission,
+                    modifier = Modifier.animateItem(),
+                )
+            }
+            item(key = "about") {
+                AboutSection(
+                    onNavigateLicenses = { onNavigate(AppRoute.Licenses) },
+                    onShowIntro = { onNavigate(AppRoute.Intro) },
+                    onStats = { onNavigate(AppRoute.Stats) },
+                    modifier = Modifier.animateItem(),
+                )
+            }
+            item(key = "reset") { ResetSection(onReset = viewModel::resetAllData, modifier = Modifier.animateItem()) }
         },
     )
 }
 
+/**
+ * Settings as one lazy list of grouped sections (a heading over a tonal card of rows). [folders] and
+ * [compression] are whole sections; [extras] adds further section items (appearance, reminders, about, reset).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
@@ -154,87 +161,84 @@ fun SettingsScreen(
     onOpenManageMedia: () -> Unit,
     onResetKeeps: () -> Unit,
     compression: @Composable () -> Unit = {},
-    extras: @Composable () -> Unit = {},
+    extras: LazyListScope.() -> Unit = {},
 ) {
     var confirmSkipTrash by rememberSaveable { mutableStateOf(false) }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.action_settings)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.action_back))
-                    }
-                },
-            )
-        },
+        contentWindowInsets = AppInsets.content,
+        topBar = { AppTopBar(stringResource(R.string.action_settings), onBack = onBack) },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState()),
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = listPadding(padding),
+            verticalArrangement = Arrangement.spacedBy(Spacing.s),
         ) {
-            SectionTitle(stringResource(R.string.settings_section_deleting))
-            SwitchRow(
-                title = stringResource(R.string.settings_skip_trash),
-                body = stringResource(R.string.settings_skip_trash_body),
-                checked = state.deletion.skipTrash,
-                warning = state.deletion.skipTrash,
-                onCheckedChange = { enabled -> if (enabled) confirmSkipTrash = true else onSkipTrashChange(false) },
-            )
-            SwitchRow(
-                title = stringResource(R.string.settings_confirm_commit),
-                body = stringResource(R.string.settings_confirm_commit_body),
-                checked = state.deletion.confirmBeforeCommit,
-                onCheckedChange = onConfirmBeforeCommitChange,
-            )
-            if (state.manageMedia != AccessStatus.UNAVAILABLE) {
-                val granted = state.manageMedia == AccessStatus.GRANTED
-                SettingRow(
-                    title = stringResource(R.string.settings_manage_media),
-                    body = stringResource(R.string.settings_manage_media_body),
-                    trailing = stringResource(if (granted) R.string.settings_manage_media_on else R.string.settings_manage_media_off),
-                    onClick = onOpenManageMedia,
-                )
+            item(key = "deleting") {
+                SettingsGroup(stringResource(R.string.settings_section_deleting), Modifier.animateItem()) {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_skip_trash),
+                        body = stringResource(R.string.settings_skip_trash_body),
+                        checked = state.deletion.skipTrash,
+                        onCheckedChange = { enabled -> if (enabled) confirmSkipTrash = true else onSkipTrashChange(false) },
+                    )
+                    if (state.deletion.skipTrash) {
+                        Text(
+                            stringResource(R.string.settings_skip_trash_on_warning),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.appColors.destructive,
+                            modifier = Modifier.padding(start = Spacing.l, end = Spacing.l, bottom = Spacing.s),
+                        )
+                    }
+                    SwitchRow(
+                        title = stringResource(R.string.settings_confirm_commit),
+                        body = stringResource(R.string.settings_confirm_commit_body),
+                        checked = state.deletion.confirmBeforeCommit,
+                        onCheckedChange = onConfirmBeforeCommitChange,
+                    )
+                    if (state.manageMedia != AccessStatus.UNAVAILABLE) {
+                        val granted = state.manageMedia == AccessStatus.GRANTED
+                        NavigationRow(
+                            title = stringResource(R.string.settings_manage_media),
+                            body = stringResource(R.string.settings_manage_media_body),
+                            trailing = stringResource(if (granted) R.string.settings_manage_media_on else R.string.settings_manage_media_off),
+                            onClick = onOpenManageMedia,
+                        )
+                    }
+                }
             }
-
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            folders()
-
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            compression()
-
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            SectionTitle(stringResource(R.string.settings_section_swipe))
-            SettingRow(
-                title = stringResource(R.string.settings_reset_keeps),
-                body = pluralStringResource(
-                    R.plurals.settings_reset_keeps_body,
-                    state.keptCount,
-                    NumberFormat.getIntegerInstance().format(state.keptCount),
-                ),
-                trailing = null,
-                enabled = state.keptCount > 0,
-                onClick = { confirmReset = true },
-            )
-
+            item(key = "folders") { Box(Modifier.animateItem()) { folders() } }
+            item(key = "compression") { Box(Modifier.animateItem()) { compression() } }
+            item(key = "swipe") {
+                SettingsGroup(stringResource(R.string.settings_section_swipe), Modifier.animateItem()) {
+                    NavigationRow(
+                        title = stringResource(R.string.settings_reset_keeps),
+                        body = pluralStringResource(
+                            R.plurals.settings_reset_keeps_body,
+                            state.keptCount,
+                            NumberFormat.getIntegerInstance().format(state.keptCount),
+                        ),
+                        enabled = state.keptCount > 0,
+                        showChevron = false,
+                        onClick = { confirmReset = true },
+                    )
+                }
+            }
             extras()
-
             if (state.totals.itemsRemoved > 0) {
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                Text(
-                    stringResource(
-                        R.string.settings_totals,
-                        formatItemCount(state.totals.itemsRemoved.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()),
-                        formatSize(state.totals.bytesFreed),
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(16.dp),
-                )
+                item(key = "totals") {
+                    Text(
+                        stringResource(
+                            R.string.settings_totals,
+                            formatItemCount(state.totals.itemsRemoved.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()),
+                            formatSize(state.totals.bytesFreed),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.animateItem().padding(Spacing.l),
+                    )
+                }
             }
         }
     }
@@ -248,7 +252,7 @@ fun SettingsScreen(
                 TextButton(onClick = {
                     confirmSkipTrash = false
                     onSkipTrashChange(true)
-                }) { Text(stringResource(R.string.settings_skip_trash_confirm_action), color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.settings_skip_trash_confirm_action), color = MaterialTheme.appColors.destructive) }
             },
             dismissButton = { TextButton(onClick = { confirmSkipTrash = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
@@ -269,74 +273,6 @@ fun SettingsScreen(
     }
 }
 
-@Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
-    )
-}
-
-@Composable
-private fun SwitchRow(
-    title: String,
-    body: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    warning: Boolean = false,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                body,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (warning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.width(16.dp))
-        Switch(checked = checked, onCheckedChange = null)
-    }
-}
-
-@Composable
-private fun SettingRow(
-    title: String,
-    body: String,
-    trailing: String?,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-            )
-            Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (trailing != null) {
-            Spacer(Modifier.width(16.dp))
-            Text(trailing, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        }
-    }
-}
-
 /** Tier 2 folders (list, add, revoke) and, in the `full` flavor only, the Tier 3 row. */
 @Composable
 private fun FolderAccessSection(
@@ -346,75 +282,76 @@ private fun FolderAccessSection(
     onAllFiles: () -> Unit,
     onMessageShown: () -> Unit,
 ) {
-    SectionTitle(stringResource(R.string.settings_section_folders))
-    Text(
-        stringResource(R.string.settings_folders_body),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 16.dp),
-    )
-    if (state.folders.isEmpty()) {
-        Text(
-            stringResource(R.string.settings_folders_none),
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        )
-    }
-    state.folders.forEach { grant ->
-        Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(grant.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            val description = stringResource(R.string.settings_folders_revoke_description, grant.label)
-            TextButton(onClick = { onRevoke(grant) }, modifier = Modifier.semantics { contentDescription = description }) {
-                Text(stringResource(R.string.settings_folders_revoke))
+    SettingsGroup(
+        stringResource(R.string.settings_section_folders),
+        supporting = stringResource(R.string.settings_folders_body),
+    ) {
+        if (state.folders.isEmpty()) {
+            Text(
+                stringResource(R.string.settings_folders_none),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
+            )
+        }
+        state.folders.forEach { grant ->
+            Row(
+                Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_folder),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(Spacing.m))
+                Text(grant.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                val description = stringResource(R.string.settings_folders_revoke_description, grant.label)
+                TextButton(onClick = { onRevoke(grant) }, modifier = Modifier.semantics { contentDescription = description }) {
+                    Text(stringResource(R.string.settings_folders_revoke))
+                }
             }
         }
-    }
-    if (state.folderAddFailed) {
+        if (state.folderAddFailed) {
+            Text(
+                stringResource(R.string.settings_folders_failed),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = Spacing.l).clickable(onClick = onMessageShown),
+            )
+        }
+        TextButton(onClick = onAdd, modifier = Modifier.padding(horizontal = Spacing.s)) { Text(stringResource(R.string.settings_folders_add)) }
         Text(
-            stringResource(R.string.settings_folders_failed),
+            stringResource(R.string.files_picker_limits),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.padding(horizontal = 16.dp).clickable(onClick = onMessageShown),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = Spacing.l, end = Spacing.l, bottom = Spacing.s),
         )
-    }
-    TextButton(onClick = onAdd, modifier = Modifier.padding(horizontal = 8.dp)) { Text(stringResource(R.string.settings_folders_add)) }
-    Text(
-        stringResource(R.string.files_picker_limits),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 16.dp),
-    )
-    if (state.allFiles != AccessStatus.UNAVAILABLE) {
-        FlavorUi.AllFilesSettingsRow(state.allFiles, onAllFiles)
+        if (state.allFiles != AccessStatus.UNAVAILABLE) {
+            FlavorUi.AllFilesSettingsRow(state.allFiles, onAllFiles)
+        }
     }
 }
 
 /** Defaults for new compression batches and what happens to originals. */
 @Composable
 private fun CompressionSection(settings: CompressionSettings, onChange: ((CompressionSettings) -> CompressionSettings) -> Unit) {
-    SectionTitle(stringResource(R.string.settings_section_compression))
-    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(R.string.compress_video_quality), style = MaterialTheme.typography.labelLarge)
-        SettingsChips(VideoPreset.entries, settings.videoPreset, { stringResource(videoPresetLabel(it)) }) { p -> onChange { it.copy(videoPreset = p) } }
-        Text(stringResource(R.string.compress_photo_quality), style = MaterialTheme.typography.labelLarge)
-        SettingsChips(PhotoPreset.entries, settings.photoPreset, { stringResource(photoPresetLabel(it)) }) { p -> onChange { it.copy(photoPreset = p) } }
-        Text(stringResource(R.string.compress_photo_max), style = MaterialTheme.typography.labelLarge)
-        SettingsChips(PhotoMaxDimension.entries, settings.photoMaxDimension, { photoMaxLabel(it) }) { p -> onChange { it.copy(photoMaxDimension = p) } }
-    }
-    SwitchRow(
-        title = stringResource(R.string.settings_compress_trash_originals),
-        body = stringResource(R.string.settings_compress_trash_originals_body),
-        checked = settings.originals == OriginalHandling.TRASH,
-        onCheckedChange = { trash -> onChange { it.copy(originals = if (trash) OriginalHandling.TRASH else OriginalHandling.KEEP_BOTH) } },
-    )
-}
-
-@Composable
-private fun <T> SettingsChips(options: List<T>, selected: T, label: @Composable (T) -> String, onSelect: (T) -> Unit) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(options) { option -> FilterChip(selected = option == selected, onClick = { onSelect(option) }, label = { Text(label(option)) }) }
+    SettingsGroup(stringResource(R.string.settings_section_compression)) {
+        Column(
+            Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+        ) {
+            Text(stringResource(R.string.compress_video_quality), style = MaterialTheme.typography.labelLarge)
+            ChipRow(VideoPreset.entries, settings.videoPreset, { p -> onChange { it.copy(videoPreset = p) } }, { stringResource(videoPresetLabel(it)) })
+            Text(stringResource(R.string.compress_photo_quality), style = MaterialTheme.typography.labelLarge)
+            ChipRow(PhotoPreset.entries, settings.photoPreset, { p -> onChange { it.copy(photoPreset = p) } }, { stringResource(photoPresetLabel(it)) })
+            Text(stringResource(R.string.compress_photo_max), style = MaterialTheme.typography.labelLarge)
+            ChipRow(PhotoMaxDimension.entries, settings.photoMaxDimension, { p -> onChange { it.copy(photoMaxDimension = p) } }, { photoMaxLabel(it) })
+        }
+        SwitchRow(
+            title = stringResource(R.string.settings_compress_trash_originals),
+            body = stringResource(R.string.settings_compress_trash_originals_body),
+            checked = settings.originals == OriginalHandling.TRASH,
+            onCheckedChange = { trash -> onChange { it.copy(originals = if (trash) OriginalHandling.TRASH else OriginalHandling.KEEP_BOTH) } },
+        )
     }
 }
