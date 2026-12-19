@@ -52,6 +52,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -570,7 +572,7 @@ private fun RoundAction(
             ) {
                 Icon(
                     painterResource(icon),
-                    contentDescription = if (enabled) description else "$description, $text",
+                    contentDescription = if (enabled || description == text) description else "$description, $text",
                     modifier = Modifier.size(if (small) 22.dp else 30.dp),
                 )
             }
@@ -578,7 +580,8 @@ private fun RoundAction(
         Spacer(Modifier.height(Spacing.xs))
         Text(
             text,
-            style = MaterialTheme.typography.labelMedium,
+            // Hyphenate long single words ("Favour-ite") instead of breaking them anywhere at large font sizes.
+            style = MaterialTheme.typography.labelMedium.copy(hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph),
             color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
             textAlign = TextAlign.Center,
             maxLines = 3,

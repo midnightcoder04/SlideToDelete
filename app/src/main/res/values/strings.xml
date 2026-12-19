@@ -1085,13 +1085,13 @@
     <string name="home_storage_free_label">Free space</string>
     <string name="home_legend_other">Apps, system and other files</string>
     <string name="home_ring_description">%1$s used of %2$s, %3$s free</string>
-    <string name="home_start_body">Swipe through photos and videos: left to delete, right to keep. Nothing is removed until you review it.</string>
+    <string name="home_start_body">Swipe through photos and videos to delete or keep them. Nothing is removed until you review it.</string>
     <string name="home_start_action">Start swiping</string>
     <string name="suggestions_subtitle">Found on your phone, ready to review</string>
     <string name="suggestions_prompt_open">Turn on</string>
     <string name="suggestions_prompt_dismiss_short">Not now</string>
     <string name="swipe_action_open">Open full screen</string>
-    <string name="deck_picker_intro">Pick a set to sort. Swipe left to delete, right to keep, up to decide later.</string>
+    <string name="deck_picker_intro">Pick a set to sort, then swipe each item to delete, keep or decide later.</string>
     <string name="review_empty_title">Nothing to review</string>
     <string name="review_action_keep">keep this item</string>
     <string name="review_action_delete">delete this item</string>
