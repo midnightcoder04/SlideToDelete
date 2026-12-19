@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The only files this app shares by URI: rendered "space freed" cards in one cache subfolder. Nothing else (no
+     user media, no other cache or data folder) is reachable through the FileProvider. -->
+<paths>
+    <cache-path
+        name="share_cards"
+        path="share_cards/" />
+</paths>

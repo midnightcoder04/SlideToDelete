@@ -85,4 +85,10 @@ sealed interface AppRoute {
 
     /** Duplicate files of any type in granted folders (or all files in the `full` flavor). */
     @Serializable data object DuplicateFiles : AppRoute
+
+    /**
+     * The first-run quick win: largest videos and exact duplicates, then Review, then the result with the share card.
+     * Offered from Home (see QuickWinRules).
+     */
+    @Serializable data object QuickWin : AppRoute
 }

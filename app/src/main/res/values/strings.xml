@@ -1473,4 +1473,60 @@
     <string name="deck_category_body">Sorted on this phone; may include mistakes</string>
     <string name="browse_filter_category">Category</string>
     <string name="browse_category_hint">Only photos this phone has already sorted (run the analysis in Smart cleanup). The sorting is a guess.</string>
+
+    <!-- First-run quick win: largest videos and exact duplicates, then Review -->
+    <string name="quick_win_title">Quick win</string>
+    <string name="quick_win_close">Close quick win</string>
+    <string name="quick_win_loading">Looking for space you can free…</string>
+    <string name="quick_win_nothing_title">Nothing quick to clear right now</string>
+    <string name="quick_win_nothing_body">No big videos or duplicate copies turned up. Swiping through your photos is the next best way to free space.</string>
+    <string name="quick_win_continue">Continue to Home</string>
+    <string name="quick_win_headline">Free up space in about two minutes</string>
+    <string name="quick_win_intro">Two safe places to start: extra copies of the same file, and your biggest videos. One copy of every duplicate always stays, and nothing is deleted until you confirm on the next screen.</string>
+    <string name="quick_win_nothing_yet">Nothing found yet. Results show up here as they are found.</string>
+    <string name="quick_win_duplicates_title">Duplicate copies</string>
+    <!-- %1$s size of the extra copies -->
+    <string name="quick_win_duplicates_body">Identical files. The extra copies (%1$s) are selected for you; the copy marked Keep stays.</string>
+    <string name="quick_win_videos_title">Your biggest videos</string>
+    <!-- %1$s total size of the listed videos -->
+    <string name="quick_win_videos_body">%1$s in total. None are selected: tap the ones you no longer need.</string>
+    <!-- %1$s items read so far, %2$s total -->
+    <string name="quick_win_progress_index">Reading your library: %1$s of %2$s</string>
+    <!-- %1$s photos checked, %2$s total -->
+    <string name="quick_win_progress_duplicates">Checking for duplicates: %1$s of %2$s photos</string>
+    <string name="quick_win_progress_more">More may turn up while this runs. You can start with what is here.</string>
+    <!-- %1$s item count ("3 items"), %2$s size -->
+    <string name="quick_win_already_staged">Already waiting in Review: %1$s · %2$s</string>
+    <string name="quick_win_review_hint">Nothing is deleted yet. You check and confirm everything on the next screen.</string>
+    <!-- %1$s size -->
+    <string name="quick_win_review">Review and free %1$s</string>
+    <string name="quick_win_result_title">You freed</string>
+    <plurals name="quick_win_result_items">
+        <item quantity="one">%1$s item removed</item>
+        <item quantity="other">%1$s items removed</item>
+    </plurals>
+    <string name="quick_win_result_body">A good start. Stats keeps a running total of everything you free.</string>
+    <string name="quick_win_card_title">Your first quick win</string>
+    <string name="quick_win_card_label">You could free up to</string>
+    <plurals name="quick_win_card_body">
+        <item quantity="one">%1$s big video or duplicate copy. It takes about two minutes, and you check everything before anything is deleted.</item>
+        <item quantity="other">%1$s big videos and duplicate copies. It takes about two minutes, and you check everything before anything is deleted.</item>
+    </plurals>
+    <string name="quick_win_card_looking">Still looking, so this may grow.</string>
+    <string name="quick_win_card_start">Show me</string>
+    <string name="quick_win_card_dismiss">No thanks</string>
+
+    <!-- "Space freed" share card (an image rendered on the phone; no photos or file names on it) -->
+    <string name="share_card_action">Share</string>
+    <string name="share_card_chooser">Share how much space you freed</string>
+    <string name="share_card_label">Space freed</string>
+    <plurals name="share_card_items">
+        <item quantity="one">%1$s item cleared out</item>
+        <item quantity="other">%1$s items cleared out</item>
+    </plurals>
+    <!-- %1$s a date -->
+    <string name="share_card_since">Since %1$s</string>
+    <string name="share_card_footer">Cleaned up on the phone itself. No uploads, no account.</string>
+    <!-- %1$s size -->
+    <string name="share_card_preview_description">Share card showing %1$s freed</string>
 </resources>

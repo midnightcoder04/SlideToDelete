@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import app.slidetodelete.data.access.AccessRepository
 import app.slidetodelete.data.access.AccessStatus
 import app.slidetodelete.data.access.AccessTier
+import app.slidetodelete.data.analysis.MediaAnalysisScheduler
 import app.slidetodelete.data.db.StagedTotal
 import app.slidetodelete.data.media.FolderSummary
 import app.slidetodelete.data.media.IndexingState
@@ -19,12 +20,23 @@ import app.slidetodelete.data.swipe.SwipeRepository
 import app.slidetodelete.data.prefs.UserPreferencesRepository
 import app.slidetodelete.data.stats.GoalMath
 import app.slidetodelete.data.stats.GoalProgress
+import app.slidetodelete.data.quickwin.QuickWinOffer
+import app.slidetodelete.data.quickwin.QuickWinProgress
+import app.slidetodelete.data.quickwin.QuickWinRules
+import app.slidetodelete.data.quickwin.QuickWinStatus
+import app.slidetodelete.data.smart.SmartCleanupRepository
 import app.slidetodelete.data.suggestions.SuggestionStrip
 import app.slidetodelete.data.suggestions.SuggestionsRepository
 import app.slidetodelete.widget.WidgetUpdater
 import java.time.Clock
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -43,14 +55,19 @@ data class HomeUiState(
     /** Null when no goal is set. */
     val goal: GoalProgress? = null,
     val suggestions: SuggestionStrip = SuggestionStrip.Empty,
+    /** The first-run quick win offer (see QuickWinRules.offer). */
+    val quickWin: QuickWinOffer = QuickWinOffer.Hidden,
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val accessRepository: AccessRepository,
     private val storageRepository: DeviceStorageRepository,
     mediaRepository: MediaRepository,
     indexScheduler: MediaIndexScheduler,
+    smartCleanup: SmartCleanupRepository,
+    analysisScheduler: MediaAnalysisScheduler,
     swipeRepository: SwipeRepository,
     private val preferences: UserPreferencesRepository,
     private val suggestionsRepository: SuggestionsRepository,
@@ -62,7 +79,34 @@ class HomeViewModel @Inject constructor(
         goal?.let { GoalMath.progress(it, totals.bytesFreed) }
     }
 
-    private val extras = combine(goal, suggestionsRepository.observe()) { g, s -> g to s }
+    /**
+     * The quick win offer. The smart-cleanup snapshot (a full read of the index) is only observed while the offer is
+     * possible at all: a new user who has freed nothing and has not dismissed or finished it.
+     */
+    private val quickWin: Flow<QuickWinOffer> = combine(
+        preferences.quickWinStatus,
+        preferences.cleanupTotals.map { it.bytesFreed }.distinctUntilChanged(),
+        accessRepository.state.map { it.media.hasAccess }.distinctUntilChanged(),
+    ) { status, freed, access -> Triple(status, freed, access) }
+        .distinctUntilChanged()
+        .flatMapLatest { (status, freed, access) ->
+            if (!QuickWinRules.eligible(status, freed, access)) {
+                flowOf(QuickWinOffer.Hidden)
+            } else {
+                combine(smartCleanup.snapshot, indexScheduler.indexingState, analysisScheduler.state) { snapshot, indexing, analysis ->
+                    QuickWinRules.offer(
+                        status,
+                        freed,
+                        access,
+                        snapshot?.let(QuickWinRules::candidates),
+                        QuickWinProgress(indexing.running, analysis.running, snapshot?.photosAnalyzed ?: 0, snapshot?.photoCount ?: 0),
+                    )
+                }
+            }
+        }
+        .distinctUntilChanged()
+
+    private val extras = combine(goal, suggestionsRepository.observe(), quickWin) { g, s, q -> Triple(g, s, q) }
 
     private val storage = MutableStateFlow<DeviceStorage?>(null)
 
@@ -78,7 +122,7 @@ class HomeViewModel @Inject constructor(
         indexScheduler.indexingState,
         accessRepository.state,
         extras,
-    ) { storage, (media, folders, staged), indexing, access, (goal, suggestions) ->
+    ) { storage, (media, folders, staged), indexing, access, (goal, suggestions, quickWin) ->
         HomeUiState(
             storage = storage,
             media = media,
@@ -88,6 +132,7 @@ class HomeViewModel @Inject constructor(
             staged = staged,
             goal = goal,
             suggestions = suggestions,
+            quickWin = quickWin,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
@@ -121,6 +166,11 @@ class HomeViewModel @Inject constructor(
 
     fun onGoalCelebrated() {
         viewModelScope.launch { preferences.setGoalCelebrated() }
+    }
+
+    /** "Not now" on the quick win card: it is never offered again. */
+    fun dismissQuickWin() {
+        viewModelScope.launch { preferences.setQuickWinStatus(QuickWinStatus.DISMISSED) }
     }
 
     fun dismissSuggestionPrompt() {

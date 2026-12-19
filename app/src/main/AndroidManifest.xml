@@ -113,6 +113,18 @@
                 android:resource="@xml/free_space_widget_info" />
         </receiver>
 
+        <!-- Shares the rendered "space freed" card (a PNG in cache/share_cards/) with the app the user picks, read-only
+             and only through a per-share URI grant. Not exported; the paths file exposes that one folder only. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.sharecards"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/share_card_paths" />
+        </provider>
+
         <!-- WorkManager is initialised on demand by SlideToDeleteApp (Configuration.Provider) so Hilt can inject workers. -->
         <provider
             android:name="androidx.startup.InitializationProvider"

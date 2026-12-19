@@ -50,6 +50,8 @@ import app.slidetodelete.data.media.IndexProgress
 import app.slidetodelete.data.media.IndexingState
 import app.slidetodelete.data.media.MediaBreakdown
 import app.slidetodelete.data.media.TypeSummary
+import app.slidetodelete.data.quickwin.QuickWinOffer
+import app.slidetodelete.feature.quickwin.QuickWinCard
 import app.slidetodelete.data.storage.DeviceStorage
 import app.slidetodelete.navigation.AppRoute
 import app.slidetodelete.ui.access.rememberAccessRequester
@@ -97,6 +99,7 @@ fun HomeRoute(
         onClearGoal = viewModel::clearGoal,
         onGoalCelebrated = viewModel::onGoalCelebrated,
         onDismissSuggestionPrompt = viewModel::dismissSuggestionPrompt,
+        onDismissQuickWin = viewModel::dismissQuickWin,
     )
 }
 
@@ -112,6 +115,7 @@ fun HomeScreen(
     onClearGoal: () -> Unit = {},
     onGoalCelebrated: () -> Unit = {},
     onDismissSuggestionPrompt: () -> Unit = {},
+    onDismissQuickWin: () -> Unit = {},
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var goalDialog by rememberSaveable { mutableStateOf(false) }
@@ -158,6 +162,20 @@ fun HomeScreen(
                     )
                 }
             }
+            val quickWin = state.quickWin
+            if (quickWin is QuickWinOffer.Show) {
+                // First thing a new user sees once something worth freeing is found (it carries its own progress).
+                item(key = "quick_win") {
+                    QuickWinCard(
+                        bytes = quickWin.bytes,
+                        count = quickWin.count,
+                        stillLooking = quickWin.stillLooking,
+                        onStart = { onNavigate(AppRoute.QuickWin) },
+                        onDismiss = onDismissQuickWin,
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
             if (state.indexing.running) {
                 item(key = "indexing") { IndexingCard(state.indexing, Modifier.animateItem()) }
             }
@@ -179,9 +197,11 @@ fun HomeScreen(
                     }
                 }
             }
-            if (state.suggestions.items.isNotEmpty() || state.suggestions.prompt != null) {
+            // While the quick win is on offer the app asks for nothing else (no usage-access prompt).
+            val suggestions = if (quickWin is QuickWinOffer.Show) state.suggestions.copy(prompt = null) else state.suggestions
+            if (suggestions.items.isNotEmpty() || suggestions.prompt != null) {
                 item(key = "suggestions") {
-                    SuggestionsStrip(state.suggestions, onNavigate, onDismissSuggestionPrompt, Modifier.animateItem())
+                    SuggestionsStrip(suggestions, onNavigate, onDismissSuggestionPrompt, Modifier.animateItem())
                 }
             }
             if (state.largestFolders.isNotEmpty()) {

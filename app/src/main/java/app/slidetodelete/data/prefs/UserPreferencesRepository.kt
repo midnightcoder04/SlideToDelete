@@ -19,6 +19,7 @@ import app.slidetodelete.data.compress.VideoPreset
 import app.slidetodelete.data.reminders.ReminderSettings
 import app.slidetodelete.data.reminders.ReminderState
 import app.slidetodelete.data.move.AlbumTarget
+import app.slidetodelete.data.quickwin.QuickWinStatus
 import app.slidetodelete.data.reset.ResetScope
 import app.slidetodelete.data.swipe.SwipeActionMap
 import app.slidetodelete.data.stats.FreedTotals
@@ -273,6 +274,21 @@ class UserPreferencesRepository @Inject constructor(
         dataStore.edit { it[Keys.SUGGESTION_PROMPT_DISMISSED] = true }
     }
 
+    /**
+     * The first-run quick win ("free your first gigabyte"): pending until dismissed or completed, then never offered
+     * again. Cleared by "Reset all app data" like every preference outside `ResetScope.PREFERENCES_KEPT`.
+     */
+    val quickWinStatus: Flow<QuickWinStatus> = dataStore.data.map { prefs ->
+        QuickWinStatus.entries.firstOrNull { it.name == prefs[Keys.QUICK_WIN_STATE] } ?: QuickWinStatus.PENDING
+    }
+
+    /** Records a dismissal or completion; a completed quick win is never turned back into a dismissed one. */
+    suspend fun setQuickWinStatus(status: QuickWinStatus) {
+        dataStore.edit {
+            if (it[Keys.QUICK_WIN_STATE] != QuickWinStatus.COMPLETED.name) it[Keys.QUICK_WIN_STATE] = status.name
+        }
+    }
+
     // --- Swipe actions ---------------------------------------------------------------------------------
 
     /** What each swipe direction does (Settings > Swipe actions). */
@@ -382,6 +398,7 @@ class UserPreferencesRepository @Inject constructor(
         val REMINDER_STATE = stringPreferencesKey("reminder_state")
         val SUGGESTION_PROMPT_DISMISSED = booleanPreferencesKey("suggestion_prompt_dismissed")
         val SWIPE_ACTIONS = stringPreferencesKey("swipe_actions")
+        val QUICK_WIN_STATE = stringPreferencesKey("quick_win_state")
         val SWIPE_ALBUM_PATH = stringPreferencesKey("swipe_album_path")
         val SWIPE_ALBUM_NAME = stringPreferencesKey("swipe_album_name")
     }

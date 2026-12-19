@@ -34,6 +34,7 @@ import app.slidetodelete.feature.home.HomeRoute
 import app.slidetodelete.feature.home.IntroRoute
 import app.slidetodelete.feature.home.OnboardingRoute
 import app.slidetodelete.feature.map.StorageMapRoute
+import app.slidetodelete.feature.quickwin.QuickWinRoute
 import app.slidetodelete.feature.settings.LicensesRoute
 import app.slidetodelete.feature.settings.SettingsRoute
 import app.slidetodelete.feature.smart.FilesCleanupRoute
@@ -168,6 +169,10 @@ private fun AppNavGraph(navController: NavHostController, startDestination: AppR
         composable<AppRoute.Audio> { AudioRoute(onBack = back, onNavigate = navigate) }
         composable<AppRoute.Moves> { MovesRoute(onBack = back) }
         composable<AppRoute.DuplicateFiles> { DuplicateFilesRoute(onBack = back, onNavigate = navigate) }
+        composable<AppRoute.QuickWin> {
+            // Review is pushed on top, so its "Done" (and Back) returns here for the result.
+            QuickWinRoute(onClose = back, onReview = { navController.navigate(AppRoute.Review) { launchSingleTop = true } })
+        }
     }
 }
 

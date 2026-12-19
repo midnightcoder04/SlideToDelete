@@ -57,7 +57,7 @@ class ResetScopeTest {
     @Test fun onlyThePermissionMarkersSurviveInPreferences() {
         val keys = listOf(
             "media_permission_requested", "lifetime_bytes_freed", "goal_target_bytes", "reminder_settings", "theme_mode",
-            "skip_trash", "intro_seen", "audio_permission_requested", "autoplay_audio",
+            "skip_trash", "intro_seen", "audio_permission_requested", "autoplay_audio", "quick_win_state",
         )
         assertEquals(setOf("media_permission_requested", "audio_permission_requested"), ResetScope.keptPreferences(keys))
     }

@@ -39,6 +39,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.slidetodelete.R
 import app.slidetodelete.data.stats.FreedSource
 import app.slidetodelete.data.stats.WeekBucket
+import app.slidetodelete.feature.share.ShareIntentEffect
+import app.slidetodelete.feature.share.shareCardPalette
 import app.slidetodelete.ui.components.AnimatedSizeText
 import app.slidetodelete.ui.components.AppCard
 import app.slidetodelete.ui.components.AppInsets
@@ -48,6 +50,7 @@ import app.slidetodelete.ui.components.LoadingState
 import app.slidetodelete.ui.components.PhaseContent
 import app.slidetodelete.ui.components.SectionHeader
 import app.slidetodelete.ui.components.StatCard
+import app.slidetodelete.ui.components.TopBarAction
 import app.slidetodelete.ui.components.formatItemCount
 import app.slidetodelete.ui.components.formatSize
 import app.slidetodelete.ui.components.listPadding
@@ -63,15 +66,26 @@ import java.time.format.FormatStyle
 @Composable
 fun StatsRoute(onBack: () -> Unit, viewModel: StatsViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    StatsScreen(state, onBack)
+    ShareIntentEffect(viewModel.shareIntents)
+    val palette = shareCardPalette()
+    StatsScreen(state, onBack, onShare = { viewModel.share(palette) })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatsScreen(state: StatsUiState, onBack: () -> Unit) {
+fun StatsScreen(state: StatsUiState, onBack: () -> Unit, onShare: () -> Unit = {}) {
     Scaffold(
         contentWindowInsets = AppInsets.content,
-        topBar = { AppTopBar(stringResource(R.string.stats_title), onBack = onBack) },
+        topBar = {
+            AppTopBar(
+                stringResource(R.string.stats_title),
+                onBack = onBack,
+                actions = {
+                    // Nothing to brag about yet: no card.
+                    if (state.share != null) TopBarAction(R.drawable.ic_share, stringResource(R.string.share_card_action), onShare)
+                },
+            )
+        },
     ) { padding ->
         PhaseContent(
             phase = if (state.loaded) ContentPhase.CONTENT else ContentPhase.LOADING,
