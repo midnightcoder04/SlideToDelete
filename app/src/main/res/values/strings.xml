@@ -674,9 +674,13 @@
     <string name="compress_preset_balanced_body">Same resolution, lower bitrate.</string>
     <string name="compress_preset_smaller_body">Up to 1080p, lower bitrate.</string>
     <string name="compress_preset_smallest_body">Up to 720p, lowest bitrate.</string>
-    <string name="compress_photo_high">High (85)</string>
-    <string name="compress_photo_medium">Medium (75)</string>
-    <string name="compress_photo_low">Low (60)</string>
+    <string name="compress_photo_identical">Looks identical</string>
+    <string name="compress_photo_high">Smaller (85)</string>
+    <string name="compress_photo_medium">Smaller still (75)</string>
+    <string name="compress_photo_low">Smallest (60)</string>
+    <string name="compress_photo_identical_body">The photo stays a JPEG. Each copy is checked against the original and kept only if it matches; photos that cannot shrink without a visible change are left alone, so savings are modest.</string>
+    <string name="compress_photo_lossy_body">The photo stays a JPEG and gets noticeably smaller. Not checked against the original: fine detail may soften when you zoom in.</string>
+    <string name="compress_result_checked">Checked: matches original</string>
     <string name="compress_photo_max_original">Keep size</string>
     <!-- %1$s pixels on the long edge -->
     <string name="compress_photo_max_px">%1$s px</string>
@@ -712,6 +716,9 @@
     <string name="compress_skip_hdr">HDR video this phone can neither keep as HDR nor convert without washed-out colours</string>
     <string name="compress_skip_location">location data is not readable, so the copy would lose it</string>
     <string name="compress_skip_folder">Android does not allow new files in this folder</string>
+    <string name="compress_skip_not_identical">no copy matched the original closely enough, so the original was kept as it is</string>
+    <string name="compress_skip_gain_map">HDR photo (Ultra HDR), which the check against the original cannot cover</string>
+    <string name="compress_skip_color_profile">wide-colour or high-bit-depth photo, whose colours could change</string>
     <string name="compress_fail_encoder">the encoder reported an error</string>
     <string name="compress_fail_verify">the result did not pass the checks and was discarded</string>
     <string name="compress_fail_write">the copy could not be saved</string>

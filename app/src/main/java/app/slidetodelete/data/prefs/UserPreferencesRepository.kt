@@ -134,7 +134,7 @@ class UserPreferencesRepository @Inject constructor(
     val compressionSettings: Flow<CompressionSettings> = dataStore.data.map {
         CompressionSettings(
             videoPreset = VideoPreset.fromKey(it[Keys.COMPRESS_VIDEO_PRESET]),
-            photoPreset = PhotoPreset.fromKey(it[Keys.COMPRESS_PHOTO_PRESET]),
+            photoPreset = PhotoPreset.fromStored(it[Keys.COMPRESS_PHOTO_PRESET], it[Keys.COMPRESS_PHOTO_PRESET_VERSION]),
             photoMaxDimension = PhotoMaxDimension.fromKey(it[Keys.COMPRESS_PHOTO_MAX]),
             originals = OriginalHandling.fromKey(it[Keys.COMPRESS_ORIGINALS]),
         )
@@ -144,6 +144,7 @@ class UserPreferencesRepository @Inject constructor(
         dataStore.edit {
             it[Keys.COMPRESS_VIDEO_PRESET] = settings.videoPreset.key
             it[Keys.COMPRESS_PHOTO_PRESET] = settings.photoPreset.key
+            it[Keys.COMPRESS_PHOTO_PRESET_VERSION] = PhotoPreset.PREF_VERSION
             it[Keys.COMPRESS_PHOTO_MAX] = settings.photoMaxDimension.key
             it[Keys.COMPRESS_ORIGINALS] = settings.originals.key
         }
@@ -286,6 +287,7 @@ class UserPreferencesRepository @Inject constructor(
         val SMART_ANALYSIS_ENABLED = booleanPreferencesKey("smart_analysis_enabled")
         val COMPRESS_VIDEO_PRESET = stringPreferencesKey("compress_video_preset")
         val COMPRESS_PHOTO_PRESET = stringPreferencesKey("compress_photo_preset")
+        val COMPRESS_PHOTO_PRESET_VERSION = intPreferencesKey("compress_photo_preset_version")
         val COMPRESS_PHOTO_MAX = stringPreferencesKey("compress_photo_max_dimension")
         val COMPRESS_ORIGINALS = stringPreferencesKey("compress_originals")
         val COMPRESS_QUEUE_MODE = stringPreferencesKey("compress_queue_mode")

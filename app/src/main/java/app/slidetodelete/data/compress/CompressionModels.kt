@@ -20,16 +20,36 @@ enum class VideoPreset(val key: String, val maxShortSide: Int?, val bitsPerPixel
     }
 }
 
-/** JPEG quality presets for photos. [key] is persisted. */
-enum class PhotoPreset(val key: String, val quality: Int) {
-    HIGH("high", 85),
-    MEDIUM("medium", 75),
-    LOW("low", 60),
+/**
+ * Photo presets; every output is a JPEG. [key] is persisted (settings, queued jobs); never change it.
+ *
+ * [LOOKS_IDENTICAL] (the default) keeps a result only when [Similarity] finds it matches the original, trying the
+ * qualities of [PhotoMath.IDENTICAL_QUALITY_LADDER] in turn; [quality] is its first rung. The other presets are the
+ * smaller alternatives: one encode at their quality, not checked against the original.
+ */
+enum class PhotoPreset(val key: String, val quality: Int, val checkedAgainstOriginal: Boolean) {
+    LOOKS_IDENTICAL("identical", PhotoMath.IDENTICAL_QUALITY_LADDER.first(), checkedAgainstOriginal = true),
+    HIGH("high", 85, checkedAgainstOriginal = false),
+    MEDIUM("medium", 75, checkedAgainstOriginal = false),
+    LOW("low", 60, checkedAgainstOriginal = false),
     ;
 
     companion object {
-        val DEFAULT = HIGH
+        val DEFAULT = LOOKS_IDENTICAL
         fun fromKey(key: String?): PhotoPreset = entries.firstOrNull { it.key == key } ?: DEFAULT
+
+        /**
+         * Version of the stored photo preset preference. Version 1 (no version stored) had HIGH as the default and
+         * wrote it back whenever any compression setting changed, so a stored "high" there means "never chose".
+         */
+        const val PREF_VERSION = 2
+
+        /**
+         * The preset for a stored [key] written under preference [version] (null: written before versions existed).
+         * Users who still had the old default get the new one; any other stored choice is kept as it is.
+         */
+        fun fromStored(key: String?, version: Int?): PhotoPreset =
+            if ((version ?: 1) < PREF_VERSION && key == HIGH.key) DEFAULT else fromKey(key)
     }
 }
 
@@ -128,6 +148,15 @@ enum class SkipReason {
 
     /** The folder does not accept new media of this type. */
     FOLDER_NOT_WRITABLE,
+
+    /** "Looks identical": no copy matched the original closely enough, even at the highest quality tried. */
+    NOT_IDENTICAL,
+
+    /** "Looks identical": Ultra HDR / gain-map photo, whose HDR part the check cannot compare. */
+    GAIN_MAP,
+
+    /** "Looks identical": wide-gamut, non-sRGB or high-bit-depth photo, whose colours could not be shown to survive. */
+    COLOR_PROFILE,
 }
 
 /** Why a compression failed. Stored by name in `compress_job.reason`; never rename. */

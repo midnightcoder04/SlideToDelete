@@ -52,8 +52,18 @@ data class VideoPlan(
     val estimatedBytes: Long,
 )
 
-/** A planned photo re-encode to JPEG. */
-data class PhotoPlan(val target: Dimensions, val quality: Int, val estimatedBytes: Long)
+/**
+ * A planned photo re-encode to JPEG. [quality] is the quality of this attempt; [ladder] lists every quality that may
+ * be tried, in order (just [quality] for the unchecked presets). With [checkedAgainstOriginal] each attempt must pass
+ * the [Similarity] gate.
+ */
+data class PhotoPlan(
+    val target: Dimensions,
+    val quality: Int,
+    val estimatedBytes: Long,
+    val ladder: List<Int> = listOf(quality),
+    val checkedAgainstOriginal: Boolean = false,
+)
 
 sealed interface Plan<out T> {
     data class Go<T>(val plan: T) : Plan<T>
@@ -160,15 +170,59 @@ object VideoMath {
     private fun even(v: Int): Int = max(2, v - v % 2)
 }
 
-/** What is known about a source photo. */
-data class PhotoSource(val sizeBytes: Long, val width: Int, val height: Int, val mimeType: String?)
+/**
+ * What is known about a source photo. [jpegQuality] is the libjpeg-equivalent quality read from a JPEG's
+ * quantisation table ([JpegQuality]); null when unknown (estimates from the index alone) or not a JPEG.
+ */
+data class PhotoSource(val sizeBytes: Long, val width: Int, val height: Int, val mimeType: String?, val jpegQuality: Int? = null)
 
 object PhotoMath {
     /** Photos smaller than this are left alone. */
     const val MIN_PHOTO_BYTES = 1_000_000L
 
-    /** Only these are re-encoded; RAW/DNG, HEIC, GIF and WebP are never touched. */
+    /** Only these are re-encoded; RAW/DNG, HEIC/HEIF, AVIF, GIF and WebP are never touched. */
     val SUPPORTED_MIME = setOf("image/jpeg", "image/png")
+
+    /**
+     * JPEG qualities for "Looks identical": start at 92 and step up to 95, then 97, each only when the previous result
+     * failed the similarity gate. 92 is above the 90 commonly treated as visually lossless for photos, and the steps
+     * end where a re-encode can no longer be meaningfully smaller than a typical camera JPEG (about 95). Android's
+     * Bitmap.compress always writes 4:2:0 chroma, at every quality, so the ladder cannot buy back chroma resolution;
+     * the gate's full-resolution chroma check decides whether that matters for a photo.
+     */
+    val IDENTICAL_QUALITY_LADDER: List<Int> = listOf(92, 95, 97)
+
+    /** "Looks identical" is planned when the estimate promises at least this fraction (results still need 10%). */
+    const val IDENTICAL_PLAN_MIN_SAVING_FRACTION = 0.15
+
+    /** Source quality assumed for a JPEG known only from the index: phone cameras save at about 95. */
+    const val ASSUMED_CAMERA_QUALITY = 95
+
+    /**
+     * From the index alone, a JPEG below this many bytes per pixel is taken as already efficient (saved below about
+     * quality 95, or plain content) and not offered for "Looks identical". Phone photos at quality 95 are usually
+     * 0.35-0.6 bytes per pixel.
+     */
+    const val IDENTICAL_MIN_SOURCE_BYTES_PER_PIXEL = 0.30
+
+    /**
+     * Size of a typical photo's JPEG at a quality relative to quality 100 (libjpeg-style tables, 4:2:0), from the
+     * usual quality/size curves. Re-encoding a quality-Q JPEG at quality q gives about relative(q) / relative(Q). The
+     * curve is kept flat near the top so savings are not over-promised; calibrate on device.
+     */
+    private val RELATIVE_SIZE = listOf(
+        1 to 0.05, 50 to 0.13, 60 to 0.15, 70 to 0.18, 75 to 0.20, 80 to 0.23, 85 to 0.28, 90 to 0.36,
+        92 to 0.41, 93 to 0.435, 94 to 0.465, 95 to 0.50, 96 to 0.56, 97 to 0.64, 98 to 0.75, 100 to 1.0,
+    )
+
+    fun relativeJpegSize(quality: Int): Double {
+        val q = quality.coerceIn(1, 100)
+        val upper = RELATIVE_SIZE.indexOfFirst { it.first >= q }
+        if (RELATIVE_SIZE[upper].first == q || upper == 0) return RELATIVE_SIZE[upper].second
+        val (q0, r0) = RELATIVE_SIZE[upper - 1]
+        val (q1, r1) = RELATIVE_SIZE[upper]
+        return r0 + (r1 - r0) * (q - q0) / (q1 - q0)
+    }
 
     /** Typical JPEG bytes per pixel at a quality, for photographs. */
     fun bytesPerPixel(quality: Int): Double = when {
@@ -190,17 +244,34 @@ object PhotoMath {
 
     fun estimateBytes(target: Dimensions, quality: Int): Long = (target.pixels * bytesPerPixel(quality)).roundToLong()
 
+    /**
+     * "Looks identical" estimate at [quality]: a JPEG source scales with the quality step from its own quality (read
+     * from the file, or [ASSUMED_CAMERA_QUALITY] when it is efficient enough to probably be a camera JPEG); never
+     * more than the source. PNG sources use the bytes-per-pixel model. Returns the source size when no saving can be
+     * expected, so the plan says "not worth it".
+     */
+    fun estimateIdentical(source: PhotoSource, target: Dimensions, quality: Int): Long {
+        if (source.mimeType?.lowercase() != "image/jpeg") return estimateBytes(target, quality)
+        val sourcePixels = source.width.toLong() * source.height
+        val sourceQuality = source.jpegQuality
+            ?: if (source.sizeBytes.toDouble() / sourcePixels >= IDENTICAL_MIN_SOURCE_BYTES_PER_PIXEL) ASSUMED_CAMERA_QUALITY else return source.sizeBytes
+        val ratio = min(1.0, relativeJpegSize(quality) / relativeJpegSize(sourceQuality))
+        return (source.sizeBytes * ratio * target.pixels / sourcePixels).roundToLong()
+    }
+
     fun plan(source: PhotoSource, preset: PhotoPreset, maxDimension: PhotoMaxDimension): Plan<PhotoPlan> {
         val mime = source.mimeType?.lowercase()
         if (mime !in SUPPORTED_MIME) return Plan.Skip(SkipReason.UNSUPPORTED_FORMAT)
         if (source.width <= 0 || source.height <= 0) return Plan.Skip(SkipReason.UNREADABLE)
         if (source.sizeBytes < MIN_PHOTO_BYTES) return Plan.Skip(SkipReason.ALREADY_SMALL)
         val target = targetDimensions(source.width, source.height, maxDimension)
-        val estimate = estimateBytes(target, preset.quality)
-        if (!CompressionPolicy.worthTrying(source.sizeBytes, estimate, CompressionPolicy.MIN_PHOTO_SAVING_BYTES)) {
+        val ladder = if (preset.checkedAgainstOriginal) IDENTICAL_QUALITY_LADDER else listOf(preset.quality)
+        val estimate = if (preset.checkedAgainstOriginal) estimateIdentical(source, target, ladder.first()) else estimateBytes(target, preset.quality)
+        val minFraction = if (preset.checkedAgainstOriginal) IDENTICAL_PLAN_MIN_SAVING_FRACTION else CompressionPolicy.PLAN_MIN_SAVING_FRACTION
+        if (!CompressionPolicy.worthTrying(source.sizeBytes, estimate, CompressionPolicy.MIN_PHOTO_SAVING_BYTES, minFraction)) {
             return Plan.Skip(SkipReason.NOT_WORTH_IT)
         }
-        return Plan.Go(PhotoPlan(target, preset.quality, estimate))
+        return Plan.Go(PhotoPlan(target, ladder.first(), estimate, ladder, preset.checkedAgainstOriginal))
     }
 }
 
@@ -219,9 +290,9 @@ object CompressionPolicy {
     const val FREE_SPACE_RESERVE_BYTES = 500_000_000L
 
     /** True when [estimateBytes] promises a meaningful saving over [originalBytes]. */
-    fun worthTrying(originalBytes: Long, estimateBytes: Long, minSavingBytes: Long): Boolean {
+    fun worthTrying(originalBytes: Long, estimateBytes: Long, minSavingBytes: Long, minFraction: Double = PLAN_MIN_SAVING_FRACTION): Boolean {
         val saving = originalBytes - estimateBytes
-        return saving >= minSavingBytes && saving >= originalBytes * PLAN_MIN_SAVING_FRACTION
+        return saving >= minSavingBytes && saving >= originalBytes * minFraction
     }
 
     /** True when a finished output is small enough to keep; otherwise it is discarded and the original kept. */

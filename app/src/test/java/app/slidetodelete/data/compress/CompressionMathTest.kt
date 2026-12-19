@@ -7,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.roundToLong
 
 class CompressionMathTest {
 
@@ -142,6 +143,81 @@ class CompressionMathTest {
         assertTrue(PhotoMath.plan(big.copy(mimeType = "IMAGE/PNG"), PhotoPreset.HIGH, PhotoMaxDimension.ORIGINAL) is Plan.Go)
     }
 
+    // --- "Looks identical" -----------------------------------------------------------------------------------
+
+    private val camera = PhotoSource(sizeBytes = 5_000_000, width = 4000, height = 3000, mimeType = "image/jpeg")
+
+    @Test fun looksIdenticalIsTheDefaultAndUsesTheLadder() {
+        assertEquals(PhotoPreset.LOOKS_IDENTICAL, PhotoPreset.DEFAULT)
+        assertEquals(PhotoPreset.LOOKS_IDENTICAL, CompressionSettings().photoPreset)
+        val plan = (PhotoMath.plan(camera.copy(jpegQuality = 97), PhotoPreset.LOOKS_IDENTICAL, PhotoMaxDimension.ORIGINAL) as Plan.Go).plan
+        assertEquals(listOf(92, 95, 97), plan.ladder)
+        assertEquals(92, plan.quality)
+        assertTrue(plan.checkedAgainstOriginal)
+        // The ladder only ever goes up, and at most twice.
+        assertEquals(PhotoMath.IDENTICAL_QUALITY_LADDER.sorted(), PhotoMath.IDENTICAL_QUALITY_LADDER)
+        assertTrue(PhotoMath.IDENTICAL_QUALITY_LADDER.size <= 3)
+        // The other presets are single unchecked encodes.
+        val high = (PhotoMath.plan(camera, PhotoPreset.HIGH, PhotoMaxDimension.ORIGINAL) as Plan.Go).plan
+        assertEquals(listOf(85), high.ladder)
+        assertFalse(high.checkedAgainstOriginal)
+    }
+
+    @Test fun looksIdenticalEstimatesFromTheSourceQuality() {
+        // Saved at 97: re-encoding at 92 gives about relative(92) / relative(97) of the size.
+        val est = PhotoMath.estimateIdentical(camera.copy(jpegQuality = 97), Dimensions(4000, 3000), 92)
+        assertEquals((5_000_000 * PhotoMath.relativeJpegSize(92) / PhotoMath.relativeJpegSize(97)).roundToLong(), est)
+        // Never more than the source, also for sources below the first rung.
+        assertEquals(5_000_000L, PhotoMath.estimateIdentical(camera.copy(jpegQuality = 80), Dimensions(4000, 3000), 92))
+        // A size cap scales the estimate with the pixels.
+        val capped = PhotoMath.estimateIdentical(camera.copy(jpegQuality = 92), Dimensions(2000, 1500), 92)
+        assertEquals(1_250_000L, capped)
+    }
+
+    @Test fun looksIdenticalSkipsJpegsThatWillNotShrink() {
+        // Already saved at or just above the first rung: nothing to gain without a visible change.
+        listOf(85, 92, 94).forEach { q ->
+            assertEquals("q$q", Plan.Skip(SkipReason.NOT_WORTH_IT), PhotoMath.plan(camera.copy(jpegQuality = q), PhotoPreset.LOOKS_IDENTICAL, PhotoMaxDimension.ORIGINAL))
+        }
+        // Camera-default 95 and higher are worth trying.
+        listOf(95, 97, 100).forEach { q ->
+            assertTrue("q$q", PhotoMath.plan(camera.copy(jpegQuality = q), PhotoPreset.LOOKS_IDENTICAL, PhotoMaxDimension.ORIGINAL) is Plan.Go)
+        }
+        // From the index alone (quality unknown): efficient files (under 0.30 bytes per pixel) are not offered...
+        assertEquals(Plan.Skip(SkipReason.NOT_WORTH_IT), PhotoMath.plan(camera.copy(sizeBytes = 3_000_000), PhotoPreset.LOOKS_IDENTICAL, PhotoMaxDimension.ORIGINAL))
+        // ...larger ones are, assuming the usual camera quality of 95.
+        val unknown = (PhotoMath.plan(camera, PhotoPreset.LOOKS_IDENTICAL, PhotoMaxDimension.ORIGINAL) as Plan.Go).plan
+        assertEquals((5_000_000 * PhotoMath.relativeJpegSize(92) / PhotoMath.relativeJpegSize(95)).roundToLong(), unknown.estimatedBytes)
+        // PNG sources use the bytes-per-pixel model; transparency etc. are decided on the pixels later.
+        val png = (PhotoMath.plan(camera.copy(mimeType = "image/png", sizeBytes = 20_000_000), PhotoPreset.LOOKS_IDENTICAL, PhotoMaxDimension.ORIGINAL) as Plan.Go).plan
+        assertEquals((12_000_000 * PhotoMath.bytesPerPixel(92)).toLong(), png.estimatedBytes)
+        // Still JPEG and PNG only.
+        listOf("image/heic", "image/heif", "image/avif", "image/webp").forEach { mime ->
+            assertEquals(Plan.Skip(SkipReason.UNSUPPORTED_FORMAT), PhotoMath.plan(camera.copy(mimeType = mime), PhotoPreset.LOOKS_IDENTICAL, PhotoMaxDimension.ORIGINAL))
+        }
+    }
+
+    @Test fun relativeJpegSizeRisesWithQuality() {
+        val sizes = (1..100).map { PhotoMath.relativeJpegSize(it) }
+        assertEquals(sizes.sorted(), sizes)
+        assertEquals(1.0, PhotoMath.relativeJpegSize(100), 0.0)
+        assertEquals(0.5, PhotoMath.relativeJpegSize(95), 0.0)
+        assertEquals((0.36 + 0.41) / 2, PhotoMath.relativeJpegSize(91), 1e-9)
+    }
+
+    @Test fun storedPhotoPresetMigratesTheOldDefaultOnly() {
+        // Never stored, or stored "high" before preference versions existed: the user never chose it.
+        assertEquals(PhotoPreset.LOOKS_IDENTICAL, PhotoPreset.fromStored(null, null))
+        assertEquals(PhotoPreset.LOOKS_IDENTICAL, PhotoPreset.fromStored("high", null))
+        // Explicit non-default choices are kept.
+        assertEquals(PhotoPreset.MEDIUM, PhotoPreset.fromStored("medium", null))
+        assertEquals(PhotoPreset.LOW, PhotoPreset.fromStored("low", null))
+        // Written by this version: "high" is now a real choice.
+        assertEquals(PhotoPreset.HIGH, PhotoPreset.fromStored("high", PhotoPreset.PREF_VERSION))
+        assertEquals(PhotoPreset.LOOKS_IDENTICAL, PhotoPreset.fromStored("identical", PhotoPreset.PREF_VERSION))
+        assertEquals(PhotoPreset.LOOKS_IDENTICAL, PhotoPreset.fromStored("something-else", PhotoPreset.PREF_VERSION))
+    }
+
     // --- Worth it / keep / space -------------------------------------------------------------------------
 
     @Test fun worthTryingNeedsBothRelativeAndAbsoluteSavings() {
@@ -183,5 +259,19 @@ class CompressionMathTest {
         val ranked = CandidateEstimator.rank(items, settings, hevc = true, exclude = setOf(1))
         assertEquals(listOf(5L, 3L), ranked.map { it.item.id })
         assertTrue(ranked.all { it.savingBytes > 0 && it.estimatedBytes < it.item.sizeBytes })
+    }
+
+    @Test fun originalsWithACompressedCopyInTheLibraryAreNotOfferedAgain() {
+        val settings = CompressionSettings()
+        val items = listOf(
+            item(3, MediaType.IMAGE, 8_000_000, 4000, 3000, mime = "image/jpeg", name = "IMG_3.jpg"),
+            item(6, MediaType.IMAGE, 8_000_000, 4000, 3000, mime = "image/jpeg", name = "IMG_6.jpg"),
+        )
+        // IMG_3's copy exists (MediaStore renamed it after a clash); its queue record may have been cleared long ago.
+        val copied = setOfNotNull(OutputNaming.copyKey("DCIM/Camera/", "img_3_compressed (1).jpg"))
+        assertEquals(listOf(6L), CandidateEstimator.rank(items, settings, hevc = true, copied = copied).map { it.item.id })
+        // A copy in another folder belongs to another original.
+        val elsewhere = setOfNotNull(OutputNaming.copyKey("Pictures/", "IMG_3_compressed.jpg"))
+        assertEquals(2, CandidateEstimator.rank(items, settings, hevc = true, copied = elsewhere).size)
     }
 }

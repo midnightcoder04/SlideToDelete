@@ -176,6 +176,13 @@ class CompressionPipelineTest {
         var writeFails = false
         var folderRefuses = false
         val calls = mutableListOf<String>()
+        /** Scratch size per encode, by quality (photo ladders); falls back to [scratchSize]. */
+        var sizeByQuality: Map<Int, Long> = emptyMap()
+        /** Gate verdicts, one per comparison in order; the last one repeats. */
+        var verdicts: List<SimilarityVerdict> = listOf(SimilarityVerdict.Match(SimilarityTestReports.match))
+        val encodedQualities = mutableListOf<Int>()
+        private var lastQuality: Int? = null
+        private var compares = 0
 
         override suspend fun source(job: CompressJobEntity) = source
         override fun hasOriginalAccess() = originalAccess
@@ -183,16 +190,24 @@ class CompressionPipelineTest {
         override fun createScratch(job: CompressJobEntity, plan: PreparedPlan) = ScratchRef("/cache/compress/job-1.mp4").also { calls += "scratch" }
         override suspend fun encode(source: SourceInfo, plan: PreparedPlan, scratch: ScratchRef, onProgress: (Float) -> Unit): EncodeResult {
             calls += "encode"
+            plan.photo?.let { encodedQualities += it.quality; lastQuality = it.quality }
+            onProgress(0.3f)
             encodeGate?.await()
             return encodeResult
         }
-        override suspend fun probeScratch(scratch: ScratchRef, plan: PreparedPlan) = probe(scratchSize)
+        private fun currentSize() = lastQuality?.let { sizeByQuality[it] } ?: scratchSize
+        override suspend fun probeScratch(scratch: ScratchRef, plan: PreparedPlan) = probe(currentSize())
+        override suspend fun compareWithOriginal(source: SourceInfo, plan: PreparedPlan, scratch: ScratchRef, onProgress: (Float) -> Unit): SimilarityVerdict {
+            calls += "compare"
+            onProgress(0.9f)
+            return verdicts[minOf(compares++, verdicts.lastIndex)]
+        }
         override suspend fun createOutput(source: SourceInfo, plan: PreparedPlan) = if (folderRefuses) null else OutputRef("content://out/99").also { calls += "create" }
         override suspend fun writeOutput(output: OutputRef, scratch: ScratchRef) {
             calls += "write"
             if (writeFails) throw IOException("disk full")
         }
-        override suspend fun probeOutput(output: OutputRef, plan: PreparedPlan) = probe(writtenSize ?: scratchSize)
+        override suspend fun probeOutput(output: OutputRef, plan: PreparedPlan) = probe(writtenSize ?: currentSize())
         override suspend fun publishOutput(output: OutputRef, source: SourceInfo) { calls += "publish" }
         override suspend fun discardOutput(output: OutputRef) { calls += "discard" }
         override fun deleteScratch(scratch: ScratchRef) { calls += "deleteScratch" }
@@ -271,4 +286,104 @@ class CompressionPipelineTest {
         assertFalse("create" in fake.calls)
         assertFalse("publish" in fake.calls)
     }
+
+    // --- "Looks identical": quality ladder and similarity gate ---------------------------------------------------
+
+    private val photoExpectation = OutputExpectation(isVideo = false, displayWidth = 1280, displayHeight = 720)
+
+    /** A photo plan on the "Looks identical" ladder (92, 95, 97), or a single unchecked JPEG encode. */
+    private fun photoPlan(checked: Boolean = true): Plan<PreparedPlan> {
+        val ladder = if (checked) PhotoMath.IDENTICAL_QUALITY_LADDER else listOf(85)
+        val photo = PhotoPlan(Dimensions(1280, 720), ladder.first(), 500, ladder, checkedAgainstOriginal = checked)
+        return Plan.Go(PreparedPlan(photo = photo, expectation = photoExpectation, extension = "jpg", mimeType = "image/jpeg", relativePath = "DCIM/Camera/", displayName = "p_compressed.jpg"))
+    }
+
+    private fun photoFake(checked: Boolean = true) = Fake().apply { plan = photoPlan(checked) }
+
+    private val mismatch = SimilarityVerdict.Mismatch(SimilarityTestReports.mismatch)
+    private val match = SimilarityVerdict.Match(SimilarityTestReports.match)
+
+    @Test fun aMatchingFirstRungIsPublishedAfterTheGate() = runTest {
+        val fake = photoFake()
+        assertEquals(JobOutcome.Done("content://out/99", 400), pipeline(fake).run(job))
+        assertEquals(listOf(92), fake.encodedQualities)
+        assertEquals(listOf("prepare", "scratch", "encode", "compare", "create", "write", "publish", "deleteScratch"), fake.calls)
+    }
+
+    @Test fun aMismatchStepsQualityUpAndPublishesTheFirstMatch() = runTest {
+        val fake = photoFake().apply { verdicts = listOf(mismatch, match); sizeByQuality = mapOf(92 to 600L, 95 to 700L) }
+        assertEquals(JobOutcome.Done("content://out/99", 700), pipeline(fake).run(job))
+        assertEquals(listOf(92, 95), fake.encodedQualities)
+        assertEquals(1, fake.calls.count { it == "publish" })
+    }
+
+    @Test fun theLadderStepsUpAtMostTwiceThenSkipsWithTheOriginalUntouched() = runTest {
+        val fake = photoFake().apply { verdicts = listOf(mismatch) }
+        assertEquals(JobOutcome.Skipped(SkipReason.NOT_IDENTICAL), pipeline(fake).run(job))
+        assertEquals(listOf(92, 95, 97), fake.encodedQualities)
+        assertEquals(3, fake.calls.count { it == "compare" })
+        assertFalse("create" in fake.calls)
+        assertFalse("publish" in fake.calls)
+        assertEquals("deleteScratch", fake.calls.last())
+    }
+
+    @Test fun aRungThatIsNotSmallerEndsTheLadderInsteadOfLoweringTheBar() = runTest {
+        // 92 does not match; 95 matches but is only 5% smaller: higher rungs would be bigger still.
+        val fake = photoFake().apply { verdicts = listOf(mismatch, match); sizeByQuality = mapOf(92 to 800L, 95 to 950L) }
+        assertEquals(JobOutcome.Skipped(SkipReason.RESULT_NOT_SMALLER), pipeline(fake).run(job))
+        assertEquals(listOf(92, 95), fake.encodedQualities)
+        assertEquals(1, fake.calls.count { it == "compare" }) // the too-large 95 is never even compared
+        assertFalse("create" in fake.calls)
+    }
+
+    @Test fun aComparisonThatCannotRunFailsWithoutPublishing() = runTest {
+        val fake = photoFake().apply { verdicts = listOf(SimilarityVerdict.Unavailable) }
+        assertEquals(JobOutcome.Failed(FailReason.VERIFICATION_FAILED), pipeline(fake).run(job))
+        assertEquals(listOf(92), fake.encodedQualities)
+        assertFalse("create" in fake.calls)
+    }
+
+    @Test fun anOutputThatFailedTheGateIsNeverPublished() = runTest {
+        val failing = listOf(
+            listOf(mismatch),
+            listOf(SimilarityVerdict.Unavailable),
+            listOf(mismatch, mismatch, SimilarityVerdict.Unavailable),
+            listOf(mismatch, SimilarityVerdict.Unavailable),
+        )
+        for (verdicts in failing) {
+            val fake = photoFake().apply { this.verdicts = verdicts }
+            val outcome = pipeline(fake).run(job)
+            assertFalse("$verdicts -> $outcome", outcome is JobOutcome.Done)
+            assertFalse("create" in fake.calls)
+            assertFalse("write" in fake.calls)
+            assertFalse("publish" in fake.calls)
+            assertEquals("deleteScratch", fake.calls.last())
+        }
+    }
+
+    @Test fun uncheckedPresetsEncodeOnceWithoutTheGate() = runTest {
+        val fake = photoFake(checked = false).apply { verdicts = listOf(mismatch) }
+        assertEquals(JobOutcome.Done("content://out/99", 400), pipeline(fake).run(job))
+        assertEquals(listOf(85), fake.encodedQualities)
+        assertFalse("compare" in fake.calls)
+    }
+
+    @Test fun progressOnlyMovesForwardAcrossRungs() = runTest {
+        val fake = photoFake().apply { verdicts = listOf(mismatch, mismatch, match) }
+        val seen = mutableListOf<Float>()
+        pipeline(fake).run(job) { seen += it }
+        assertEquals(listOf(0.3f, 0.9f), seen)
+    }
+
+    @Test fun attemptsFollowTheLadder() {
+        val prepared = (photoPlan() as Plan.Go).plan
+        assertEquals(listOf(92, 95, 97), prepared.attempts().map { it.photo!!.quality })
+        assertEquals(1, PreparedPlan(expectation = expectation, extension = "mp4", mimeType = "video/mp4", relativePath = "DCIM/", displayName = "v").attempts().size)
+    }
+}
+
+/** Fixed reports for fakes. */
+object SimilarityTestReports {
+    val match = Similarity.Report(1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0)
+    val mismatch = match.copy(meanLuma = 0.9, worstTileLuma = 0.8)
 }

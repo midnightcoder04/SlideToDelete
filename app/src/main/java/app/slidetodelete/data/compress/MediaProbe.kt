@@ -125,18 +125,21 @@ class MediaProbe @Inject constructor(
         }
     }
 
-    /** Probes a finished photo: decodes it (subsampled) and reads its displayed size. */
+    /** Probes a finished photo: reads its format and displayed size, and decodes it (subsampled) to prove it is readable. */
     suspend fun imageOutput(open: () -> InputStream?, sizeBytes: Long): OutputProbe = withContext(Dispatchers.IO) {
         val size = imageDisplaySize(open)
+        var mime: String? = null
         val decodable = try {
             val options = BitmapFactory.Options().apply { inSampleSize = 8 }
-            open()?.use { BitmapFactory.decodeStream(it, null, options) }?.let { it.recycle(); true } ?: false
+            val bitmap = open()?.use { BitmapFactory.decodeStream(it, null, options) }
+            mime = options.outMimeType
+            bitmap?.let { it.recycle(); true } ?: false
         } catch (_: IOException) {
             false
         } catch (_: RuntimeException) {
             false
         }
-        OutputProbe(sizeBytes, decodable, size?.first, size?.second)
+        OutputProbe(sizeBytes, decodable, size?.first, size?.second, mimeType = mime)
     }
 
     fun fileStream(path: String): () -> InputStream? = { FileInputStream(path) }

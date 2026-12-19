@@ -337,12 +337,20 @@ private fun ResultRow(job: CompressJobEntity, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().padding(horizontal = Spacing.xs)) {
         Text(job.displayName, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         val detail = when (job.state) {
-            JobState.DONE -> stringResource(
-                R.string.compress_result_done,
-                formatSize(job.originalSizeBytes),
-                formatSize(job.outputSizeBytes ?: 0L),
-                formatSize(job.savedBytes ?: 0L),
-            ) + " · " + stringResource(
+            JobState.DONE -> listOfNotNull(
+                stringResource(
+                    R.string.compress_result_done,
+                    formatSize(job.originalSizeBytes),
+                    formatSize(job.outputSizeBytes ?: 0L),
+                    formatSize(job.savedBytes ?: 0L),
+                ),
+                // Only a copy that passed the similarity gate is ever published for this preset.
+                if (job.mediaType == MediaType.IMAGE && PhotoPreset.fromKey(job.preset).checkedAgainstOriginal) {
+                    stringResource(R.string.compress_result_checked)
+                } else {
+                    null
+                },
+            ).joinToString(" · ") + " · " + stringResource(
                 when (job.originalState) {
                     OriginalState.AWAITING_TRASH -> R.string.compress_original_waiting
                     OriginalState.TRASHED -> R.string.compress_original_trashed
@@ -376,6 +384,7 @@ private fun PresetsCard(state: CompressUiState, vm: CompressViewModel, modifier:
             Text(stringResource(videoPresetBody(state.settings.videoPreset)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(stringResource(R.string.compress_photo_quality), style = MaterialTheme.typography.labelLarge)
             ChipRow(PhotoPreset.entries, state.settings.photoPreset, vm::setPhotoPreset, { stringResource(photoPresetLabel(it)) })
+            Text(stringResource(photoPresetBody(state.settings.photoPreset)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(stringResource(R.string.compress_photo_max), style = MaterialTheme.typography.labelLarge)
             ChipRow(PhotoMaxDimension.entries, state.settings.photoMaxDimension, vm::setPhotoMax, { photoMaxLabel(it) })
             Text(
@@ -490,10 +499,15 @@ fun videoPresetBody(preset: VideoPreset): Int = when (preset) {
 
 @StringRes
 fun photoPresetLabel(preset: PhotoPreset): Int = when (preset) {
+    PhotoPreset.LOOKS_IDENTICAL -> R.string.compress_photo_identical
     PhotoPreset.HIGH -> R.string.compress_photo_high
     PhotoPreset.MEDIUM -> R.string.compress_photo_medium
     PhotoPreset.LOW -> R.string.compress_photo_low
 }
+
+@StringRes
+fun photoPresetBody(preset: PhotoPreset): Int =
+    if (preset.checkedAgainstOriginal) R.string.compress_photo_identical_body else R.string.compress_photo_lossy_body
 
 @Composable
 fun photoMaxLabel(max: PhotoMaxDimension): String =
@@ -515,6 +529,9 @@ private fun skipLabel(reason: String?): Int = when (SkipReason.entries.firstOrNu
     SkipReason.HDR_UNSUPPORTED -> R.string.compress_skip_hdr
     SkipReason.NEEDS_LOCATION_ACCESS -> R.string.compress_skip_location
     SkipReason.FOLDER_NOT_WRITABLE -> R.string.compress_skip_folder
+    SkipReason.NOT_IDENTICAL -> R.string.compress_skip_not_identical
+    SkipReason.GAIN_MAP -> R.string.compress_skip_gain_map
+    SkipReason.COLOR_PROFILE -> R.string.compress_skip_color_profile
     null -> R.string.compress_fail_unexpected
 }
 

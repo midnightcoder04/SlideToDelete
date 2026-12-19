@@ -36,11 +36,25 @@ object CandidateEstimator {
         return Candidate(item, estimate)
     }
 
-    /** Candidates worth trying, largest estimated saving first. */
-    fun rank(items: List<MediaItem>, settings: CompressionSettings, hevc: Boolean, exclude: Set<Long> = emptySet()): List<Candidate> =
+    /**
+     * Candidates worth trying, largest estimated saving first. [exclude] are busy ids; [copied] are
+     * [OutputNaming.copyKey]s of compressed copies in the library, whose originals are not offered again (also after
+     * their queue records were cleared).
+     */
+    fun rank(
+        items: List<MediaItem>,
+        settings: CompressionSettings,
+        hevc: Boolean,
+        exclude: Set<Long> = emptySet(),
+        copied: Set<String> = emptySet(),
+    ): List<Candidate> =
         items.asSequence()
-            .filter { it.id !in exclude }
+            .filter { it.id !in exclude && !hasCopy(it, copied) }
             .mapNotNull { estimate(it, settings, hevc) }
             .sortedWith(compareByDescending<Candidate> { it.savingBytes }.thenBy { it.item.id })
             .toList()
+
+    /** True when a compressed copy of [item] is in the library. */
+    fun hasCopy(item: MediaItem, copied: Set<String>): Boolean =
+        copied.isNotEmpty() && OutputNaming.originalKey(item.relativePath, item.displayName) in copied
 }

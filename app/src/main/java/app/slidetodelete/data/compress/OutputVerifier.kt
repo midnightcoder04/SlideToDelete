@@ -16,6 +16,8 @@ data class OutputProbe(
     val hasAudio: Boolean = false,
     /** The video's colour transfer is HDR (PQ or HLG). */
     val isHdr: Boolean = false,
+    /** Image format as the decoder reports it ("image/jpeg"...); null when unknown. */
+    val mimeType: String? = null,
 )
 
 /** What the output must look like. */
@@ -27,6 +29,8 @@ data class OutputExpectation(
     val hasAudio: Boolean = false,
     /** For HDR sources: KEEP requires HDR output; tone-mapping requires SDR. */
     val hdr: HdrHandling = HdrHandling.NONE,
+    /** Photos: the format the output must decode as; null to not check. */
+    val mimeType: String? = null,
 )
 
 enum class VerifyFailure {
@@ -40,6 +44,9 @@ enum class VerifyFailure {
     HDR_LOST,
     /** Tone-mapping was requested but the output is still flagged HDR. */
     HDR_NOT_TONE_MAPPED,
+
+    /** A photo decoded as a different format than the one it was encoded to. */
+    FORMAT,
 }
 
 /**
@@ -59,6 +66,7 @@ object OutputVerifier {
         if (!dimensionsMatch(expected.displayWidth, expected.displayHeight, actual.displayWidth, actual.displayHeight)) {
             add(VerifyFailure.DIMENSIONS)
         }
+        if (!expected.isVideo && expected.mimeType != null && !expected.mimeType.equals(actual.mimeType, ignoreCase = true)) add(VerifyFailure.FORMAT)
         if (expected.isVideo) {
             if (!actual.hasVideo) add(VerifyFailure.NO_VIDEO_TRACK)
             if (expected.hasAudio && !actual.hasAudio) add(VerifyFailure.MISSING_AUDIO)

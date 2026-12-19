@@ -1,5 +1,7 @@
 package app.slidetodelete.data.compress
 
+import kotlin.math.roundToInt
+
 /**
  * Pure checks on the first bytes of a photo, so nothing that a JPEG re-encode would damage is ever touched.
  * Callers pass the head of the file (see [HEAD_BYTES]).
@@ -40,6 +42,27 @@ object PhotoRules {
         val text = String(head, Charsets.ISO_8859_1)
         return MOTION_MARKERS.any { text.contains(it) }
     }
+
+    /**
+     * True for Ultra HDR / gain-map JPEGs: an SDR base image plus a gain map that phones and browsers use to show the
+     * photo brighter on HDR screens. The similarity check only sees the SDR base, so "Looks identical" skips them.
+     * The markers are in the XMP (Adobe/Google "hdrgm" gain-map namespace, the Google container listing a "GainMap"
+     * item, Apple's HDR gain map) or the ISO 21496-1 gain-map metadata. The decoder's own gain-map check (Android 14+)
+     * is applied as well; this one also covers Android 11-13.
+     */
+    fun hasGainMap(head: ByteArray): Boolean {
+        val text = String(head, Charsets.ISO_8859_1)
+        return GAIN_MAP_MARKERS.any { text.contains(it) }
+    }
+
+    private val GAIN_MAP_MARKERS = listOf(
+        "http://ns.adobe.com/hdr-gain-map/1.0/",
+        "hdrgm:Version",
+        "Item:Semantic=\"GainMap\"",
+        "<Item:Semantic>GainMap<",
+        "urn:com:apple:photo:2020:aux:hdrgainmap",
+        "urn:iso:std:iso:ts:21496:-1",
+    )
 
     private val MOTION_MARKERS = listOf(
         "GCamera:MotionPhoto=\"1\"",
@@ -117,9 +140,85 @@ object OutputNaming {
         return "$base$SUFFIX.$extension"
     }
 
+    /**
+     * For a compressed copy's [displayName] in [relativePath], the key of the original it was made from (same folder,
+     * same base name, any extension); null for anything else. Compare with [originalKey].
+     */
+    fun copyKey(relativePath: String?, displayName: String): String? {
+        val base = displayName.substringBeforeLast('.').replace(COUNTER, "")
+        if (!base.endsWith(SUFFIX)) return null
+        return key(relativePath, base.removeSuffix(SUFFIX))
+    }
+
+    /** The key under which a copy of [displayName] in [relativePath] would be found by [copyKey]. */
+    fun originalKey(relativePath: String?, displayName: String): String =
+        key(relativePath, displayName.substringBeforeLast('.', displayName))
+
+    private fun key(relativePath: String?, base: String): String {
+        val path = relativePath?.trim().orEmpty().let { if (it.isEmpty() || it.endsWith("/")) it else "$it/" }
+        return "${path.lowercase()}|${base.lowercase()}"
+    }
+
     /** True for files this app produced (also when MediaStore added " (1)" for a name clash), never offered again. */
     fun isCompressedCopy(displayName: String): Boolean =
         displayName.substringBeforeLast('.').replace(COUNTER, "").endsWith(SUFFIX)
 
     private val COUNTER = Regex("""\s\(\d+\)$""")
+}
+
+/**
+ * The quality a JPEG was saved at, read from its luminance quantisation table (pure). Expressed on the libjpeg scale:
+ * the table is compared with the standard luminance table that libjpeg scales by quality. Cameras that use their own
+ * tables get the libjpeg quality whose table is the same size overall, which is what the size estimate needs.
+ */
+object JpegQuality {
+    /** The standard (quality 50) luminance table, ITU T.81 Annex K. Order does not matter for the sum. */
+    private val STANDARD_LUMA = intArrayOf(
+        16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55,
+        14, 13, 16, 24, 40, 57, 69, 56, 14, 17, 22, 29, 51, 87, 80, 62,
+        18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113, 92,
+        49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99,
+    )
+    private val STANDARD_SUM = STANDARD_LUMA.sum().toDouble()
+
+    /** The estimated quality (1-100) of the JPEG whose first bytes are [head], or null when no table is found. */
+    fun estimate(head: ByteArray): Int? {
+        val table = lumaTable(head) ?: return null
+        val scale = 100.0 * table.sum() / STANDARD_SUM // libjpeg: scale = q < 50 ? 5000 / q : 200 - 2q
+        val quality = if (scale <= 100.0) (200.0 - scale) / 2.0 else 5000.0 / scale
+        return quality.roundToInt().coerceIn(1, 100)
+    }
+
+    /** The 64 values of quantisation table 0 (luminance), or null. */
+    internal fun lumaTable(jpeg: ByteArray): IntArray? {
+        if (jpeg.size < 4 || jpeg[0] != 0xFF.toByte() || jpeg[1] != 0xD8.toByte()) return null
+        var pos = 2
+        while (pos + 4 <= jpeg.size) {
+            if (jpeg[pos] != 0xFF.toByte()) return null
+            val marker = jpeg[pos + 1].toInt() and 0xFF
+            if (marker == 0xFF) {
+                pos++ // Fill byte.
+                continue
+            }
+            if (marker == 0xDA || marker == 0xD9) return null // Image data or end: no table before it.
+            val length = u16(jpeg, pos + 2)
+            if (length < 2 || pos + 2 + length > jpeg.size) return null
+            if (marker == 0xDB) {
+                var p = pos + 4
+                val end = pos + 2 + length
+                while (p < end) {
+                    val precision = (jpeg[p].toInt() and 0xFF) shr 4
+                    val id = jpeg[p].toInt() and 0x0F
+                    val size = if (precision == 0) 64 else 128
+                    if (p + 1 + size > end) return null
+                    if (id == 0) return IntArray(64) { i -> if (precision == 0) jpeg[p + 1 + i].toInt() and 0xFF else u16(jpeg, p + 1 + 2 * i) }
+                    p += 1 + size
+                }
+            }
+            pos += 2 + length
+        }
+        return null
+    }
+
+    private fun u16(b: ByteArray, at: Int): Int = ((b[at].toInt() and 0xFF) shl 8) or (b[at + 1].toInt() and 0xFF)
 }

@@ -1,5 +1,6 @@
 package app.slidetodelete.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
@@ -58,7 +59,32 @@ interface CompressDao {
     @Query("SELECT * FROM media_item WHERE id IN (:ids)")
     suspend fun media(ids: List<Long>): List<MediaEntity>
 
+    /** Folder and name of every compressed copy in the index (see [CompressSql.COMPRESSED_COPIES]). */
+    @Query(CompressSql.COMPRESSED_COPIES)
+    fun observeCompressedCopies(): Flow<List<CopyName>>
+
     /** Forgets finished items, except done items whose original still waits for the trash request. */
-    @Query("DELETE FROM compress_job WHERE state IN ('SKIPPED', 'FAILED', 'CANCELLED') OR (state = 'DONE' AND original_state != 'AWAITING_TRASH')")
+    @Query(CompressSql.CLEAR_FINISHED)
     suspend fun clearFinished()
+}
+
+/** Folder and display name of an indexed media item. */
+data class CopyName(
+    @ColumnInfo(name = "relative_path") val relativePath: String?,
+    @ColumnInfo(name = "display_name") val displayName: String,
+)
+
+/** SQL shared by [CompressDao] and the tests that run it on the exported schema. */
+object CompressSql {
+    /**
+     * Clearing forgets the records of finished items, including done ones whose original was kept. That is safe
+     * because "already has a compressed copy" is not taken from these records: candidates are matched against the
+     * copies themselves ([COMPRESSED_COPIES]).
+     */
+    const val CLEAR_FINISHED =
+        "DELETE FROM compress_job WHERE state IN ('SKIPPED', 'FAILED', 'CANCELLED') OR (state = 'DONE' AND original_state != 'AWAITING_TRASH')"
+
+    /** Items whose name contains the copy suffix; OutputNaming.copyKey decides which really are copies. */
+    const val COMPRESSED_COPIES =
+        "SELECT relative_path, display_name FROM media_item WHERE display_name LIKE '%\\_compressed%' ESCAPE '\\'"
 }

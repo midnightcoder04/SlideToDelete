@@ -104,21 +104,28 @@ class CompressViewModel @Inject constructor(
 
     private val local = MutableStateFlow(Local())
 
+    private data class Candidates(
+        val source: Pair<List<MediaItem>, Boolean>,
+        val busy: Set<Long>,
+        val copied: Set<String>,
+        val defaults: CompressionSettings,
+    )
+
     /** Library candidates, or the handed-over selection loaded once. */
     private val source: Flow<Pair<List<MediaItem>, Boolean>> =
         if (selectionSet != null) flow { emit(repository.selection(selectionSet) to true) }
         else flow { repository.observeCandidates().collect { emit(it to false) } }
 
     val uiState: StateFlow<CompressUiState> = combine(
-        combine(source, repository.observeBusyIds(), repository.settings) { s, b, st -> Triple(s, b, st) },
+        combine(source, repository.observeBusyIds(), repository.observeCopiedKeys(), repository.settings) { s, b, c, st -> Candidates(s, b, c, st) },
         repository.observeJobs(),
         repository.queueMode,
         scheduler.progress,
         local,
-    ) { (src, busy, defaults), jobs, mode, progress, l ->
+    ) { (src, busy, copied, defaults), jobs, mode, progress, l ->
         val settings = l.settings ?: defaults
         val (items, handedOver) = src
-        val ranked = CandidateEstimator.rank(items, settings, repository.hevcAvailable, exclude = busy)
+        val ranked = CandidateEstimator.rank(items, settings, repository.hevcAvailable, exclude = busy, copied = copied)
         val videos = ranked.filter { it.item.type == MediaType.VIDEO }
         val photos = ranked.filter { it.item.type == MediaType.IMAGE }
         val visibleIds = ranked.mapTo(HashSet()) { it.item.id }

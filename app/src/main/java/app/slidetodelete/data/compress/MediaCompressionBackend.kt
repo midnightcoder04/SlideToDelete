@@ -43,6 +43,9 @@ class MediaCompressionBackend @Inject constructor(
     /** Probed metadata of the current item, kept between [prepare] and [encode]. */
     private var currentVideo: VideoInfo? = null
 
+    /** The decoded original of the current photo, kept between ladder rungs and their comparisons. */
+    private var currentPhoto: DecodedPhoto? = null
+
     override suspend fun source(job: CompressJobEntity): SourceInfo? = withContext(Dispatchers.IO) {
         val uri = job.uri.toUri()
         val args = Bundle().apply {
@@ -111,19 +114,28 @@ class MediaCompressionBackend @Inject constructor(
     }
 
     private suspend fun preparePhoto(job: CompressJobEntity, source: SourceInfo, original: Uri, relativePath: String): Plan<PreparedPlan> {
+        val preset = PhotoPreset.fromKey(job.preset)
         val head = photos.head(original) ?: return Plan.Skip(SkipReason.UNREADABLE)
         if (PhotoRules.isAnimatedPng(head)) return Plan.Skip(SkipReason.ANIMATED)
         if (PhotoRules.isMotionPhoto(head)) return Plan.Skip(SkipReason.MOTION_PHOTO)
+        if (preset.checkedAgainstOriginal && PhotoRules.hasGainMap(head)) return Plan.Skip(SkipReason.GAIN_MAP)
         val (w, h) = probe.imageDisplaySize { resolver.openInputStream(original) } ?: return Plan.Skip(SkipReason.UNREADABLE)
-        val photoSource = PhotoSource(source.sizeBytes, w, h, source.mimeType)
-        return when (val p = PhotoMath.plan(photoSource, PhotoPreset.fromKey(job.preset), PhotoMaxDimension.fromKey(job.maxDimension))) {
+        // The quality the JPEG was saved at makes the estimate honest: one already at or below the first rung is
+        // skipped here, before anything is encoded.
+        val photoSource = PhotoSource(source.sizeBytes, w, h, source.mimeType, JpegQuality.estimate(head))
+        return when (val p = PhotoMath.plan(photoSource, preset, PhotoMaxDimension.fromKey(job.maxDimension))) {
             is Plan.Skip -> p
             is Plan.Go -> Plan.Go(
                 PreparedPlan(
                     photo = p.plan,
-                    expectation = OutputExpectation(isVideo = false, displayWidth = p.plan.target.width, displayHeight = p.plan.target.height),
+                    expectation = OutputExpectation(
+                        isVideo = false,
+                        displayWidth = p.plan.target.width,
+                        displayHeight = p.plan.target.height,
+                        mimeType = PhotoEncoder.JPEG_MIME,
+                    ),
                     extension = "jpg",
-                    mimeType = "image/jpeg",
+                    mimeType = PhotoEncoder.JPEG_MIME,
                     relativePath = relativePath,
                     displayName = OutputNaming.displayName(source.displayName, "jpg"),
                 ),
@@ -144,8 +156,33 @@ class MediaCompressionBackend @Inject constructor(
             )
             return videos.encode(original, video, metadata, plan.expectation, scratch.path, onProgress)
         }
-        plan.photo?.let { photo -> return photos.encode(original, photo, scratch.path) }
+        plan.photo?.let { photo ->
+            val decoded = currentPhoto ?: when (val d = photos.decode(original, photo)) {
+                is DecodeResult.Skipped -> return EncodeResult.Skipped(d.reason)
+                is DecodeResult.Failed -> return EncodeResult.Failed(d.reason)
+                is DecodeResult.Ok -> d.photo.also { currentPhoto = it }
+            }
+            onProgress(PhotoEncoder.DECODED)
+            val result = photos.encode(original, decoded, photo, scratch.path)
+            // Without a comparison to come, the decoded original is not needed any more.
+            if (!photo.checkedAgainstOriginal || result !is EncodeResult.Ok) releasePhoto()
+            onProgress(PhotoEncoder.ENCODED)
+            return result
+        }
         return EncodeResult.Failed(FailReason.UNEXPECTED)
+    }
+
+    override suspend fun compareWithOriginal(source: SourceInfo, plan: PreparedPlan, scratch: ScratchRef, onProgress: (Float) -> Unit): SimilarityVerdict {
+        val decoded = currentPhoto ?: return SimilarityVerdict.Unavailable
+        val verdict = photos.compare(decoded, scratch.path, onProgress)
+        // A match ends the ladder: the reference is no longer needed while the copy is saved.
+        if (verdict is SimilarityVerdict.Match) releasePhoto()
+        return verdict
+    }
+
+    private fun releasePhoto() {
+        currentPhoto?.release()
+        currentPhoto = null
     }
 
     override suspend fun probeScratch(scratch: ScratchRef, plan: PreparedPlan): OutputProbe {
@@ -221,6 +258,7 @@ class MediaCompressionBackend @Inject constructor(
     override fun deleteScratch(scratch: ScratchRef) {
         cleanup.deleteScratch(File(scratch.path))
         currentVideo = null
+        releasePhoto()
     }
 
     /** The original-bytes URI, or null when the platform refuses it (no ACCESS_MEDIA_LOCATION). */

@@ -48,6 +48,7 @@ import app.slidetodelete.data.compress.PhotoMaxDimension
 import app.slidetodelete.data.compress.PhotoPreset
 import app.slidetodelete.data.compress.VideoPreset
 import app.slidetodelete.feature.compress.photoMaxLabel
+import app.slidetodelete.feature.compress.photoPresetBody
 import app.slidetodelete.feature.compress.photoPresetLabel
 import app.slidetodelete.feature.compress.videoPresetLabel
 import app.slidetodelete.flavor.FlavorUi
@@ -344,6 +345,11 @@ private fun CompressionSection(settings: CompressionSettings, onChange: ((Compre
             ChipRow(VideoPreset.entries, settings.videoPreset, { p -> onChange { it.copy(videoPreset = p) } }, { stringResource(videoPresetLabel(it)) })
             Text(stringResource(R.string.compress_photo_quality), style = MaterialTheme.typography.labelLarge)
             ChipRow(PhotoPreset.entries, settings.photoPreset, { p -> onChange { it.copy(photoPreset = p) } }, { stringResource(photoPresetLabel(it)) })
+            Text(
+                stringResource(photoPresetBody(settings.photoPreset)),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Text(stringResource(R.string.compress_photo_max), style = MaterialTheme.typography.labelLarge)
             ChipRow(PhotoMaxDimension.entries, settings.photoMaxDimension, { p -> onChange { it.copy(photoMaxDimension = p) } }, { photoMaxLabel(it) })
         }

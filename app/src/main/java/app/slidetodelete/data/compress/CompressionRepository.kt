@@ -56,6 +56,10 @@ class CompressionRepository @Inject constructor(
 
     fun observeBusyIds(): Flow<Set<Long>> = dao.observeBusyMediaIds().map { it.toSet() }
 
+    /** [OutputNaming.copyKey]s of the compressed copies in the library: their originals are not offered again. */
+    fun observeCopiedKeys(): Flow<Set<String>> =
+        dao.observeCompressedCopies().map { rows -> rows.mapNotNullTo(HashSet()) { OutputNaming.copyKey(it.relativePath, it.displayName) } }
+
     fun observeCandidates(): Flow<List<MediaItem>> =
         dao.observeCandidates(PhotoMath.MIN_PHOTO_BYTES, CANDIDATE_LIMIT).map { rows -> rows.map { it.toModel() } }
 
