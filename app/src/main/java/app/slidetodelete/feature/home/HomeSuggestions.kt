@@ -44,6 +44,7 @@ fun SuggestionKind.route(): AppRoute = when (this) {
     SuggestionKind.LARGE_VIDEOS -> AppRoute.SmartResult(SmartCard.LARGE_VIDEOS.key)
     SuggestionKind.CHAT_MEDIA -> AppRoute.SmartResult(SmartCard.CHAT_MEDIA.key)
     SuggestionKind.UNUSED_APPS -> AppRoute.UnusedApps
+    SuggestionKind.DUPLICATE_FILES -> AppRoute.DuplicateFiles
 }
 
 @Composable
@@ -127,5 +128,6 @@ private fun suggestionTitle(s: Suggestion): String {
             stringResource(R.string.suggestion_chat, s.apps.map { stringResource(it.labelRes()) }.joinToString(", "))
         }
         SuggestionKind.UNUSED_APPS -> pluralStringResource(R.plurals.suggestion_unused_apps, s.count, n, SuggestionRanker.UNUSED_DAYS)
+        SuggestionKind.DUPLICATE_FILES -> pluralStringResource(R.plurals.suggestion_duplicate_files, s.count, n)
     }
 }

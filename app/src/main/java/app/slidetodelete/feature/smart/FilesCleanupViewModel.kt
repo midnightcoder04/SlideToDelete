@@ -16,6 +16,7 @@ import app.slidetodelete.data.files.FileAccessMode
 import app.slidetodelete.data.files.FileEntry
 import app.slidetodelete.data.files.FilesRepository
 import app.slidetodelete.data.files.byCategory
+import app.slidetodelete.data.move.toMoveInput
 import app.slidetodelete.data.smart.AgePreset
 import app.slidetodelete.data.smart.SmartCard
 import app.slidetodelete.data.smart.SmartCleanupRepository
@@ -41,6 +42,7 @@ data class FileRow(val entry: FileEntry, val copyOf: String? = null)
 sealed interface FilesEvent {
     data class Staged(val count: Int) : FilesEvent
     data class FoldersRemoved(val count: Int) : FilesEvent
+    data object OpenMoves : FilesEvent
 }
 
 data class FilesCleanupUiState(
@@ -77,6 +79,7 @@ class FilesCleanupViewModel @Inject constructor(
     access: AccessRepository,
     allFiles: AllFilesAccess,
     private val clock: Clock,
+    private val moves: app.slidetodelete.data.move.MoveRepository,
 ) : ViewModel() {
 
     val card: SmartCard = SmartCard.fromKey(savedStateHandle.toRoute<AppRoute.SmartFiles>().card) ?: SmartCard.DOWNLOADS
@@ -170,6 +173,23 @@ class FilesCleanupViewModel @Inject constructor(
                 val n = files.stage(entries, SmartCleanupRepository.sourceKey(card))
                 local.update { it.copy(selected = it.selected - entries.map(FileEntry::location).toSet()) }
                 _events.send(FilesEvent.Staged(n))
+            } finally {
+                local.update { it.copy(busy = false) }
+            }
+        }
+    }
+
+    /** Hands the selected files to the move queue (confirmed on the Moves screen). */
+    fun moveSelected() {
+        val state = uiState.value
+        val entries = state.rows.map { it.entry }.filter { it.location in state.selected }
+        if (entries.isEmpty() || local.value.busy) return
+        local.update { it.copy(busy = true) }
+        viewModelScope.launch {
+            try {
+                moves.draftFiles(entries.map { it.toMoveInput() }, SmartCleanupRepository.sourceKey(card))
+                local.update { it.copy(selected = emptySet()) }
+                _events.send(FilesEvent.OpenMoves)
             } finally {
                 local.update { it.copy(busy = false) }
             }

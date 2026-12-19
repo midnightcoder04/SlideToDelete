@@ -5,6 +5,7 @@ import app.slidetodelete.data.db.FileBackend
 import app.slidetodelete.data.db.FileTrashEntity
 import app.slidetodelete.data.db.TrashRecordState
 import app.slidetodelete.data.files.RestoreNaming
+import app.slidetodelete.data.stats.FreedSource
 import java.io.File
 import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
@@ -100,7 +101,12 @@ class LocalFileTrash(
     private val random = SecureRandom()
 
     /** Moves [file] into the trash if it still has [expectedSize] and [expectedModifiedMillis] (when given). */
-    suspend fun moveToTrash(file: File, expectedSize: Long? = null, expectedModifiedMillis: Long? = null): TrashOutcome {
+    suspend fun moveToTrash(
+        file: File,
+        expectedSize: Long? = null,
+        expectedModifiedMillis: Long? = null,
+        countedAs: FreedSource = FreedSource.FILES,
+    ): TrashOutcome {
         val source = file.toPath()
         if (!Files.exists(source, LinkOption.NOFOLLOW_LINKS)) return TrashOutcome.Failed(TrashFailure.CHANGED)
         if (!isAllowed(source)) return TrashOutcome.Failed(TrashFailure.NOT_ALLOWED)
@@ -129,6 +135,7 @@ class LocalFileTrash(
             trashedLocation = target.toString(),
             sizeBytes = size,
             trashedAtMillis = now,
+            source = countedAs,
         )
         val id = store.insert(pending)
         val moved = transfer(source, target, intoUserFolder = false)

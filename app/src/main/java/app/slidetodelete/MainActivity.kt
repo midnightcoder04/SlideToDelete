@@ -106,6 +106,8 @@ class MainActivity : ComponentActivity() {
         /** The auto-shrink summary: the Compress screen, which may finish moving the automatic originals to the trash. */
         const val OPEN_COMPRESS_AUTO = "compress_auto"
         const val OPEN_SWIPE = "swipe"
+        const val OPEN_MOVES = "moves"
+        const val OPEN_DUPLICATE_FILES = "duplicate_files"
         const val OPEN_SMART = "smart"
         const val OPEN_DECK = "deck"
 
@@ -114,6 +116,8 @@ class MainActivity : ComponentActivity() {
             OPEN_COMPRESS -> AppRoute.Compress()
             OPEN_COMPRESS_AUTO -> AppRoute.Compress(autoTrash = true)
             OPEN_SWIPE -> AppRoute.Swipe
+            OPEN_MOVES -> AppRoute.Moves()
+            OPEN_DUPLICATE_FILES -> AppRoute.DuplicateFiles
             OPEN_SMART -> AppRoute.SmartCleanup
             OPEN_DECK -> deckKey?.takeIf { DeckId.parse(it) != null }?.let { AppRoute.SwipeDeck(it) } ?: AppRoute.Swipe
             else -> null

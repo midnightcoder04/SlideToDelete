@@ -11,6 +11,9 @@ import app.slidetodelete.data.access.FolderGrantRepository
 import app.slidetodelete.data.analysis.AnalysisState
 import app.slidetodelete.data.analysis.MediaAnalysisScheduler
 import app.slidetodelete.data.db.MediaDao
+import app.slidetodelete.data.dupfiles.DuplicateFilesRepository
+import app.slidetodelete.data.dupfiles.DuplicateFilesScheduler
+import app.slidetodelete.data.dupfiles.DuplicateFilesState
 import app.slidetodelete.data.files.DownloadCategory
 import app.slidetodelete.data.files.FileAccessMode
 import app.slidetodelete.data.files.FilesRepository
@@ -73,6 +76,8 @@ class SmartHubViewModel @Inject constructor(
     preferences: UserPreferencesRepository,
     mediaDao: MediaDao,
     private val clock: Clock,
+    private val duplicateFiles: DuplicateFilesRepository,
+    private val duplicateScheduler: DuplicateFilesScheduler,
 ) : ViewModel() {
 
     private val allFilesSupported = allFiles.supported
@@ -80,17 +85,17 @@ class SmartHubViewModel @Inject constructor(
     val uiState: StateFlow<SmartHubUiState> = combine(
         repository.snapshot,
         scheduler.state,
-        files.state,
+        combine(files.state, duplicateFiles.state, ::Pair),
         access.state,
         grants.grants,
-    ) { snapshot, analysis, fileState, accessState, _ ->
+    ) { snapshot, analysis, (fileState, dupState), accessState, _ ->
         val mode = files.accessMode()
         SmartHubUiState(
             loaded = snapshot != null,
             analysis = analysis,
             photoCount = snapshot?.photoCount ?: 0,
             photosAnalyzed = snapshot?.photosAnalyzed ?: 0,
-            cards = cards(snapshot, fileState, mode, accessState[AccessTier.ALL_FILES]),
+            cards = cards(snapshot, fileState, dupState, mode, accessState[AccessTier.ALL_FILES]),
             fileMode = mode,
             allFilesSupported = allFilesSupported,
             allFilesStatus = accessState[AccessTier.ALL_FILES],
@@ -148,7 +153,16 @@ class SmartHubViewModel @Inject constructor(
         if (mode == FileAccessMode.ALL_FILES && !state.scanningEmptyFolders && state.emptyFolders == null) scanEmptyFolders()
     }
 
-    private fun cards(snapshot: SmartSnapshot?, fileState: FilesScanState, mode: FileAccessMode, allFiles: AccessStatus): List<HubCard> {
+    /** Duplicate files are scanned only when asked (a scan can read many files), as foreground work. */
+    fun scanDuplicateFiles() = duplicateScheduler.start()
+
+    private fun cards(
+        snapshot: SmartSnapshot?,
+        fileState: FilesScanState,
+        dupState: DuplicateFilesState,
+        mode: FileAccessMode,
+        allFiles: AccessStatus,
+    ): List<HubCard> {
         val now = clock.instant()
         val zone = clock.zone
         return SmartCard.entries.mapNotNull { card ->
@@ -160,6 +174,11 @@ class SmartHubViewModel @Inject constructor(
                         CardSummary(all.size, all.sumOf { it.sizeBytes })
                     }
                     HubCard(card, summary, scanning = fileState.scanningDownloads, needsAccess = mode == FileAccessMode.NONE)
+                }
+                SmartCard.DUPLICATE_FILES -> {
+                    val result = dupState.result?.takeIf { mode != FileAccessMode.NONE && it.mode == mode }
+                    val summary = result?.let { r -> CardSummary(r.groups.sumOf { it.extras().size }, r.groups.sumOf { it.reclaimable() }) }
+                    HubCard(card, summary, scanning = dupState.running, needsAccess = mode == FileAccessMode.NONE)
                 }
                 SmartCard.EMPTY_FOLDERS -> if (!allFilesSupported) {
                     null

@@ -152,6 +152,34 @@ class DeletionEngine @Inject constructor(
         return outcome
     }
 
+    // --- Phone copies of moved items ------------------------------------------------------------------
+
+    /**
+     * Live phone copies among [ids] whose verified copy is already on the SD card or USB drive, batched for the system
+     * request ([requestFor] with the mode the user confirmed). Then call [settleMoved].
+     */
+    suspend fun prepareMoved(ids: List<Long>): DeletionPlan = DeletionPlanner.plan(ids, queryPresent(ids))
+
+    /**
+     * Records what the request for [batch] did to moved items' phone copies. Only items MediaStore no longer lists as live
+     * count, as [FreedSource.MOVED] with their full size (they really left the phone). With [RemovalMode.TRASH] the
+     * credit is remembered so a restore from the Trash screen takes it back.
+     */
+    suspend fun settleMoved(batch: List<DeletionTarget>, mode: RemovalMode): BatchOutcome {
+        val stillPresent = queryPresent(batch.map { it.mediaId }).keys
+        val outcome = DeletionPlanner.settle(batch, stillPresent)
+        if (outcome.removedIds.isNotEmpty()) {
+            val sizes = batch.associate { it.mediaId to it.sizeBytes.coerceAtLeast(0L) }
+            swipeRepository.forgetRemoved(outcome.removedIds)
+            val (bytes, items) = DeletionPlanner.movedCredit(batch, outcome.removedIds)
+            stats.recordFreed(FreedSource.MOVED, bytes, items)
+            if (mode == RemovalMode.TRASH) {
+                stats.rememberTrashed(outcome.removedIds.associateWith { FreedSource.MOVED to FreedAmount(sizes[it] ?: 0L, 1) })
+            }
+        }
+        return outcome
+    }
+
     /** Re-index once a commit (or trash operation) is over, so removed items leave every screen. */
     fun finish() = indexScheduler.requestSync(afterCurrent = true)
 

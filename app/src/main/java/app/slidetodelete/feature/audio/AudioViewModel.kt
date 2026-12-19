@@ -62,6 +62,9 @@ sealed interface AudioEvent {
     data class Staged(val outcome: StageOutcome) : AudioEvent
     data object ProtectedItem : AudioEvent
     data object ScanStarted : AudioEvent
+
+    /** The selection was drafted for moving; [protectedSkipped] protected files were left out. */
+    data class Move(val protectedSkipped: Int) : AudioEvent
 }
 
 /**
@@ -76,6 +79,7 @@ class AudioViewModel @Inject constructor(
     private val indexScheduler: MediaIndexScheduler,
     private val analysisScheduler: MediaAnalysisScheduler,
     preferences: UserPreferencesRepository,
+    private val moves: app.slidetodelete.data.move.MoveRepository,
 ) : ViewModel() {
 
     val permissions: Array<String> = access.permissionsFor(AccessTier.AUDIO)
@@ -181,6 +185,26 @@ class AudioViewModel @Inject constructor(
                 val outcome = repository.stage(ids)
                 local.update { it.copy(selected = it.selected - ids.toSet()) }
                 _events.send(AudioEvent.Staged(outcome))
+            } finally {
+                local.update { it.copy(busy = false) }
+            }
+        }
+    }
+
+    /** Hands the selection to the move queue (confirmed on the Moves screen); protected files are left out. */
+    fun moveSelected() {
+        val ids = uiState.value.selected.keys.toList()
+        if (ids.isEmpty() || local.value.busy) return
+        local.update { it.copy(busy = true) }
+        viewModelScope.launch {
+            try {
+                val outcome = moves.draftMedia(ids, app.slidetodelete.data.stats.FreedSource.AUDIO_KEY)
+                if (outcome.drafted == 0) {
+                    _events.send(AudioEvent.Staged(StageOutcome(0, outcome.protectedSkipped)))
+                } else {
+                    local.update { it.copy(selected = it.selected - ids.toSet()) }
+                    _events.send(AudioEvent.Move(outcome.protectedSkipped))
+                }
             } finally {
                 local.update { it.copy(busy = false) }
             }

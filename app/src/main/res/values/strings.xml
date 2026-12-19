@@ -1194,4 +1194,146 @@
         <item quantity="other">%1$s items shrunk, %2$s to reclaim. Tap to move the originals to the trash.</item>
     </plurals>
     <string name="stats_source_auto_shrink">Auto-shrink</string>
+
+    <!-- Phase E: move instead of delete -->
+    <string name="stats_source_moved">Moved to SD card or USB</string>
+    <string name="feature_move_title">Move to SD card or USB</string>
+    <string name="feature_move_body">Get big files off the phone without losing them</string>
+    <string name="move_title">Move to SD card or USB</string>
+    <string name="browse_action_move">Move</string>
+    <string name="move_action_move_instead">Move to SD card or USB instead</string>
+    <string name="review_move_instead">Move these instead</string>
+    <string name="settings_move_destination">Move destination</string>
+    <string name="move_destination_title">Destination</string>
+    <string name="move_destination_none">Choose a folder on an SD card or USB drive. Moved files are copied there, checked byte for byte, and only then removed from the phone.</string>
+    <string name="move_destination_none_short">Not chosen yet</string>
+    <string name="move_destination_choose">Choose SD card or USB folder</string>
+    <string name="move_destination_choose_short">Choose</string>
+    <string name="move_destination_change">Change</string>
+    <string name="move_destination_free">%1$s free</string>
+    <string name="move_destination_free_unknown">Free space unknown</string>
+    <string name="move_destination_unavailable">Not connected, or the folder permission was removed. Connect the card or drive, or choose the folder again.</string>
+    <string name="move_destination_layout">Files go into a SlideToDelete folder there, in the same folders they had on the phone. Nothing at the destination is ever overwritten.</string>
+    <string name="move_destination_ok">Destination saved</string>
+    <string name="move_destination_not_local">That folder is not on an SD card or USB drive. Cloud drives and other apps\' storage are not accepted: they are not offline copies.</string>
+    <string name="move_destination_phone">That folder is on the phone\'s own storage. Moving there would free nothing. Choose a folder on an SD card or USB drive.</string>
+    <string name="move_destination_not_mounted">That card or drive is not connected right now.</string>
+    <string name="move_draft_title">Ready to move</string>
+    <string name="move_draft_steps">Each file is copied to the destination, read back and compared (size and SHA-256 checksum). Only a file whose copy matches is removed from the phone.</string>
+    <string name="move_phone_copy_trash_media">Phone copies then go to the system trash after you confirm in the system dialog. They keep using space until the trash is emptied (Android empties it after 30 days).</string>
+    <string name="move_phone_copy_trash_files">Phone copies then go to this app\'s trash. They keep using space until the trash is emptied (after 30 days, or from the Trash screen).</string>
+    <string name="move_phone_copy_trash_mixed">Phone copies then go to the trash: photos, videos and audio to the system trash (you confirm in the system dialog), other files to this app\'s trash. They keep using space until the trash is emptied.</string>
+    <string name="move_phone_copy_delete">"Skip trash" is on: phone copies are deleted permanently once their copy is verified. Photos, videos and audio still need your confirmation in the system dialog.</string>
+    <string name="move_draft_too_big">This is more than the free space at the destination. Files that do not fit stay queued.</string>
+    <string name="move_draft_start">Move %1$s · %2$s</string>
+    <string name="move_draft_discard">Discard</string>
+    <plurals name="move_draft_more">
+        <item quantity="one">and %1$s more</item>
+        <item quantity="other">and %1$s more</item>
+    </plurals>
+    <plurals name="move_protected_skipped">
+        <item quantity="one">%1$s protected item was left out</item>
+        <item quantity="other">%1$s protected items were left out</item>
+    </plurals>
+    <string name="move_location_title">Photo locations would be lost</string>
+    <string name="move_location_body">Without the "media location" permission Android hides the location data in photos and videos from apps, so copies would lose it. Allow it to keep locations in the copies.</string>
+    <string name="move_location_allow">Allow</string>
+    <plurals name="move_awaiting_title">
+        <item quantity="one">%1$s copy verified · %2$s on the phone still</item>
+        <item quantity="other">%1$s copies verified · %2$s on the phone still</item>
+    </plurals>
+    <string name="move_awaiting_body_trash">Their copies at the destination are checked again first. The phone copies go to the system trash.</string>
+    <string name="move_awaiting_body_delete">Their copies at the destination are checked again first. "Skip trash" is on: the phone copies are deleted permanently.</string>
+    <string name="move_awaiting_remove">Remove phone copies · %1$s</string>
+    <string name="move_awaiting_keep">Keep both copies</string>
+    <string name="move_queue_title">Moves</string>
+    <string name="move_status_running">Copying…</string>
+    <string name="move_status_idle">Nothing waiting</string>
+    <string name="move_status_cancelling">Cancelling…</string>
+    <string name="move_paused_user">Paused</string>
+    <string name="move_paused_no_space">Paused: not enough free space at the destination for the next file.</string>
+    <string name="move_paused_unavailable">Paused: the SD card or USB drive was removed, or the folder permission was taken away. Nothing was lost; connect it again and resume.</string>
+    <string name="move_paused_no_destination">Paused: choose a destination first.</string>
+    <string name="move_totals">Moved: %1$s, %2$s · Waiting: %3$s, %4$s</string>
+    <string name="move_action_resume">Resume</string>
+    <string name="move_action_retry">Retry failed</string>
+    <string name="move_action_clear">Clear finished</string>
+    <string name="move_empty_hint">Select items in Browse, Review, Smart cleanup, Audio or the file lists and choose "Move".</string>
+    <string name="move_state_draft">Not started</string>
+    <string name="move_state_queued">Waiting</string>
+    <string name="move_state_copying">Copying</string>
+    <string name="move_state_awaiting">Copied and verified; phone copy still there</string>
+    <string name="move_state_done">Moved</string>
+    <string name="move_state_done_existing">Moved (an identical copy was already there)</string>
+    <string name="move_state_kept">Copied, phone copy kept</string>
+    <string name="move_state_failed">Not moved</string>
+    <string name="move_state_cancelled">Cancelled</string>
+    <string name="move_result_same_volume">already on that card or drive</string>
+    <string name="move_result_source_changed">the file changed or is gone</string>
+    <string name="move_result_unreadable">the file could not be read</string>
+    <string name="move_result_hash_mismatch">the copy did not match and was deleted</string>
+    <string name="move_result_short_write">the copy was incomplete and was deleted</string>
+    <string name="move_result_copy_failed">writing failed (too big for the card\'s file system?)</string>
+    <string name="move_result_protected">protected</string>
+    <string name="move_result_copy_missing">the copy at the destination is gone</string>
+    <string name="move_result_remove_failed">the phone copy could not be removed</string>
+    <plurals name="move_removed_trash">
+        <item quantity="one">%1$s phone copy moved to the trash (%2$s)</item>
+        <item quantity="other">%1$s phone copies moved to the trash (%2$s)</item>
+    </plurals>
+    <plurals name="move_removed_delete">
+        <item quantity="one">%1$s phone copy deleted (%2$s)</item>
+        <item quantity="other">%1$s phone copies deleted (%2$s)</item>
+    </plurals>
+    <string name="move_removal_cancelled">Nothing removed. The phone copies are still there.</string>
+    <string name="move_removal_nothing">No phone copies to remove</string>
+    <string name="move_removal_unavailable">Connect the SD card or USB drive first: copies are checked before phone copies are removed.</string>
+    <string name="move_channel_name">Moving files</string>
+    <string name="move_channel_body">Progress of moving files to an SD card or USB drive</string>
+    <string name="move_notification_title">Moving to SD card or USB</string>
+    <string name="move_notification_preparing">Preparing…</string>
+    <string name="move_notification_item_of">%1$s (%2$s left)</string>
+    <string name="move_notification_paused_title">Moving paused</string>
+    <string name="move_notification_done_title">Moving finished</string>
+    <plurals name="move_notification_moved">
+        <item quantity="one">%1$s file moved (%2$s).</item>
+        <item quantity="other">%1$s files moved (%2$s).</item>
+    </plurals>
+    <plurals name="move_notification_awaiting">
+        <item quantity="one">%1$s copy verified; tap to remove its phone copy (%2$s).</item>
+        <item quantity="other">%1$s copies verified; tap to remove the phone copies (%2$s).</item>
+    </plurals>
+
+    <!-- Phase E: duplicate files -->
+    <string name="smart_duplicate_files_title">Duplicate files</string>
+    <string name="smart_duplicate_files_body">Identical documents, archives and other files</string>
+    <plurals name="suggestion_duplicate_files">
+        <item quantity="one">%1$s duplicate file</item>
+        <item quantity="other">%1$s duplicate files</item>
+    </plurals>
+    <string name="dupfiles_access_title">Choose folders to check</string>
+    <string name="dupfiles_access_body">Duplicate files are found in folders you grant through the system folder picker. Only those folders are read.</string>
+    <string name="dupfiles_scope_folders">Checks the folders you granted. Files under %1$s, hidden folders and photos, videos and audio already covered by the photo duplicates are left out.</string>
+    <string name="dupfiles_scope_all">Checks all shared storage (except Android/data and hidden folders). Files under %1$s and photos, videos and audio already covered by the photo duplicates are left out.</string>
+    <string name="dupfiles_listing">Listing files… %1$s</string>
+    <string name="dupfiles_hashing">Comparing contents… %1$s of %2$s</string>
+    <string name="dupfiles_reclaimable">%1$s extra copies · %2$s</string>
+    <plurals name="dupfiles_media_unchecked">
+        <item quantity="one">%1$s photo or video could not be compared without the media location permission.</item>
+        <item quantity="other">%1$s photos or videos could not be compared without the media location permission.</item>
+    </plurals>
+    <string name="dupfiles_keeper_rule">The suggested copy to keep is one outside Download without a "(1)"-style name, else the oldest. Copies in your photo or music library always stay. Tap "Keep this" to keep another copy.</string>
+    <plurals name="dupfiles_group_title">
+        <item quantity="one">%1$s copy of %2$s</item>
+        <item quantity="other">%1$s copies of %2$s</item>
+    </plurals>
+    <string name="dupfiles_group_reclaim">%1$s to reclaim</string>
+    <string name="dupfiles_select_extras">Select extra copies</string>
+    <string name="dupfiles_select_all_extras">Select all extras</string>
+    <string name="dupfiles_in_library">In your photo or music library: kept</string>
+    <string name="dupfiles_kept">Kept</string>
+    <string name="dupfiles_keep_this">Keep this</string>
+    <string name="dupfiles_none">No duplicate files found</string>
+    <string name="dupfiles_channel_name">File scans</string>
+    <string name="dupfiles_notification_title">Looking for duplicate files</string>
 </resources>

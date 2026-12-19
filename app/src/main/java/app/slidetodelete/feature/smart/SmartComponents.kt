@@ -123,6 +123,7 @@ fun SmartActionBar(
     onKeep: () -> Unit,
     onBrowse: () -> Unit,
     onSwipe: () -> Unit,
+    onMove: (() -> Unit)? = null,
 ) {
     BottomActionBar {
         Text(
@@ -135,6 +136,9 @@ fun SmartActionBar(
             }
             TextButton(onClick = onBrowse, enabled = !busy) { Text(stringResource(R.string.smart_open_browse)) }
             TextButton(onClick = onSwipe, enabled = !busy) { Text(stringResource(R.string.smart_swipe_these)) }
+            if (onMove != null) {
+                OutlinedButton(onClick = onMove, enabled = !busy && selectedCount > 0) { Text(stringResource(R.string.browse_action_move)) }
+            }
         }
         DestructiveButton(
             text = stringResource(R.string.smart_stage_selected),

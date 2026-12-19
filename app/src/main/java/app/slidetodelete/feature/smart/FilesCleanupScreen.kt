@@ -96,6 +96,7 @@ fun FilesCleanupRoute(
                     )
                     if (result == SnackbarResult.ActionPerformed) navigate(AppRoute.Review)
                 }
+                FilesEvent.OpenMoves -> navigate(AppRoute.Moves())
                 is FilesEvent.FoldersRemoved ->
                     snackbar.showSnackbar(resources.getQuantityString(R.plurals.files_removed_folders, event.count, nf.format(event.count)))
             }
@@ -156,6 +157,11 @@ private fun FilesCleanupScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (!folders) {
+                        OutlinedButton(onClick = vm::moveSelected, enabled = !state.busy && state.selected.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.move_action_move_instead))
+                        }
+                    }
                     DestructiveButton(
                         text = stringResource(if (folders) R.string.files_remove_folders else R.string.smart_stage_selected),
                         onClick = if (folders) vm::requestRemoveFolders else vm::stageSelected,

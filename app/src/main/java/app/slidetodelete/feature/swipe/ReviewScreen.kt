@@ -23,6 +23,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -83,9 +86,12 @@ import java.text.NumberFormat
 fun ReviewRoute(
     onBack: () -> Unit,
     onOpenTrash: () -> Unit,
+    onMove: (Int) -> Unit = {},
     viewModel: ReviewViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val move by rememberUpdatedState(onMove)
+    LaunchedEffect(viewModel) { viewModel.moveEvents.collect { move(it) } }
     MediaRequestEffect(state.request, viewModel::onRequestLaunched, viewModel::onRequestResult)
     ReviewScreen(
         state = state,
@@ -96,6 +102,7 @@ fun ReviewRoute(
         onSelectAll = viewModel::selectAll,
         onSelectNone = viewModel::selectNone,
         onCommit = viewModel::onCommitClick,
+        onMoveInstead = viewModel::moveInstead,
         onConfirm = viewModel::onConfirm,
         onDismissConfirm = viewModel::onDismissConfirm,
         onMessageShown = viewModel::onMessageShown,
@@ -114,6 +121,7 @@ fun ReviewScreen(
     onSelectNone: () -> Unit,
     onCommit: () -> Unit,
     onConfirm: () -> Unit,
+    onMoveInstead: () -> Unit = {},
     onDismissConfirm: () -> Unit,
     onMessageShown: () -> Unit,
 ) {
@@ -151,7 +159,7 @@ fun ReviewScreen(
                 CommitBar(state, onCommit = {
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                     onCommit()
-                })
+                }, onMoveInstead = onMoveInstead)
             }
         },
     ) { padding ->
@@ -327,7 +335,7 @@ private fun ReviewFileRow(file: ReviewFile, enabled: Boolean, onClick: () -> Uni
 }
 
 @Composable
-private fun CommitBar(state: ReviewUiState, onCommit: () -> Unit) {
+private fun CommitBar(state: ReviewUiState, onCommit: () -> Unit, onMoveInstead: () -> Unit) {
     BottomActionBar {
         val phase = state.phase
         if (phase is CommitPhase.Working) {
@@ -358,6 +366,9 @@ private fun CommitBar(state: ReviewUiState, onCommit: () -> Unit) {
             Button(onClick = onCommit, enabled = state.selectedCount > 0, modifier = Modifier.fillMaxWidth()) {
                 Text(label, textAlign = TextAlign.Center)
             }
+        }
+        OutlinedButton(onClick = onMoveInstead, enabled = state.selectedCount > 0, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.review_move_instead), textAlign = TextAlign.Center)
         }
     }
 }

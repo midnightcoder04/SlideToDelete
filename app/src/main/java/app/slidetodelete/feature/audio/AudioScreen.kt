@@ -121,6 +121,7 @@ fun AudioRoute(onBack: () -> Unit, onNavigate: (AppRoute) -> Unit, viewModel: Au
                 }
                 AudioEvent.ProtectedItem -> snackbar.showSnackbar(resources.getString(R.string.protected_item_message))
                 AudioEvent.ScanStarted -> snackbar.showSnackbar(resources.getString(R.string.audio_duplicates_scan_started))
+                is AudioEvent.Move -> navigate(AppRoute.Moves(event.protectedSkipped))
             }
         }
     }
@@ -139,6 +140,7 @@ fun AudioRoute(onBack: () -> Unit, onNavigate: (AppRoute) -> Unit, viewModel: Au
             onToggle = viewModel::toggle,
             onClearSelection = viewModel::clearSelection,
             onStage = viewModel::stageSelected,
+            onMove = viewModel::moveSelected,
             onSelectDuplicateExtras = viewModel::selectDuplicateExtras,
             onScanDuplicates = viewModel::startDuplicateScan,
             onSwipe = { navigate(AppRoute.SwipeDeck(DeckId.Audio.key)) },
@@ -155,6 +157,7 @@ class AudioActions(
     val onToggle: (AudioEntry) -> Unit,
     val onClearSelection: () -> Unit,
     val onStage: () -> Unit,
+    val onMove: () -> Unit,
     val onSelectDuplicateExtras: () -> Unit,
     val onScanDuplicates: () -> Unit,
     val onSwipe: () -> Unit,
@@ -204,7 +207,10 @@ fun AudioScreen(state: AudioUiState, snackbar: SnackbarHostState, actions: Audio
                         stringResource(R.string.home_folder_details, formatItemCount(state.selectedCount), formatSize(state.selectedBytes)),
                         style = MaterialTheme.typography.titleSmall,
                     )
-                    TextButton(onClick = actions.onClearSelection, enabled = !state.busy) { Text(stringResource(R.string.audio_clear_selection)) }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                        TextButton(onClick = actions.onClearSelection, enabled = !state.busy) { Text(stringResource(R.string.audio_clear_selection)) }
+                        OutlinedButton(onClick = actions.onMove, enabled = !state.busy) { Text(stringResource(R.string.browse_action_move)) }
+                    }
                     DestructiveButton(
                         text = stringResource(R.string.audio_stage_selected, formatItemCount(state.selectedCount), formatSize(state.selectedBytes)),
                         onClick = actions.onStage,

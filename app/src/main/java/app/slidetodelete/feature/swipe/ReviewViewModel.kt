@@ -12,12 +12,16 @@ import app.slidetodelete.data.db.StagedFileEntity
 import app.slidetodelete.data.files.FilesRepository
 import app.slidetodelete.data.delete.RemovalMode
 import app.slidetodelete.data.media.MediaItem
+import app.slidetodelete.data.move.MoveRepository
 import app.slidetodelete.data.prefs.DeletionSettings
 import app.slidetodelete.data.prefs.UserPreferencesRepository
 import app.slidetodelete.data.swipe.StagedMedia
 import app.slidetodelete.data.swipe.SwipeRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -93,7 +97,26 @@ class ReviewViewModel @Inject constructor(
     private val fileEngine: FileDeletionEngine,
     private val filesRepository: FilesRepository,
     preferences: UserPreferencesRepository,
+    private val moves: MoveRepository,
 ) : ViewModel() {
+
+    private val _moveEvents = Channel<Int>(Channel.BUFFERED)
+
+    /** Emits the protected-skipped count when the selection was drafted for moving; the screen opens Moves. */
+    val moveEvents: Flow<Int> = _moveEvents.receiveAsFlow()
+
+    /**
+     * "Move these instead": drafts the selected staged media and files for the move queue. They stay staged until the
+     * user confirms on the Moves screen, which un-stages them.
+     */
+    fun moveInstead() {
+        val state = uiState.value
+        if (state.busy || state.selectedCount == 0) return
+        viewModelScope.launch {
+            val outcome = moves.draftStaged(state.selected.map { it.item.id }, state.selectedFiles.map { it.row })
+            _moveEvents.send(outcome.protectedSkipped)
+        }
+    }
 
     /** Files un-staged on this screen, by location, so they can be re-selected unchanged. */
     private val unstagedFilesHere = MutableStateFlow<Map<String, StagedFileEntity>>(emptyMap())

@@ -67,12 +67,26 @@ fun SmartHubRoute(
     SmartHubScreen(
         state = state,
         onBack = onBack,
-        onOpen = { card -> onNavigate(if (card.nonMedia) AppRoute.SmartFiles(card.key) else AppRoute.SmartResult(card.key)) },
+        onOpen = { card ->
+            onNavigate(
+                when {
+                    card == SmartCard.DUPLICATE_FILES -> AppRoute.DuplicateFiles
+                    card.nonMedia -> AppRoute.SmartFiles(card.key)
+                    else -> AppRoute.SmartResult(card.key)
+                },
+            )
+        },
         onPause = viewModel::pauseAnalysis,
         onResume = viewModel::resumeAnalysis,
         onPickFolder = pickFolder,
         onAllFiles = { FlavorUi.allFilesRoute?.let(onNavigate) },
-        onScan = { card -> if (card == SmartCard.EMPTY_FOLDERS) viewModel.scanEmptyFolders() else viewModel.scanDownloads() },
+        onScan = { card ->
+            when (card) {
+                SmartCard.EMPTY_FOLDERS -> viewModel.scanEmptyFolders()
+                SmartCard.DUPLICATE_FILES -> viewModel.scanDuplicateFiles()
+                else -> viewModel.scanDownloads()
+            }
+        },
     )
 }
 
@@ -206,7 +220,7 @@ private fun HubCardView(
         Spacer(Modifier.height(Spacing.m))
         val summary = card.summary
         when {
-            card.needsAccess && card.card == SmartCard.DOWNLOADS -> {
+            card.needsAccess && (card.card == SmartCard.DOWNLOADS || card.card == SmartCard.DUPLICATE_FILES) -> {
                 Text(stringResource(R.string.smart_card_needs_folder), style = MaterialTheme.typography.bodyMedium)
                 Text(
                     stringResource(R.string.files_picker_limits),

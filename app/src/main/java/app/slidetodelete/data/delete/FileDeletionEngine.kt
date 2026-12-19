@@ -130,10 +130,60 @@ class FileDeletionEngine @Inject constructor(
                 }
                 onProgress(index + 1)
             }
-            db.withTransaction { done.chunked(CHUNK).forEach { dao.deleteStagedFiles(it) } }
+            db.withTransaction {
+                done.chunked(CHUNK).forEach {
+                    dao.deleteStagedFiles(it)
+                    db.fileHashDao().delete(it)
+                }
+            }
             stats.recordFreed(FreedSource.FILES, bytes, count)
             FileCommitOutcome(count, bytes, failed)
         } }
+
+    /**
+     * Removes the phone copy of a file whose verified copy is now on an SD card or USB drive (the move engine calls
+     * this only after verification): into the app trash, or permanently when [permanently] (the user confirmed that on
+     * the Moves screen). Same checks as [commit]: a file that changed since it was selected is left alone. Counts as
+     * [FreedSource.MOVED]. Returns null when the phone copy is gone, else why it is still there.
+     */
+    suspend fun removeMoved(
+        backend: FileBackend,
+        location: String,
+        treeUri: String?,
+        parentLocation: String?,
+        sizeBytes: Long,
+        modifiedMillis: Long,
+        permanently: Boolean,
+    ): TrashFailure? = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val failure: TrashFailure? = try {
+                when (backend) {
+                    FileBackend.LOCAL -> if (permanently) {
+                        local.deletePermanently(File(location), sizeBytes, modifiedMillis.takeIf { it > 0 })
+                    } else {
+                        (local.moveToTrash(File(location), sizeBytes, modifiedMillis.takeIf { it > 0 }, FreedSource.MOVED) as? TrashOutcome.Failed)?.reason
+                    }
+                    FileBackend.DOCUMENT -> when {
+                        treeUri == null || parentLocation == null -> TrashFailure.NOT_ALLOWED
+                        permanently -> documents.deletePermanently(treeUri, location, sizeBytes, modifiedMillis)
+                        else -> (documents.moveToTrash(treeUri, location, parentLocation, sizeBytes, modifiedMillis, FreedSource.MOVED) as? TrashOutcome.Failed)?.reason
+                    }
+                }
+            } catch (_: SecurityException) {
+                TrashFailure.NOT_ALLOWED
+            } catch (_: Exception) {
+                TrashFailure.MOVE_FAILED
+            }
+            if (failure == null) {
+                db.withTransaction {
+                    dao.deleteStagedFiles(listOf(location))
+                    db.fileHashDao().delete(listOf(location))
+                }
+                stats.recordFreed(FreedSource.MOVED, sizeBytes, 1)
+            }
+            failure
+        }
+    }
 
     suspend fun restore(records: List<FileTrashEntity>): FileTrashOutcome = mutex.withLock { withContext(Dispatchers.IO) {
         var done = 0
@@ -153,8 +203,8 @@ class FileDeletionEngine @Inject constructor(
             if (outcome is RestoreOutcome.Restored) {
                 done++
                 bytes += record.sizeBytes
-                // Committing it counted its size as freed files (see commit); restoring takes that back.
-                credits += RestoredCredit(FreedSource.FILES, record.sizeBytes, 1, record.trashedAtMillis)
+                // Committing it counted its size as freed files, or as moved (see commit, removeMoved); restoring takes it back.
+                credits += RestoredCredit(record.source, record.sizeBytes, 1, record.trashedAtMillis)
                 if (outcome.renamed) renamed++
             } else {
                 failed++

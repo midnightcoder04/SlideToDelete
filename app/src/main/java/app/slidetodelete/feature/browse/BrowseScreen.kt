@@ -111,6 +111,7 @@ fun BrowseRoute(
     onFolders: () -> Unit,
     onCompress: (String) -> Unit,
     onTrim: (Long) -> Unit = {},
+    onMove: (Int) -> Unit = {},
     viewModel: BrowseViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -122,6 +123,7 @@ fun BrowseRoute(
     val review by rememberUpdatedState(onReview)
     val compress by rememberUpdatedState(onCompress)
     val trim by rememberUpdatedState(onTrim)
+    val move by rememberUpdatedState(onMove)
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -130,6 +132,7 @@ fun BrowseRoute(
                 is BrowseEvent.OpenDeck -> openDeck(event.deckId)
                 is BrowseEvent.Compress -> compress(event.selectionSet)
                 is BrowseEvent.Trim -> trim(event.mediaId)
+                is BrowseEvent.Move -> move(event.outcome.protectedSkipped)
                 BrowseEvent.NotOneVideo -> launch {
                     snackbar.showSnackbar(resources.getString(R.string.smart_trim_select_one))
                 }
@@ -185,6 +188,7 @@ fun BrowseRoute(
             onKeep = viewModel::keepSelected,
             onShare = viewModel::shareSelected,
             onCompress = viewModel::compressSelected,
+            onMove = viewModel::moveSelected,
             onTrim = viewModel::trimSelected,
             onOpenTrim = { trim(it) },
             onSwipe = viewModel::swipeThisFilter,
@@ -215,6 +219,8 @@ class BrowseActions(
     val onKeep: () -> Unit,
     val onShare: () -> Unit,
     val onCompress: () -> Unit,
+    /** Move the selection to an SD card or USB drive. */
+    val onMove: () -> Unit,
     /** Trim the one selected video. */
     val onTrim: () -> Unit,
     /** Trim a video opened in the viewer. */
@@ -704,6 +710,11 @@ private fun SelectionBar(state: BrowseUiState, actions: BrowseActions) {
                 Icon(painterResource(R.drawable.ic_compress), contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.browse_action_compress))
+            }
+            OutlinedButton(onClick = actions.onMove, enabled = enabled) {
+                Icon(painterResource(R.drawable.ic_drive_file_move), contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.browse_action_move))
             }
             if (state.selectedCount == 1) {
                 OutlinedButton(onClick = actions.onTrim, enabled = enabled) {

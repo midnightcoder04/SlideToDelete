@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.core.net.toUri
+import app.slidetodelete.data.move.MoveStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +24,7 @@ data class FolderGrant(val treeUri: String, val label: String, val volume: Strin
 @Singleton
 class FolderGrantRepository @Inject constructor(
     @param:ApplicationContext private val context: Context,
+    private val moveStore: MoveStore,
 ) {
     private val _grants = MutableStateFlow(read())
     val grants: StateFlow<List<FolderGrant>> = _grants.asStateFlow()
@@ -54,6 +56,8 @@ class FolderGrantRepository @Inject constructor(
     private fun read(): List<FolderGrant> =
         context.contentResolver.persistedUriPermissions
             .filter { it.isReadPermission && it.isWritePermission && isTree(it.uri) }
+            // The move destination (an SD card or USB folder) is a grant too, but never a folder to clean.
+            .filter { it.uri.toString() != moveStore.destination.value?.treeUri }
             .map { permission ->
                 val docId = DocumentsContract.getTreeDocumentId(permission.uri)
                 FolderGrant(permission.uri.toString(), FolderLabels.label(docId), FolderLabels.volume(docId))

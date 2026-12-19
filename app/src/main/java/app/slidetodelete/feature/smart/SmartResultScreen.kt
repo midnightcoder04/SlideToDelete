@@ -168,6 +168,7 @@ private fun SmartResultScreen(
                         onKeep = vm::keepSelected,
                         onBrowse = vm::openInBrowse,
                         onSwipe = vm::swipeThese,
+                        onMove = vm::moveSelected,
                     )
                 }
             }
@@ -365,7 +366,7 @@ private fun Controls(state: SmartResultUiState, vm: SmartResultViewModel) {
                     )
                 }
             }
-            SmartCard.DOWNLOADS, SmartCard.EMPTY_FOLDERS -> Unit
+            SmartCard.DOWNLOADS, SmartCard.EMPTY_FOLDERS, SmartCard.DUPLICATE_FILES -> Unit
         }
         if (state.card != SmartCard.MOTION_PHOTOS) Hint(stringResource(R.string.smart_review_hint))
     }

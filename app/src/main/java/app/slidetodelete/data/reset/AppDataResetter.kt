@@ -34,12 +34,13 @@ class AppDataResetter @Inject constructor(
     private val widgets: WidgetUpdater,
 ) {
     /**
-     * A compression batch that is queued or running owns output files and originals in flight; reset waits until it
-     * is stopped or finished rather than losing track of them.
+     * A compression batch or a move that is queued or running owns output files and originals in flight; reset waits
+     * until it is stopped or finished rather than losing track of them.
      */
     suspend fun compressionActive(): Boolean = withContext(Dispatchers.IO) {
         val dao = db.compressDao()
-        dao.queuedCount() > 0 || dao.withState(JobState.RUNNING).isNotEmpty()
+        // Moves own temp files on the drive and phone copies in flight, likewise.
+        dao.queuedCount() > 0 || dao.withState(JobState.RUNNING).isNotEmpty() || db.moveDao().activeCount() > 0
     }
 
     suspend fun reset() = withContext(Dispatchers.IO) {

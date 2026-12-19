@@ -12,6 +12,7 @@ import app.slidetodelete.data.db.FileTrashEntity
 import app.slidetodelete.data.db.TrashRecordState
 import app.slidetodelete.data.files.APP_TRASH_DIR_NAME
 import app.slidetodelete.data.files.RestoreNaming
+import app.slidetodelete.data.stats.FreedSource
 import java.io.FileNotFoundException
 import java.io.IOException
 
@@ -42,6 +43,7 @@ class DocumentFileTrash(
         parentUri: String,
         expectedSize: Long,
         expectedModifiedMillis: Long,
+        countedAs: FreedSource = FreedSource.FILES,
     ): TrashOutcome {
         val tree = treeUri.toUri()
         val doc = documentUri.toUri()
@@ -63,6 +65,7 @@ class DocumentFileTrash(
             trashedLocation = "",
             sizeBytes = info.size,
             trashedAtMillis = clock(),
+            source = countedAs,
         )
         val id = store.insert(pending)
         val holder = try {

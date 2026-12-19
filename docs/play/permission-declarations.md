@@ -20,8 +20,8 @@ not enough, what the user sees. Source of truth: `app/src/main/AndroidManifest.x
 ## MANAGE_MEDIA (Media management special access)
 
 - **Feature:** committing a reviewed batch of photos, videos and audio files to the system trash (or deleting permanently when the
-  user enabled "Skip trash"), restoring from and emptying the trash, and trashing originals replaced by compressed
-  copies.
+  user enabled "Skip trash"), restoring from and emptying the trash, trashing originals replaced by compressed
+  copies, and removing the phone copies of items whose verified copy was moved to an SD card or USB drive.
 - **Why:** with this special access, Android completes the app's `MediaStore.createTrashRequest` /
   `createDeleteRequest` calls without showing its confirmation dialog for every batch of up to 500 items.
 - **Narrower option:** without it the app still works; every batch shows Android's dialog. The permission is optional
@@ -58,6 +58,12 @@ not enough, what the user sees. Source of truth: `app/src/main/AndroidManifest.x
   "Compress". It stops when the queue is done, paused or cancelled.
 - **Narrower option:** a regular background job would be stopped by the system mid-encode, wasting battery and leaving
   partial output.
+- **Also `dataSync` (all Android versions):** two user-started file jobs. "Move to SD card or USB" copies the files
+  the user selected and confirmed to a folder on removable storage they picked, verifies each copy, and then removes
+  the phone copy (`MoveWorker`); the duplicate-file scan reads files in folders the user granted to compare their
+  contents (`DuplicateFilesWorker`). Both show an ongoing notification (the move one with Pause and Cancel), start only
+  from a user action, and stop when done. Without a foreground service a long copy to a slow USB drive would be
+  stopped mid-file.
 
 ## ACCESS_MEDIA_LOCATION
 

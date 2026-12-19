@@ -46,4 +46,14 @@ object DeletionPlanner {
             remainingIds = remaining.map { it.mediaId },
         )
     }
+
+    /**
+     * What removing moved items' phone copies counts in the stats: the full size of each removed item and one item
+     * each (they really left the phone). Items still present count nothing.
+     */
+    fun movedCredit(batch: List<DeletionTarget>, removedIds: Collection<Long>): Pair<Long, Int> {
+        val removed = removedIds.toSet()
+        val gone = batch.filter { it.mediaId in removed }.distinctBy { it.mediaId }
+        return gone.sumOf { it.sizeBytes.coerceAtLeast(0L) } to gone.size
+    }
 }

@@ -90,6 +90,9 @@ sealed interface BrowseEvent {
 
     /** "Trim" needs exactly one video selected. */
     data object NotOneVideo : BrowseEvent
+
+    /** The selection was drafted for moving; open the Moves screen. [outcome] says how many protected items were left out. */
+    data class Move(val outcome: app.slidetodelete.data.move.DraftOutcome) : BrowseEvent
 }
 
 data class BrowseUiState(
@@ -130,6 +133,7 @@ class BrowseViewModel @Inject constructor(
     private val customDecks: CustomDeckRepository,
     private val preferences: UserPreferencesRepository,
     private val compression: CompressionRepository,
+    private val moves: app.slidetodelete.data.move.MoveRepository,
     swipeRepository: SwipeRepository,
     private val clock: Clock,
 ) : ViewModel() {
@@ -287,6 +291,18 @@ class BrowseViewModel @Inject constructor(
             _events.send(BrowseEvent.NothingSelected)
         } else {
             _events.send(BrowseEvent.Compress(compression.writeSelection(ids)))
+        }
+    }
+
+    /** Hands the selection to the move queue (confirmed on the Moves screen); protected items are left out. */
+    fun moveSelected() = bulk { sel, (q, filter) ->
+        val ids = repository.selectedIds(sel, filter, q.sort)
+        if (ids.isEmpty()) {
+            _events.send(BrowseEvent.NothingSelected)
+        } else {
+            val outcome = moves.draftMedia(ids, app.slidetodelete.data.stats.FreedSource.BROWSE_KEY)
+            if (outcome.drafted > 0) selection.value = Selection.None
+            _events.send(if (outcome.drafted == 0 && outcome.protectedSkipped > 0) BrowseEvent.Staged(app.slidetodelete.data.protect.StageOutcome(0, outcome.protectedSkipped)) else BrowseEvent.Move(outcome))
         }
     }
 

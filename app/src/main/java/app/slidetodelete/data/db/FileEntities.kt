@@ -4,6 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import app.slidetodelete.data.stats.FreedSource
 
 /** How a non-media file is reached. */
 enum class FileBackend {
@@ -61,4 +62,9 @@ data class FileTrashEntity(
     @ColumnInfo(name = "trashed_location") val trashedLocation: String,
     @ColumnInfo(name = "size_bytes") val sizeBytes: Long,
     @ColumnInfo(name = "trashed_at_millis") val trashedAtMillis: Long,
+    /**
+     * What committing it was counted as (schema v10): [FreedSource.FILES] for files deleted from Review,
+     * [FreedSource.MOVED] for phone copies of moved files. A restore takes the amount back from this source.
+     */
+    @ColumnInfo(name = "source", defaultValue = "FILES") val source: FreedSource = FreedSource.FILES,
 )

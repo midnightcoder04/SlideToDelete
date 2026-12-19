@@ -6,6 +6,7 @@ import app.slidetodelete.data.access.AccessTier
 import app.slidetodelete.data.access.AccessStatus
 import app.slidetodelete.data.apps.AppsRepository
 import app.slidetodelete.data.db.AppDatabase
+import app.slidetodelete.data.dupfiles.DuplicateFileRules
 import app.slidetodelete.data.prefs.UserPreferencesRepository
 import app.slidetodelete.data.smart.AgePreset
 import app.slidetodelete.data.swipe.SqlQuery
@@ -33,6 +34,7 @@ class SuggestionsRepository @Inject constructor(
     private val clock: Clock,
 ) {
     private val dao = db.suggestionsDao()
+    private val fileHashDao = db.fileHashDao()
 
     fun observe(): Flow<SuggestionStrip> {
         // Fixed when Home subscribes; a day's drift in "older than 30 days" is irrelevant for a hint.
@@ -50,7 +52,11 @@ class SuggestionsRepository @Inject constructor(
             // The indexer writes in batches; recomputing once it settles is enough for a hint.
             .debounce(DEBOUNCE_MILLIS)
 
-        return combine(media, apps.lastLoaded, access.state, preferences.suggestionPromptDismissed) { m, appList, state, dismissed ->
+        val duplicateFiles = fileHashDao.observeDuplicateRows().map { rows ->
+            val (count, bytes) = DuplicateFileRules.hintBytes(rows.map { Triple(it.location, it.sizeBytes, it.fullHash) })
+            Suggestion(SuggestionKind.DUPLICATE_FILES, count, bytes)
+        }
+        return combine(media, apps.lastLoaded, access.state, preferences.suggestionPromptDismissed, duplicateFiles) { m, appList, state, dismissed, dupFiles ->
             SuggestionRanker.rank(
                 SuggestionInputs(
                     duplicates = m[0],
@@ -58,6 +64,8 @@ class SuggestionsRepository @Inject constructor(
                     largeVideos = m[2],
                     chat = m[3],
                     unusedApps = appList?.let { SuggestionRanker.unusedApps(it, clock.millis()) },
+                    duplicateFiles = dupFiles,
+                    fileAccess = access.hasAllFilesAccess() || access.hasFolderGrants(),
                     mediaAccess = state.media.hasAccess,
                     usageAccess = state[AccessTier.USAGE_ACCESS] == AccessStatus.GRANTED,
                     promptDismissed = dismissed,

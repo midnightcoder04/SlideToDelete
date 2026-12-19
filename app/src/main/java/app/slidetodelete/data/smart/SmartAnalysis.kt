@@ -143,7 +143,7 @@ object SmartAnalysis {
             SmartCard.LONG_VIDEOS -> of(snapshot.longVideos)
             // What converting saves is the clips, not the photos.
             SmartCard.MOTION_PHOTOS -> CardSummary(snapshot.motionPhotos.size, snapshot.motionPhotos.sumOf { it.score.toLong() })
-            SmartCard.DOWNLOADS, SmartCard.EMPTY_FOLDERS -> null
+            SmartCard.DOWNLOADS, SmartCard.EMPTY_FOLDERS, SmartCard.DUPLICATE_FILES -> null
         }
     }
 

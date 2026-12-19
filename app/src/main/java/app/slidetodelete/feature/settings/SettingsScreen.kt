@@ -333,6 +333,7 @@ private fun FolderAccessSection(
         if (state.allFiles != AccessStatus.UNAVAILABLE) {
             FlavorUi.AllFilesSettingsRow(state.allFiles, onAllFiles)
         }
+        app.slidetodelete.feature.move.MoveDestinationSettingsRow()
     }
 }
 

@@ -25,6 +25,8 @@ import androidx.sqlite.execSQL
  *   items; see [Migration7To8].
  * - v9 (shrink without deleting): compress_job gains kind, trim range and automatic; media_analysis gains the
  *   motion-photo columns; adds auto_shrink_attempt; see [Migration8To9].
+ * - v10 (files): adds move_item (the move-to-SD/USB queue) and file_hash (duplicate-file hash cache); file_trash gains
+ *   source; see [Migration9To10].
  */
 @Database(
     entities = [
@@ -44,8 +46,10 @@ import androidx.sqlite.execSQL
         ProtectedBucketEntity::class,
         ProtectionSettingEntity::class,
         AutoShrinkAttemptEntity::class,
+        MoveItemEntity::class,
+        FileHashEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
     autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
@@ -60,6 +64,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun suggestionsDao(): SuggestionsDao
     abstract fun protectionDao(): ProtectionDao
     abstract fun audioDao(): AudioDao
+    abstract fun moveDao(): MoveDao
+    abstract fun fileHashDao(): FileHashDao
 
     /**
      * Creates the staging guard ([MediaSql.REFUSE_PROTECTED_STAGING_TRIGGER]) on every open. Room does not export or

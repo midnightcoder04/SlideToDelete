@@ -20,6 +20,9 @@ enum class SmartCard(val key: String, val usesAnalysis: Boolean = false, val non
     MOTION_PHOTOS("motion_photos", usesAnalysis = true),
     DOWNLOADS("downloads", nonMedia = true),
     EMPTY_FOLDERS("empty_folders", nonMedia = true),
+
+    /** Identical files of any type in granted folders (all shared storage with all-files access). Phase E. */
+    DUPLICATE_FILES("duplicate_files", nonMedia = true),
     ;
 
     /** Key of the id-set this card's results are written to for Browse and swipe decks. */

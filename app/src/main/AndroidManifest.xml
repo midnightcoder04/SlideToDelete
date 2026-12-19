@@ -23,7 +23,8 @@
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
 
     <!-- Compression runs as WorkManager foreground work with a progress notification:
-         mediaProcessing on Android 15+, dataSync before. -->
+         mediaProcessing on Android 15+, dataSync before. Moving files to an SD card or USB drive and the duplicate-file
+         scan run as dataSync foreground work. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
@@ -79,6 +80,11 @@
         <!-- Pause / cancel buttons of the compression notification; only reachable through our PendingIntents. -->
         <receiver
             android:name=".data.compress.CompressionActionReceiver"
+            android:exported="false" />
+
+        <!-- Pause / cancel buttons of the move-to-SD/USB notification; only reachable through our PendingIntents. -->
+        <receiver
+            android:name=".data.move.MoveActionReceiver"
             android:exported="false" />
 
         <!-- Swiping a reminder away records the dismissal (so reminders back off); only our PendingIntent reaches it. -->

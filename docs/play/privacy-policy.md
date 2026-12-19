@@ -18,8 +18,10 @@ collect data. The developer receives no data from the app.
   so you can decide, and stage the ones you choose for deletion. Declining audio access changes nothing else.
 - **Favourites** (the star you set in your gallery or music app), so favourites can be protected from cleanup.
 - **Files in folders you pick** with the system folder picker (for example Download or a chat app's folder), to find
-  APKs, copies, large and old documents, and to size folders in the storage map. Only the folders you pick, and you
-  can revoke them in Settings.
+  APKs, copies, large and old documents and duplicate files of any type, and to size folders in the storage map. Only
+  the folders you pick, and you can revoke them in Settings.
+- **A folder on an SD card or USB drive you pick** as the destination for "Move to SD card or USB". The app writes
+  only inside a `SlideToDelete` folder there, copies only what you select and confirm, and never overwrites a file.
 - **Installed apps with a launcher icon, their sizes and last-used dates** (only if you grant usage access), for the
   unused-apps view.
 - **Free storage space** (no permission needed), for the home screen, the widget and the optional low-storage reminder.
@@ -31,9 +33,10 @@ Everything stays in the app's private storage on your device:
 - A database: an index of your photos and videos (names, sizes, dates, folders, favourite flag) and, with audio
   access, your audio files (also title, artist, album and kind), the albums you protected, analysis results used by smart
   cleanups (content hashes, similarity hashes, sharpness and brightness scores), your decisions (items staged for
-  deletion, items marked keep, swipe history, saved filters), the compression queue, records of files in the app's
-  trash, and a log of how much space was freed and how (for the stats screen).
-- Preferences: your settings, goal, reminder settings, lifetime totals and first-run flags.
+  deletion, items marked keep, swipe history, saved filters), the compression and move queues, content hashes of files
+  checked for duplicates, records of files in the app's trash, and a log of how much space was freed and how (for the stats screen).
+- Preferences: your settings, goal, reminder settings, lifetime totals and first-run flags, and the move destination
+  (excluded from backup: it only makes sense on this device).
 - A cache of folder sizes for the storage map, and temporary files while compressing (removed afterwards).
 
 Android's own backup may include the preferences if you have device backup turned on; the database and the
@@ -60,7 +63,7 @@ Reminders and the home-screen widget never delete anything; they only open the a
 | `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO` (Android 13+), `READ_EXTERNAL_STORAGE` (Android 11-12) | Read your photos and videos. |
 | `READ_MEDIA_AUDIO` (Android 13+; covered by `READ_EXTERNAL_STORAGE` on Android 11-12) | Read your audio files for the Audio cleanup. Asked only when you open the Audio screen. |
 | `READ_MEDIA_VISUAL_USER_SELECTED` (Android 14+) | Lets you grant access to selected photos only; the app then offers to ask for full access. |
-| `ACCESS_MEDIA_LOCATION` | Read the original, unredacted bytes of a photo or video (`MediaStore.setRequireOriginal`). Used only (1) to compute content hashes so exact duplicates are detected on identical original files, and (2) when you compress an item, to copy its existing metadata, including location, into the smaller copy. Location is never shown, stored separately, or sent anywhere. |
+| `ACCESS_MEDIA_LOCATION` | Read the original, unredacted bytes of a photo or video (`MediaStore.setRequireOriginal`). Used only (1) to compute content hashes so exact duplicates are detected on identical original files, (2) when you compress an item, to copy its existing metadata, including location, into the smaller copy, and (3) when you move an item to an SD card or USB drive, so the copy is byte-for-byte the original. Location is never shown, stored separately, or sent anywhere. |
 | `MANAGE_MEDIA` (optional special access) | Lets confirmed trash/delete requests complete without Android's per-batch confirmation dialog. |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `FOREGROUND_SERVICE_MEDIA_PROCESSING` | Compression runs as a foreground task with a progress notification (media processing on Android 15+, data sync before). |
 | `POST_NOTIFICATIONS` | Compression progress and results; optional reminders. Asked when you start compression or turn a reminder on. |

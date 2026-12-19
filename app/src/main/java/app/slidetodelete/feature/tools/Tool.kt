@@ -24,6 +24,9 @@ enum class Tool(
     UNUSED_APPS(R.string.feature_apps_title, R.string.feature_apps_body, R.drawable.ic_apps, AppRoute.UnusedApps, AccessTier.USAGE_ACCESS, ToolTone.SECONDARY),
     STORAGE_MAP(R.string.feature_map_title, R.string.feature_map_body, R.drawable.ic_dashboard, AppRoute.StorageMap, AccessTier.MEDIA, ToolTone.PRIMARY),
     AUDIO(R.string.feature_audio_title, R.string.feature_audio_body, R.drawable.ic_music_note, AppRoute.Audio, AccessTier.AUDIO, ToolTone.TERTIARY),
+
+    /** Move instead of delete: the destination and the move queue. Needs no access to open. */
+    MOVES(R.string.feature_move_title, R.string.feature_move_body, R.drawable.ic_drive_file_move, AppRoute.Moves(), null, ToolTone.SECONDARY),
 }
 
 enum class ToolTone { PRIMARY, SECONDARY, TERTIARY }

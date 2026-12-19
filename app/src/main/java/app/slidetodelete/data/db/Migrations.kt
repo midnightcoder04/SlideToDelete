@@ -193,3 +193,33 @@ object Migration8To9 : Migration(8, 9) {
 
     override fun migrate(connection: SQLiteConnection) = statements.forEach(connection::execSQL)
 }
+
+/**
+ * v9 -> v10 (files), purely additive:
+ * - `move_item`: the move-to-SD/USB queue ("Move instead of delete").
+ * - `file_hash`: the duplicate-file hash cache, keyed by file identity and valid only for the recorded size and date.
+ * - `file_trash.source`: what a trashed file was counted as (every existing record is a deleted file, `FILES`).
+ * Statements copied from the exported v10 schema and checked against it by Migration9To10Test.
+ */
+object Migration9To10 : Migration(9, 10) {
+
+    val statements: List<String> = listOf(
+        "ALTER TABLE `file_trash` ADD COLUMN `source` TEXT NOT NULL DEFAULT 'FILES'",
+        "CREATE TABLE IF NOT EXISTS `move_item` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `kind` TEXT NOT NULL, " +
+            "`media_id` INTEGER, `media_type` TEXT, `backend` TEXT, `source_location` TEXT NOT NULL, `tree_uri` TEXT, " +
+            "`parent_location` TEXT, `display_name` TEXT NOT NULL, `relative_path` TEXT NOT NULL, `source_volume` TEXT, " +
+            "`mime_type` TEXT, `size_bytes` INTEGER NOT NULL, `modified_millis` INTEGER NOT NULL, `source_key` TEXT NOT NULL, " +
+            "`removal` TEXT, `state` TEXT NOT NULL, `result` TEXT, `destination_tree` TEXT, `temp_uri` TEXT, " +
+            "`destination_uri` TEXT, `destination_name` TEXT, `sha256` TEXT, `created_at_millis` INTEGER NOT NULL, " +
+            "`updated_at_millis` INTEGER NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS `index_move_item_state` ON `move_item` (`state`)",
+        "CREATE INDEX IF NOT EXISTS `index_move_item_media_id` ON `move_item` (`media_id`)",
+        "CREATE TABLE IF NOT EXISTS `file_hash` (`location` TEXT NOT NULL, `size_bytes` INTEGER NOT NULL, " +
+            "`modified_millis` INTEGER NOT NULL, `partial_hash` TEXT, `full_hash` TEXT, `hash_failed` INTEGER NOT NULL, " +
+            "`updated_at_millis` INTEGER NOT NULL, PRIMARY KEY(`location`))",
+    )
+
+    override fun migrate(db: SupportSQLiteDatabase) = statements.forEach(db::execSQL)
+
+    override fun migrate(connection: SQLiteConnection) = statements.forEach(connection::execSQL)
+}

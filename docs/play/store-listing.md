@@ -30,6 +30,7 @@ SMART CLEANUPS
 - Media from chat apps such as WhatsApp and Telegram
 - Large and long videos
 - Downloads and documents in folders you choose: APKs, duplicate copies, large and old files
+- Duplicate files of any type (documents, archives, anything) in folders you choose, with a suggested copy to keep
 
 AUDIO CLEANUP
 Find the music, voice recordings, chat voice notes, podcasts and ringtones taking up space. Listen before you
@@ -45,6 +46,12 @@ Filter by type, size, date, folder and video length, sort, multi-select, and tur
 
 COMPRESS INSTEAD OF DELETE
 Shrink videos and photos you want to keep. The original is only replaced after the smaller copy is checked.
+
+MOVE TO AN SD CARD OR USB DRIVE
+Get big files off the phone without losing them. Pick a folder on an SD card or USB drive; each file is copied,
+read back and compared byte for byte, and only then removed from the phone (to the trash unless you chose to skip
+it). Folders are kept as they were, nothing at the destination is ever overwritten, and pulling the drive mid-copy
+loses nothing. Cloud drives are not offered: the copy must be on storage you hold in your hand.
 
 MORE
 - Quick wins on the home screen, ranked by how much space they free

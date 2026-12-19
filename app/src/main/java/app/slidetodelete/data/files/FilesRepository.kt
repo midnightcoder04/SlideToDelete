@@ -154,6 +154,41 @@ class FilesRepository @Inject constructor(
         }
     }
 
+    /**
+     * Every file the current access reaches, for the duplicate-file scan: all granted folders, or with all-files access
+     * every mounted volume. Hidden folders (including the app trash) and Android/data and Android/obb are never
+     * entered. Stops after [maxFiles]; returns true when it did.
+     */
+    suspend fun walkAll(maxFiles: Int, onFile: (FileEntry) -> Unit): Boolean = withContext(Dispatchers.IO) {
+        var count = 0
+        val counting: (FileEntry) -> Unit = { count++; onFile(it) }
+        when (accessMode()) {
+            FileAccessMode.ALL_FILES -> {
+                val roots = context.getSystemService(StorageManager::class.java)?.storageVolumes.orEmpty()
+                    .filter { it.state == android.os.Environment.MEDIA_MOUNTED }
+                    .mapNotNull { it.directory }
+                for (root in roots) {
+                    currentCoroutineContext().ensureActive()
+                    if (count >= maxFiles) return@withContext true
+                    LocalFileWalker.walk(root, ::skipLocalDir, maxFiles - count) { path, attrs ->
+                        counting(localEntry(path, attrs.size(), attrs.lastModifiedTime().toMillis(), root, base = root.toPath()))
+                    }
+                }
+                count >= maxFiles
+            }
+            FileAccessMode.FOLDERS -> {
+                var truncated = false
+                for (grant in grants.grants.value) {
+                    currentCoroutineContext().ensureActive()
+                    if (count >= maxFiles) return@withContext true
+                    truncated = truncated or walkTree(grant.treeUri.toUri(), maxFiles - count, counting)
+                }
+                truncated
+            }
+            FileAccessMode.NONE -> false
+        }
+    }
+
     /** Forgets scan results that no longer match the files (after a commit, restore or removal). */
     fun invalidate(downloads: Boolean = true, emptyFolders: Boolean = true) = _state.update {
         it.copy(downloads = if (downloads) null else it.downloads, emptyFolders = if (emptyFolders) null else it.emptyFolders)
@@ -195,11 +230,10 @@ class FilesRepository @Inject constructor(
         return parent.equals("Android", ignoreCase = true) && (name.equals("data", ignoreCase = true) || name.equals("obb", ignoreCase = true))
     }
 
-    private fun localEntry(path: Path, size: Long, modified: Long, root: File): FileEntry {
+    private fun localEntry(path: Path, size: Long, modified: Long, root: File, base: Path = root.parentFile?.toPath() ?: root.toPath()): FileEntry {
         val file = path.toFile()
         val name = file.name
         val parent = file.parentFile?.absolutePath.orEmpty()
-        val base = root.parentFile?.toPath() ?: root.toPath()
         return FileEntry(
             location = file.absolutePath,
             backend = FileBackend.LOCAL,

@@ -22,6 +22,12 @@ enum class FreedSource {
 
     /** Savings of auto-shrink (compression queued automatically), counted when their originals reach the trash. */
     AUTO_SHRINK,
+
+    /**
+     * Phone copies removed after a verified copy reached an SD card or USB drive ("Move instead of delete"). Counted
+     * only once the phone copy is gone; restores from either trash take it back.
+     */
+    MOVED,
     ;
 
     companion object {

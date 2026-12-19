@@ -9,7 +9,7 @@ import app.slidetodelete.data.swipe.MediaKind
 import app.slidetodelete.data.swipe.SqlQuery
 
 /** The "quick wins" Home can suggest. Each opens an existing screen. */
-enum class SuggestionKind { DUPLICATES, OLD_SCREENSHOTS, LARGE_VIDEOS, CHAT_MEDIA, UNUSED_APPS }
+enum class SuggestionKind { DUPLICATES, OLD_SCREENSHOTS, LARGE_VIDEOS, CHAT_MEDIA, UNUSED_APPS, DUPLICATE_FILES }
 
 /** One quick win: [count] items (or apps) totalling [bytes]. [apps] names the chat apps for CHAT_MEDIA. */
 data class Suggestion(val kind: SuggestionKind, val count: Int, val bytes: Long, val apps: List<ChatApp> = emptyList())
@@ -30,6 +30,9 @@ data class SuggestionInputs(
     val largeVideos: Suggestion? = null,
     val chat: Suggestion? = null,
     val unusedApps: Suggestion? = null,
+    /** From the duplicate-file hash cache of the last scan; only offered while folder or all-files access exists. */
+    val duplicateFiles: Suggestion? = null,
+    val fileAccess: Boolean = false,
     val mediaAccess: Boolean,
     val usageAccess: Boolean,
     val promptDismissed: Boolean,
@@ -47,7 +50,8 @@ object SuggestionRanker {
     fun rank(inputs: SuggestionInputs): SuggestionStrip {
         val media = if (inputs.mediaAccess) listOfNotNull(inputs.duplicates, inputs.oldScreenshots, inputs.largeVideos, inputs.chat) else emptyList()
         val apps = if (inputs.usageAccess) listOfNotNull(inputs.unusedApps) else emptyList()
-        val items = (media + apps)
+        val files = if (inputs.fileAccess) listOfNotNull(inputs.duplicateFiles) else emptyList()
+        val items = (media + apps + files)
             .filter { it.count > 0 && it.bytes > 0 }
             .sortedWith(compareByDescending<Suggestion> { it.bytes }.thenByDescending { it.count }.thenBy { it.kind.ordinal })
             .take(MAX_ITEMS)

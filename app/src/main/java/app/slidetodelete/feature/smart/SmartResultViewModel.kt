@@ -115,6 +115,7 @@ class SmartResultViewModel @Inject constructor(
     private val repository: SmartCleanupRepository,
     private val customDecks: CustomDeckRepository,
     private val compression: CompressionRepository,
+    private val moves: app.slidetodelete.data.move.MoveRepository,
     scheduler: MediaAnalysisScheduler,
     private val clock: Clock,
 ) : ViewModel() {
@@ -199,6 +200,17 @@ class SmartResultViewModel @Inject constructor(
         val outcome = repository.stage(ids, card)
         selection.update { it - ids.toSet() }
         SmartEvent.Staged(outcome)
+    }
+
+    /** Hands the selection to the move queue and opens the Moves screen; protected items are left out. */
+    fun moveSelected() = act { ids ->
+        val outcome = moves.draftMedia(ids, SmartCleanupRepository.sourceKey(card))
+        if (outcome.drafted == 0) {
+            SmartEvent.Staged(StageOutcome(0, outcome.protectedSkipped))
+        } else {
+            selection.update { it - ids.toSet() }
+            SmartEvent.Navigate(AppRoute.Moves(outcome.protectedSkipped))
+        }
     }
 
     fun keepSelected() = act { ids ->
@@ -323,7 +335,7 @@ class SmartResultViewModel @Inject constructor(
                 items = snapshot.motionPhotos.map { ListedItem(it.item, it.score) },
                 motionUnsupported = snapshot.motionUnsupported,
             )
-            SmartCard.DOWNLOADS, SmartCard.EMPTY_FOLDERS -> base
+            SmartCard.DOWNLOADS, SmartCard.EMPTY_FOLDERS, SmartCard.DUPLICATE_FILES -> base
         }
         val sizes = HashMap<Long, Long>()
         state.duplicates.forEach { g -> g.items.forEach { sizes[it.id] = it.item.sizeBytes } }

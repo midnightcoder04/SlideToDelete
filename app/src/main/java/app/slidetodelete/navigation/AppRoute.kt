@@ -75,4 +75,14 @@ sealed interface AppRoute {
 
     /** Audio cleanup (Tools): asks for audio access on open; categories, list with playback, staging. */
     @Serializable data object Audio : AppRoute
+
+    // Phase E
+    /**
+     * Move instead of delete: destination, the drafted selection to confirm, the queue, and removing phone copies.
+     * [protectedSkipped] protected items were left out of the selection that opened it (shown once).
+     */
+    @Serializable data class Moves(val protectedSkipped: Int = 0) : AppRoute
+
+    /** Duplicate files of any type in granted folders (or all files in the `full` flavor). */
+    @Serializable data object DuplicateFiles : AppRoute
 }

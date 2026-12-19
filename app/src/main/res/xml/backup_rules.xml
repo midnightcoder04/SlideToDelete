@@ -3,4 +3,6 @@
     <exclude domain="database" />
     <!-- Folder paths and sizes from the storage map: derived, device-specific, rebuilt on demand. -->
     <exclude domain="file" path="storage_map_cache.json" />
+    <!-- The move destination is a folder permission on this device's SD card or USB drive; meaningless elsewhere. -->
+    <exclude domain="sharedpref" path="move_destination.xml" />
 </full-backup-content>

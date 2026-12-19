@@ -24,6 +24,7 @@ fun SmartCard.titleRes(): Int = when (this) {
     SmartCard.MOTION_PHOTOS -> R.string.smart_motion_photos_title
     SmartCard.DOWNLOADS -> R.string.smart_downloads_title
     SmartCard.EMPTY_FOLDERS -> R.string.smart_empty_folders_title
+    SmartCard.DUPLICATE_FILES -> R.string.smart_duplicate_files_title
 }
 
 @StringRes
@@ -40,6 +41,7 @@ fun SmartCard.bodyRes(): Int = when (this) {
     SmartCard.MOTION_PHOTOS -> R.string.smart_motion_photos_body
     SmartCard.DOWNLOADS -> R.string.smart_downloads_body
     SmartCard.EMPTY_FOLDERS -> R.string.smart_empty_folders_body
+    SmartCard.DUPLICATE_FILES -> R.string.smart_duplicate_files_body
 }
 
 /** Label for a Browse filter chip showing a stored smart-cleanup result. */
