@@ -15,7 +15,7 @@ import org.junit.Test
  */
 class CompressClearFinishedTest {
 
-    private val db = SchemaDb(9)
+    private val db = SchemaDb(12)
 
     @After fun tearDown() = db.close()
 

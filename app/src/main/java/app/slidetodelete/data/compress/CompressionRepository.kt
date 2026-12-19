@@ -133,6 +133,28 @@ class CompressionRepository @Inject constructor(
         return id
     }
 
+    /**
+     * The job the "Shrink" swipe queues for [item]: the default presets (photos "Looks identical", videos
+     * [VideoPreset.DEFAULT]) whatever the Compress screen is set to, so a quick swipe never makes a visibly worse copy.
+     * What happens to the original afterwards still follows the user's setting, like every other job. Null for audio.
+     * The caller inserts it (inside the swipe's transaction) and starts the queue later with [resume].
+     */
+    fun swipeShrinkJob(item: MediaItem, now: Long): CompressJobEntity? {
+        if (item.type == MediaType.AUDIO) return null
+        val settings = SWIPE_SETTINGS
+        val estimate = CandidateEstimator.estimate(item, settings, hevcAvailable)?.estimatedBytes ?: item.sizeBytes
+        return newJob(item, now).copy(
+            preset = if (item.type == MediaType.VIDEO) settings.videoPreset.key else settings.photoPreset.key,
+            maxDimension = settings.photoMaxDimension.key,
+            estimatedBytes = estimate,
+        )
+    }
+
+    /** Starts the queue unless the user paused it on the Compress screen (as auto-shrink does). */
+    suspend fun startUnlessPaused() {
+        if (preferences.compressQueueMode.first() != QueueMode.PAUSED && dao.queuedCount() > 0) scheduler.start()
+    }
+
     private fun newJob(item: MediaItem, now: Long) = CompressJobEntity(
         mediaId = item.id,
         mediaType = item.type,
@@ -225,5 +247,8 @@ class CompressionRepository @Inject constructor(
         /** `compress_job.preset` of jobs without a preset (stills, trims). */
         const val STILL_PRESET = "still"
         const val TRIM_PRESET = "trim"
+
+        /** Presets of the "Shrink" swipe action: the defaults, see [swipeShrinkJob]. */
+        val SWIPE_SETTINGS = CompressionSettings()
     }
 }

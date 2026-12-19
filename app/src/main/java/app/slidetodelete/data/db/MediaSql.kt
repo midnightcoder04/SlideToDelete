@@ -31,22 +31,31 @@ object MediaSql {
     const val IN_PROTECTED_BUCKET = "EXISTS (SELECT 1 FROM protected_bucket pb WHERE pb.bucket_id = m.bucket_id)"
 
     /**
-     * Protected: a favourite while "Protect favourites" is on, or in a protected album. Never NULL, so NOT(...) is
-     * safe. Protected items are never proposed for removal or shrinking (decks, smart cleanup lists, suggestions,
+     * A favourite: starred in MediaStore, or favourited from a swipe and not yet (or never, if the user declined the
+     * system request) confirmed by MediaStore (`favorite_request`, schema v12).
+     */
+    const val IS_FAVORITE = "(m.is_favorite = 1 OR EXISTS (SELECT 1 FROM favorite_request fr WHERE fr.media_id = m.id))"
+
+    /**
+     * Protected: a favourite ([IS_FAVORITE]) while "Protect favourites" is on, or in a protected album. Never NULL, so
+     * NOT(...) is safe. Protected items are never proposed for removal or shrinking (decks, smart cleanup lists, suggestions,
      * compression candidates) and can never be staged ([REFUSE_PROTECTED_STAGING_TRIGGER]). They still count in
      * storage totals, the storage map, stats and the Folders overview, which describe the phone.
      */
-    const val IS_PROTECTED = "(($IN_PROTECTED_BUCKET) OR (m.is_favorite = 1 AND $PROTECT_FAVORITES_ON))"
+    const val IS_PROTECTED = "(($IN_PROTECTED_BUCKET) OR ($IS_FAVORITE AND $PROTECT_FAVORITES_ON))"
 
     const val NOT_PROTECTED = "NOT $IS_PROTECTED"
 
     /**
      * Defence in depth for staging: whatever code path writes to `staged_deletion`, SQLite itself drops a row whose
      * item is protected (RAISE(IGNORE) skips just that row, without an error). Created by the v8 migration and, to
-     * cover every way a database comes into being, on every open (see AppDatabase.ProtectionCallback).
+     * cover every way a database comes into being, on every open (see AppDatabase.ProtectionCallback). The v12
+     * migration drops and recreates it, because its body (through [IS_PROTECTED]) gained pending favourites.
      */
+    const val STAGING_TRIGGER_NAME = "staged_deletion_refuse_protected"
+
     const val REFUSE_PROTECTED_STAGING_TRIGGER =
-        "CREATE TRIGGER IF NOT EXISTS `staged_deletion_refuse_protected` BEFORE INSERT ON `staged_deletion` " +
+        "CREATE TRIGGER IF NOT EXISTS `$STAGING_TRIGGER_NAME` BEFORE INSERT ON `staged_deletion` " +
             "WHEN EXISTS (SELECT 1 FROM media_item m WHERE m.id = NEW.media_id AND $IS_PROTECTED) " +
             "BEGIN SELECT RAISE(IGNORE); END"
 

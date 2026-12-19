@@ -29,17 +29,23 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.slidetodelete.R
-import app.slidetodelete.ui.theme.SwipeDeleteColor
-import app.slidetodelete.ui.theme.SwipeKeepColor
-import app.slidetodelete.ui.theme.SwipeLaterColor
+import app.slidetodelete.data.move.AlbumTarget
+import app.slidetodelete.data.swipe.SwipeActionMap
 
-/** The three gestures, one row each. Shared by the onboarding page and the swipe screen's first-time hint. */
+/**
+ * One row per direction that does something, as configured in Settings. Shared by the introduction and the swipe
+ * screen's first-time hint.
+ */
 @Composable
-fun SwipeHintRows(modifier: Modifier = Modifier) {
+fun SwipeHintRows(actions: SwipeActionMap, modifier: Modifier = Modifier, album: AlbumTarget? = null) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        HintRow(rotation = -90f, color = SwipeDeleteColor, text = stringResource(R.string.swipe_hint_left))
-        HintRow(rotation = 90f, color = SwipeKeepColor, text = stringResource(R.string.swipe_hint_right))
-        HintRow(rotation = 0f, color = SwipeLaterColor, text = stringResource(R.string.swipe_hint_up))
+        actions.assigned.forEach { (direction, action) ->
+            HintRow(
+                rotation = direction.arrowRotation,
+                color = action.color,
+                text = stringResource(R.string.swipe_hint_row, stringResource(direction.label), actionHint(action, album)),
+            )
+        }
     }
 }
 
@@ -58,13 +64,13 @@ private fun HintRow(rotation: Float, color: Color, text: String) {
             }
         }
         Spacer(Modifier.width(12.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium)
+        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f, fill = false))
     }
 }
 
 /** First-time coach mark over the card stack. Dismissed once, for good. */
 @Composable
-fun SwipeGestureHint(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun SwipeGestureHint(actions: SwipeActionMap, onDismiss: () -> Unit, modifier: Modifier = Modifier, album: AlbumTarget? = null) {
     Card(
         modifier = modifier.fillMaxWidth().padding(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
@@ -74,10 +80,10 @@ fun SwipeGestureHint(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
             Text(stringResource(R.string.swipe_hint_title), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(12.dp))
-            SwipeHintRows()
+            SwipeHintRows(actions, album = album)
             Spacer(Modifier.height(8.dp))
             Text(
-                stringResource(R.string.swipe_hint_note),
+                stringResource(R.string.swipe_hint_note) + " " + stringResource(R.string.swipe_hint_settings),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

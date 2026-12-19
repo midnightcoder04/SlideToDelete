@@ -22,7 +22,7 @@ interface AudioDao {
     @RawQuery(
         observedEntities = [
             MediaEntity::class, MediaAnalysisEntity::class, KeepDecisionEntity::class, StagedDeletionEntity::class,
-            ProtectedBucketEntity::class, ProtectionSettingEntity::class,
+            ProtectedBucketEntity::class, ProtectionSettingEntity::class, FavoriteRequestEntity::class,
         ],
     )
     fun observeAudio(query: SupportSQLiteQuery): Flow<List<AudioRow>>

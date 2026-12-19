@@ -12,7 +12,10 @@ import app.slidetodelete.data.db.StagedFileEntity
 import app.slidetodelete.data.files.FilesRepository
 import app.slidetodelete.data.delete.RemovalMode
 import app.slidetodelete.data.media.MediaItem
+import app.slidetodelete.data.db.PendingCounts
+import app.slidetodelete.data.move.AlbumMoveEngine
 import app.slidetodelete.data.move.MoveRepository
+import app.slidetodelete.data.protect.FavoriteRequester
 import app.slidetodelete.data.prefs.DeletionSettings
 import app.slidetodelete.data.prefs.UserPreferencesRepository
 import app.slidetodelete.data.swipe.StagedMedia
@@ -98,7 +101,35 @@ class ReviewViewModel @Inject constructor(
     private val filesRepository: FilesRepository,
     preferences: UserPreferencesRepository,
     private val moves: MoveRepository,
+    favorites: FavoriteRequester,
+    albumMoves: AlbumMoveEngine,
 ) : ViewModel() {
+
+    // --- Favourites and album moves queued by swipes ------------------------------------------------------
+
+    private val applier = PendingActionsApplier(viewModelScope, favorites, albumMoves)
+
+    /** Favourites and album moves still waiting for their system request (normally applied when leaving a deck). */
+    val pendingActions: StateFlow<PendingCounts> = repository.observePendingCounts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PendingCounts(0, 0))
+
+    val applyRequest: StateFlow<PendingIntent?> = applier.request
+    val applying: StateFlow<Boolean> = applier.working
+
+    private val _applied = MutableStateFlow<ApplySummary?>(null)
+
+    /** The outcome of "Apply now", shown once. */
+    val applied: StateFlow<ApplySummary?> = _applied
+
+    fun applyPending() = applier.start { _applied.value = it }
+
+    fun onApplyLaunched() = applier.onLaunched()
+
+    fun onApplyResult(granted: Boolean) = applier.onResult(granted)
+
+    fun onAppliedShown() {
+        _applied.value = null
+    }
 
     private val _moveEvents = Channel<Int>(Channel.BUFFERED)
 

@@ -90,3 +90,12 @@ internal val DarkColors = darkColorScheme(
 internal val SwipeDeleteColor = Color(0xFFE53935)
 internal val SwipeKeepColor = Color(0xFF2E9D4F)
 internal val SwipeLaterColor = Color(0xFF3D8BEB)
+
+// The configurable swipe actions beyond delete, keep and later. Dark enough for white icons and labels on top.
+internal val SwipeShareColor = Color(0xFF546E7A)
+internal val SwipeFavoriteColor = Color(0xFFC2185B)
+internal val SwipeAlbumColor = Color(0xFF6A4FB3)
+internal val SwipeShrinkColor = Color(0xFF00796B)
+
+/** A direction that does nothing for the current card (e.g. favourites on an audio file). */
+internal val SwipeBlockedColor = Color(0xFF616161)

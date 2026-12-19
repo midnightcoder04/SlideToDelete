@@ -53,12 +53,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.slidetodelete.R
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.slidetodelete.data.swipe.SwipeActionMap
+import app.slidetodelete.feature.settings.SwipeActionsViewModel
+import app.slidetodelete.data.swipe.SwipeDirection
 import app.slidetodelete.feature.swipe.SwipeHintRows
+import app.slidetodelete.feature.swipe.color
+import app.slidetodelete.feature.swipe.buttonLabel
 import app.slidetodelete.ui.theme.SlideToDeleteTheme
 import app.slidetodelete.ui.theme.Spacing
-import app.slidetodelete.ui.theme.SwipeDeleteColor
-import app.slidetodelete.ui.theme.SwipeKeepColor
-import app.slidetodelete.ui.theme.SwipeLaterColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -73,10 +77,16 @@ private val PAGES = listOf(
 
 /**
  * The first-run introduction: gestures (with an animated demo card), staging, the trash safety net and on-device
- * processing. Skippable at any page; [onDone] runs on skip and on the last page.
+ * processing. Skippable at any page; [onDone] runs on skip and on the last page. The gesture page shows [actions], the
+ * directions as configured in Settings.
  */
 @Composable
-fun IntroPager(onDone: () -> Unit, modifier: Modifier = Modifier, doneLabel: Int = R.string.intro_continue) {
+fun IntroPager(
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+    doneLabel: Int = R.string.intro_continue,
+    actions: SwipeActionMap = SwipeActionMap.DEFAULT,
+) {
     val pager = rememberPagerState { PAGES.size }
     val scope = rememberCoroutineScope()
     val last = pager.currentPage == PAGES.lastIndex
@@ -95,9 +105,9 @@ fun IntroPager(onDone: () -> Unit, modifier: Modifier = Modifier, doneLabel: Int
                 verticalArrangement = Arrangement.Center,
             ) {
                 if (page.icon == null) {
-                    SwipeDemoCard(animate = pager.currentPage == index)
+                    SwipeDemoCard(actions, animate = pager.currentPage == index)
                     Spacer(Modifier.height(16.dp))
-                    SwipeHintRows()
+                    SwipeHintRows(actions)
                 } else {
                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(96.dp)) {
                         Box(contentAlignment = Alignment.Center) {
@@ -150,25 +160,37 @@ fun IntroPager(onDone: () -> Unit, modifier: Modifier = Modifier, doneLabel: Int
     }
 }
 
-/** A small card that demonstrates the three gestures in a loop: left (delete), right (keep), up (later). */
+/** [IntroPager] with the directions as configured in Settings. */
 @Composable
-private fun SwipeDemoCard(animate: Boolean) {
+fun IntroRoute(onDone: () -> Unit, doneLabel: Int = R.string.intro_continue, viewModel: SwipeActionsViewModel = hiltViewModel()) {
+    val actions by viewModel.actions.collectAsStateWithLifecycle()
+    IntroPager(onDone = onDone, doneLabel = doneLabel, actions = actions)
+}
+
+/** A small card that demonstrates the configured gestures in a loop, one direction after the other. */
+@Composable
+private fun SwipeDemoCard(actions: SwipeActionMap, animate: Boolean) {
     val x = remember { Animatable(0f) }
     val y = remember { Animatable(0f) }
     var label by remember { mutableStateOf<Pair<Int, Color>?>(null) }
     val travel = with(LocalDensity.current) { 90.dp.toPx() }
-    LaunchedEffect(animate) {
+    LaunchedEffect(animate, actions) {
         if (!animate) {
             x.snapTo(0f)
             y.snapTo(0f)
             label = null
             return@LaunchedEffect
         }
-        val steps = listOf(
-            Triple(-travel, 0f, R.string.swipe_action_delete to SwipeDeleteColor),
-            Triple(travel, 0f, R.string.swipe_action_keep to SwipeKeepColor),
-            Triple(0f, -travel * 0.7f, R.string.swipe_action_later to SwipeLaterColor),
-        )
+        val steps = actions.assigned.map { (direction, action) ->
+            val (dx, dy) = when (direction) {
+                SwipeDirection.LEFT -> -travel to 0f
+                SwipeDirection.RIGHT -> travel to 0f
+                SwipeDirection.UP -> 0f to -travel * 0.7f
+                SwipeDirection.DOWN -> 0f to travel * 0.7f
+            }
+            Triple(dx, dy, action.buttonLabel to action.color)
+        }
+        if (steps.isEmpty()) return@LaunchedEffect
         while (true) {
             for ((dx, dy, l) in steps) {
                 delay(500)

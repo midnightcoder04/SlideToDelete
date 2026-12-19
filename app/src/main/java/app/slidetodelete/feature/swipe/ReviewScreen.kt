@@ -93,6 +93,22 @@ fun ReviewRoute(
     val move by rememberUpdatedState(onMove)
     LaunchedEffect(viewModel) { viewModel.moveEvents.collect { move(it) } }
     MediaRequestEffect(state.request, viewModel::onRequestLaunched, viewModel::onRequestResult)
+    val pending by viewModel.pendingActions.collectAsStateWithLifecycle()
+    val applying by viewModel.applying.collectAsStateWithLifecycle()
+    val applyRequest by viewModel.applyRequest.collectAsStateWithLifecycle()
+    val applied by viewModel.applied.collectAsStateWithLifecycle()
+    MediaRequestEffect(applyRequest, viewModel::onApplyLaunched, viewModel::onApplyResult)
+    applied?.let { summary ->
+        if (summary.isEmpty) {
+            LaunchedEffect(summary) { viewModel.onAppliedShown() }
+        } else {
+            AlertDialog(
+                onDismissRequest = viewModel::onAppliedShown,
+                text = { Text(applySummaryText(summary)) },
+                confirmButton = { TextButton(onClick = viewModel::onAppliedShown) { Text(stringResource(R.string.action_close)) } },
+            )
+        }
+    }
     ReviewScreen(
         state = state,
         onBack = onBack,
@@ -106,6 +122,11 @@ fun ReviewRoute(
         onConfirm = viewModel::onConfirm,
         onDismissConfirm = viewModel::onDismissConfirm,
         onMessageShown = viewModel::onMessageShown,
+        pendingCard = if (pending.isEmpty) {
+            null
+        } else {
+            { modifier -> PendingActionsCard(pending, applying, viewModel::applyPending, modifier) }
+        },
     )
 }
 
@@ -124,6 +145,7 @@ fun ReviewScreen(
     onMoveInstead: () -> Unit = {},
     onDismissConfirm: () -> Unit,
     onMessageShown: () -> Unit,
+    pendingCard: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val snackbar = remember { SnackbarHostState() }
     val messageText = state.message?.let { reviewMessageText(it) }
@@ -180,14 +202,17 @@ fun ReviewScreen(
                     CommitDone(it, onDone = onBack, onOpenTrash = onOpenTrash, modifier = Modifier.fillMaxSize().padding(padding))
                 }
                 ReviewPhase.LOADING -> LoadingState(Modifier.padding(padding))
-                ReviewPhase.EMPTY -> EmptyState(
-                    title = stringResource(R.string.review_empty_title),
-                    body = stringResource(R.string.review_empty),
-                    icon = R.drawable.ic_check_circle,
-                    actionLabel = stringResource(R.string.action_back),
-                    onAction = onBack,
-                    modifier = Modifier.padding(padding),
-                )
+                ReviewPhase.EMPTY -> Column(Modifier.fillMaxSize().padding(padding)) {
+                    pendingCard?.invoke(Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s))
+                    EmptyState(
+                        title = stringResource(R.string.review_empty_title),
+                        body = stringResource(R.string.review_empty),
+                        icon = R.drawable.ic_check_circle,
+                        actionLabel = stringResource(R.string.action_back),
+                        onAction = onBack,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 ReviewPhase.CONTENT -> LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 104.dp),
                     contentPadding = listPadding(padding, horizontal = Spacing.m, bottom = Spacing.l),
@@ -195,6 +220,9 @@ fun ReviewScreen(
                     verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                     modifier = Modifier.fillMaxSize(),
                 ) {
+                    if (pendingCard != null) {
+                        item(key = "pending", span = { GridItemSpan(maxLineSpan) }) { pendingCard(Modifier.padding(bottom = Spacing.s)) }
+                    }
                     item(key = "hint", span = { GridItemSpan(maxLineSpan) }) {
                         Text(
                             stringResource(R.string.review_hint),

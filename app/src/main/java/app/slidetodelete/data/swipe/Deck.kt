@@ -7,8 +7,12 @@ import app.slidetodelete.data.media.MediaType
 import java.time.YearMonth
 import java.time.ZoneId
 
-/** What a swipe does to an item. */
-enum class SwipeDecision { DELETE, KEEP, LATER }
+/**
+ * What a swipe does to an item. Stored by name in `swipe_action.decision`; never rename (only [LATER] is named in SQL,
+ * by DeckQueryBuilder). [FAVORITE], [MOVE] and [SHRINK] (configurable swipe actions) also keep the item and queue
+ * the favourite request, the album move or the compression job; undo reverts both.
+ */
+enum class SwipeDecision { DELETE, KEEP, LATER, FAVORITE, MOVE, SHRINK }
 
 /**
  * Order in which a deck (or the browser) presents its items. Every order has a deterministic tie-break on id.

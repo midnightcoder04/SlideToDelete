@@ -18,7 +18,9 @@ import app.slidetodelete.data.compress.QueueMode
 import app.slidetodelete.data.compress.VideoPreset
 import app.slidetodelete.data.reminders.ReminderSettings
 import app.slidetodelete.data.reminders.ReminderState
+import app.slidetodelete.data.move.AlbumTarget
 import app.slidetodelete.data.reset.ResetScope
+import app.slidetodelete.data.swipe.SwipeActionMap
 import app.slidetodelete.data.stats.FreedTotals
 import app.slidetodelete.data.stats.Goal
 import kotlinx.serialization.json.Json
@@ -271,6 +273,39 @@ class UserPreferencesRepository @Inject constructor(
         dataStore.edit { it[Keys.SUGGESTION_PROMPT_DISMISSED] = true }
     }
 
+    // --- Swipe actions ---------------------------------------------------------------------------------
+
+    /** What each swipe direction does (Settings > Swipe actions). */
+    val swipeActions: Flow<SwipeActionMap> = dataStore.data.map { SwipeActionMap.decode(it[Keys.SWIPE_ACTIONS]) }
+
+    suspend fun setSwipeActions(map: SwipeActionMap) {
+        dataStore.edit { it[Keys.SWIPE_ACTIONS] = map.encode() }
+    }
+
+    /** Read-modify-write of the swipe actions in one edit. */
+    suspend fun updateSwipeActions(transform: (SwipeActionMap) -> SwipeActionMap) {
+        dataStore.edit { it[Keys.SWIPE_ACTIONS] = transform(SwipeActionMap.decode(it[Keys.SWIPE_ACTIONS])).encode() }
+    }
+
+    /** The album "Move to an album" files into; null until the user picks one. */
+    val swipeAlbumTarget: Flow<AlbumTarget?> = dataStore.data.map { prefs ->
+        val path = prefs[Keys.SWIPE_ALBUM_PATH]
+        val name = prefs[Keys.SWIPE_ALBUM_NAME]
+        if (path.isNullOrBlank() || name == null) null else AlbumTarget(path, name)
+    }
+
+    suspend fun setSwipeAlbumTarget(target: AlbumTarget?) {
+        dataStore.edit {
+            if (target == null) {
+                it.remove(Keys.SWIPE_ALBUM_PATH)
+                it.remove(Keys.SWIPE_ALBUM_NAME)
+            } else {
+                it[Keys.SWIPE_ALBUM_PATH] = target.relativePath
+                it[Keys.SWIPE_ALBUM_NAME] = target.name
+            }
+        }
+    }
+
     // --- Reminders ------------------------------------------------------------------------------------
 
     val reminderSettings: Flow<ReminderSettings> = dataStore.data.map { prefs ->
@@ -346,6 +381,9 @@ class UserPreferencesRepository @Inject constructor(
         val REMINDER_SETTINGS = stringPreferencesKey("reminder_settings")
         val REMINDER_STATE = stringPreferencesKey("reminder_state")
         val SUGGESTION_PROMPT_DISMISSED = booleanPreferencesKey("suggestion_prompt_dismissed")
+        val SWIPE_ACTIONS = stringPreferencesKey("swipe_actions")
+        val SWIPE_ALBUM_PATH = stringPreferencesKey("swipe_album_path")
+        val SWIPE_ALBUM_NAME = stringPreferencesKey("swipe_album_name")
     }
 
     companion object {

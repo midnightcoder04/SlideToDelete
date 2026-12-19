@@ -122,6 +122,7 @@ fun SettingsRoute(
         onResetKeeps = viewModel::resetAllKeeps,
         compression = { CompressionSection(state.compression, viewModel::setCompression) },
         extras = {
+            item(key = "swipe-actions") { SwipeActionsSection(Modifier.animateItem()) }
             item(key = "auto-shrink") { AutoShrinkSection(Modifier.animateItem()) }
             item(key = "protection") { ProtectionSection(Modifier.animateItem()) }
             item(key = "audio") { AudioSettingsSection(Modifier.animateItem()) }

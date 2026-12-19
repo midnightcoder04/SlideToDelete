@@ -77,7 +77,7 @@ interface AnalysisDao {
     @RawQuery(
         observedEntities = [
             MediaEntity::class, MediaAnalysisEntity::class, KeepDecisionEntity::class, StagedDeletionEntity::class,
-            ProtectedBucketEntity::class, ProtectionSettingEntity::class,
+            ProtectedBucketEntity::class, ProtectionSettingEntity::class, FavoriteRequestEntity::class,
         ],
     )
     fun observeSmartRows(query: SupportSQLiteQuery): Flow<List<SmartRow>>

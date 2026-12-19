@@ -29,7 +29,7 @@ import java.time.ZoneOffset
  */
 class CategoryQueriesTest {
 
-    private val db = SchemaDb(11)
+    private val db = SchemaDb(12)
     private val v = CategoryRegistry.version
 
     @After fun tearDown() = db.close()

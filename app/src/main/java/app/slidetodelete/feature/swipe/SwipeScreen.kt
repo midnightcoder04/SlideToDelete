@@ -62,7 +62,25 @@ import app.slidetodelete.feature.audio.rememberAudioPlayerState
 import app.slidetodelete.data.swipe.DeckId
 import app.slidetodelete.data.media.MediaType
 import app.slidetodelete.data.media.MediaItem
-import app.slidetodelete.data.swipe.SwipeDecision
+import android.content.ActivityNotFoundException
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import app.slidetodelete.data.db.AlbumChoiceRow
+import app.slidetodelete.data.move.AlbumTarget
+import app.slidetodelete.data.swipe.ActionBlock
+import app.slidetodelete.data.swipe.SwipeAction
+import app.slidetodelete.data.swipe.SwipeActionMap
+import app.slidetodelete.data.swipe.SwipeDirection
+import app.slidetodelete.feature.browse.shareIntent
+import app.slidetodelete.ui.delete.MediaRequestEffect
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import app.slidetodelete.ui.components.AppInsets
 import app.slidetodelete.ui.components.AppTopBar
 import app.slidetodelete.ui.components.EmptyState
@@ -70,9 +88,6 @@ import app.slidetodelete.ui.components.LoadingState
 import app.slidetodelete.ui.components.TopBarAction
 import app.slidetodelete.ui.components.formatSize
 import app.slidetodelete.ui.theme.Spacing
-import app.slidetodelete.ui.theme.SwipeDeleteColor
-import app.slidetodelete.ui.theme.SwipeKeepColor
-import app.slidetodelete.ui.theme.SwipeLaterColor
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 
@@ -86,20 +101,58 @@ fun SwipeRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val showHint by viewModel.showGestureHint.collectAsStateWithLifecycle()
     val autoplayAudio by viewModel.autoplayAudio.collectAsStateWithLifecycle()
+    val actions by viewModel.actions.collectAsStateWithLifecycle()
+    val album by viewModel.album.collectAsStateWithLifecycle()
+    val albumChoices by viewModel.albumChoices.collectAsStateWithLifecycle()
+    val leave by viewModel.leave.collectAsStateWithLifecycle()
+    val applyRequest by viewModel.applyRequest.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    MediaRequestEffect(applyRequest, viewModel::onApplyLaunched, viewModel::onApplyResult)
+    // The share sheet or the home button: start what "Shrink" queued, so it never waits for a return that may not come.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.startShrinks() }
+    BackHandler { viewModel.leave(LeaveTarget.BACK) }
+
+    val go = leave as? LeaveState.Go
+    val doneText = go?.summary?.takeIf { !it.isEmpty && !it.hasProblems }?.let { applySummaryText(it) }
+    LaunchedEffect(go) {
+        if (go != null) {
+            doneText?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+            viewModel.onLeft()
+            if (go.target == LeaveTarget.BACK) onBack() else onReview()
+        }
+    }
+
     SwipeScreen(
         state = state,
+        actions = actions,
+        album = album,
+        albumChoices = albumChoices,
         autoplayAudio = autoplayAudio,
         showGestureHint = showHint,
         onGestureHintDismissed = viewModel::onGestureHintDismissed,
-        onBack = onBack,
-        onReview = onReview,
+        onBack = { viewModel.leave(LeaveTarget.BACK) },
+        onReview = { viewModel.leave(LeaveTarget.REVIEW) },
         onDecide = viewModel::decide,
+        onBlocked = viewModel::onBlocked,
+        onSetAlbum = viewModel::setAlbum,
         onUndo = viewModel::undo,
         onRestartSession = viewModel::restartSession,
         onResetKeeps = viewModel::resetKeeps,
         onResetKeepsShown = viewModel::onResetKeepsShown,
+        messages = viewModel.messages,
+        applying = leave == LeaveState.Applying,
         onTrim = onTrim,
     )
+
+    (leave as? LeaveState.Report)?.let { report ->
+        AlertDialog(
+            onDismissRequest = viewModel::onReportDismissed,
+            title = { Text(stringResource(R.string.swipe_apply_report_title)) },
+            text = { Text(applySummaryText(report.summary)) },
+            confirmButton = { TextButton(onClick = viewModel::onReportDismissed) { Text(stringResource(R.string.action_close)) } },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -108,7 +161,7 @@ fun SwipeScreen(
     state: SwipeUiState,
     onBack: () -> Unit,
     onReview: () -> Unit,
-    onDecide: (MediaItem, SwipeDecision) -> Unit,
+    onDecide: (MediaItem, SwipeAction) -> Unit,
     onUndo: () -> Unit,
     onRestartSession: () -> Unit,
     onResetKeeps: () -> Unit,
@@ -117,8 +170,42 @@ fun SwipeScreen(
     onGestureHintDismissed: () -> Unit = {},
     autoplayAudio: Boolean = false,
     onTrim: ((Long) -> Unit)? = null,
+    actions: SwipeActionMap = SwipeActionMap.DEFAULT,
+    album: AlbumTarget? = null,
+    albumChoices: List<AlbumChoiceRow> = emptyList(),
+    onBlocked: (SwipeAction, ActionBlock) -> Unit = { _, _ -> },
+    onSetAlbum: (AlbumTarget, MediaItem?) -> Unit = { _, _ -> },
+    messages: Flow<SwipeMessage> = emptyFlow(),
+    applying: Boolean = false,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val shareTitle = stringResource(R.string.browse_share_title)
+    // Album picker: open for the first "Move to an album" (then [pendingMove] gets moved once an album is picked) or
+    // from "Change".
+    var pickingAlbum by rememberSaveable { mutableStateOf(false) }
+    var pendingMove by remember { mutableStateOf<MediaItem?>(null) }
+
+    /**
+     * What the screen does when a direction's action runs on [item]. Advancing actions have already flown the card
+     * out; the others leave it in place.
+     */
+    fun act(item: MediaItem, action: SwipeAction) {
+        val block = blockOf(action, item, album)
+        when {
+            block != null -> onBlocked(action, block)
+            action == SwipeAction.SHARE -> try {
+                context.startActivity(shareIntent(listOf(item), shareTitle))
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(context, R.string.swipe_share_failed, Toast.LENGTH_SHORT).show()
+            }
+            action == SwipeAction.MOVE_TO_ALBUM && album == null -> {
+                pendingMove = item
+                pickingAlbum = true
+            }
+            else -> onDecide(item, action)
+        }
+    }
     // One player for the audio deck's top card; photo and video decks never create it.
     val audioPlayer = if (state.deckId == DeckId.Audio) rememberAudioPlayerState() else null
     var confirmResetKeeps by rememberSaveable { mutableStateOf(false) }
@@ -132,6 +219,20 @@ fun SwipeScreen(
         if (resetMessage != null) {
             onResetKeepsShown()
             snackbar.showSnackbar(resetMessage)
+        }
+    }
+    val resources = LocalResources.current
+    LaunchedEffect(messages) {
+        messages.collect { message ->
+            val text = when (message) {
+                SwipeMessage.ShrinkNotQueued -> resources.getString(R.string.swipe_shrink_not_queued)
+                SwipeMessage.ShrinkAlreadyStarted -> resources.getString(R.string.swipe_shrink_undo_started)
+                is SwipeMessage.Blocked -> when (message.block) {
+                    ActionBlock.NOT_FOR_AUDIO -> resources.getString(R.string.swipe_blocked_audio_long, resources.getString(message.action.label))
+                    ActionBlock.ALBUM_REFUSES_TYPE -> resources.getString(R.string.swipe_blocked_album_long, message.album?.name.orEmpty())
+                }
+            }
+            snackbar.showSnackbar(text)
         }
     }
 
@@ -180,6 +281,7 @@ fun SwipeScreen(
         }
         val top = state.cards.firstOrNull()
         val topState = remember(top?.id) { SwipeCardState() }
+        val moveAssigned = actions.directionOf(SwipeAction.MOVE_TO_ALBUM) != null
         if (audioPlayer != null) {
             // A new top card stops the previous track; it starts by itself only with "Autoplay audio" on.
             LaunchedEffect(top?.id) {
@@ -195,7 +297,10 @@ fun SwipeScreen(
                         items = state.cards,
                         topState = topState,
                         playVideo = viewing == null,
-                        onCommit = onDecide,
+                        actions = actions,
+                        album = album,
+                        onAct = ::act,
+                        onChangeAlbum = { pickingAlbum = true },
                         // Tapping an audio card plays or pauses it; other cards open full screen.
                         onOpen = { item ->
                             if (item.type == MediaType.AUDIO && audioPlayer != null) audioPlayer.toggle(item.uri) else viewing = item
@@ -205,20 +310,40 @@ fun SwipeScreen(
                     )
                 }
                 if (showGestureHint && top != null) {
-                    SwipeGestureHint(onDismiss = onGestureHintDismissed, modifier = Modifier.align(Alignment.BottomCenter))
+                    SwipeGestureHint(actions, onDismiss = onGestureHintDismissed, modifier = Modifier.align(Alignment.BottomCenter), album = album)
+                }
+                if (applying) {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.align(Alignment.Center).padding(Spacing.l),
+                    ) {
+                        Row(Modifier.padding(Spacing.l), verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(24.dp))
+                            Spacer(Modifier.width(Spacing.m))
+                            Text(stringResource(R.string.swipe_apply_working), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
                 }
             }
         }
         // Undo stays reachable when the deck is finished.
         val actions = @Composable { vertical: Boolean ->
-            ActionButtons(
-                topState = topState,
-                top = top,
-                canUndo = state.canUndo,
-                onDecide = onDecide,
-                onUndo = onUndo,
-                vertical = vertical,
-            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (moveAssigned) {
+                    AlbumRow(album, onChange = { pickingAlbum = true }, modifier = Modifier.padding(bottom = Spacing.s))
+                }
+                ActionButtons(
+                    topState = topState,
+                    top = top,
+                    canUndo = state.canUndo,
+                    actions = actions,
+                    album = album,
+                    onAct = ::act,
+                    onUndo = onUndo,
+                    vertical = vertical,
+                )
+            }
         }
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
             if (maxWidth > maxHeight) {
@@ -243,6 +368,23 @@ fun SwipeScreen(
                 }
             }
         }
+    }
+
+    if (pickingAlbum) {
+        AlbumPickerDialog(
+            choices = albumChoices,
+            current = album,
+            onPick = { target ->
+                pickingAlbum = false
+                // The swipe that asked for an album now moves its card there.
+                onSetAlbum(target, pendingMove)
+                pendingMove = null
+            },
+            onDismiss = {
+                pickingAlbum = false
+                pendingMove = null
+            },
+        )
     }
 
     viewing?.let { FullScreenViewer(it, onDismiss = { viewing = null }, onTrim = onTrim?.let { trim -> { item -> viewing = null; trim(item.id) } }) }
@@ -307,36 +449,62 @@ private fun ProgressHeader(state: SwipeUiState, onReview: () -> Unit, modifier: 
     }
 }
 
-/** Undo, delete, later, keep: round buttons with a label under each (or a column beside the card in landscape). */
+/**
+ * Undo plus one round button per direction that does something, ordered left, up, down, right (a column beside the
+ * card in landscape). Horizontal directions get the big buttons. A direction that cannot be used for the current card
+ * is shown disabled with the reason as its label.
+ */
 @Composable
 private fun ActionButtons(
     topState: SwipeCardState,
     top: MediaItem?,
     canUndo: Boolean,
-    onDecide: (MediaItem, SwipeDecision) -> Unit,
+    actions: SwipeActionMap,
+    album: AlbumTarget?,
+    onAct: (MediaItem, SwipeAction) -> Unit,
     onUndo: () -> Unit,
     vertical: Boolean,
 ) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
-    fun act(decision: SwipeDecision) {
+    fun act(direction: SwipeDirection, action: SwipeAction) {
         val item = top ?: return
-        scope.launch {
-            if (topState.flyOut(decision)) {
-                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                onDecide(item, decision)
+        if (advancesCard(action, item, album)) {
+            scope.launch {
+                if (topState.flyOut(direction)) {
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    onAct(item, action)
+                }
             }
+        } else {
+            onAct(item, action)
         }
     }
-    val enabled = top != null
     val buttons = @Composable { slot: Modifier ->
-        RoundAction(R.drawable.ic_undo, R.string.swipe_action_undo, MaterialTheme.colorScheme.secondary, canUndo, small = true, modifier = slot) {
+        RoundAction(
+            icon = R.drawable.ic_undo,
+            text = stringResource(R.string.swipe_action_undo),
+            description = stringResource(R.string.swipe_action_undo),
+            color = MaterialTheme.colorScheme.secondary,
+            enabled = canUndo,
+            small = true,
+            modifier = slot,
+        ) {
             haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
             onUndo()
         }
-        RoundAction(R.drawable.ic_delete, R.string.swipe_action_delete, SwipeDeleteColor, enabled, modifier = slot) { act(SwipeDecision.DELETE) }
-        RoundAction(R.drawable.ic_arrow_upward, R.string.swipe_action_later, SwipeLaterColor, enabled, small = true, modifier = slot) { act(SwipeDecision.LATER) }
-        RoundAction(R.drawable.ic_check, R.string.swipe_action_keep, SwipeKeepColor, enabled, modifier = slot) { act(SwipeDecision.KEEP) }
+        actions.assigned.forEach { (direction, action) ->
+            val block = top?.let { blockOf(action, it, album) }
+            RoundAction(
+                icon = action.icon,
+                text = block?.let { stringResource(it.shortLabel) } ?: stringResource(action.buttonLabel),
+                description = actionName(action, album),
+                color = action.color,
+                enabled = top != null && block == null,
+                small = direction.vertical,
+                modifier = slot,
+            ) { act(direction, action) }
+        }
     }
     if (vertical) {
         Column(
@@ -353,17 +521,42 @@ private fun ActionButtons(
     }
 }
 
+/** The album "Move to an album" files into, with a way to change it. */
+@Composable
+private fun AlbumRow(album: AlbumTarget?, onChange: () -> Unit, modifier: Modifier = Modifier) {
+    FlowRow(
+        modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_folder),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(end = Spacing.xs),
+        )
+        Text(
+            album?.let { stringResource(R.string.swipe_album_current, it.name) } ?: stringResource(R.string.swipe_album_none),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = onChange) {
+            Text(stringResource(if (album == null) R.string.swipe_album_choose else R.string.swipe_album_change))
+        }
+    }
+}
+
 @Composable
 private fun RoundAction(
     icon: Int,
-    label: Int,
+    text: String,
+    description: String,
     color: Color,
     enabled: Boolean,
     modifier: Modifier = Modifier,
     small: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val text = stringResource(label)
     Column(
         modifier.semantics(mergeDescendants = true) {},
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -377,7 +570,7 @@ private fun RoundAction(
             ) {
                 Icon(
                     painterResource(icon),
-                    contentDescription = text,
+                    contentDescription = if (enabled) description else "$description, $text",
                     modifier = Modifier.size(if (small) 22.dp else 30.dp),
                 )
             }
@@ -388,7 +581,7 @@ private fun RoundAction(
             style = MaterialTheme.typography.labelMedium,
             color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
             textAlign = TextAlign.Center,
-            maxLines = 2,
+            maxLines = 3,
             overflow = TextOverflow.Ellipsis,
             // The button already carries the label for TalkBack.
             modifier = Modifier.clearAndSetSemantics { },

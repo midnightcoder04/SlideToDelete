@@ -150,6 +150,17 @@ object Migration6To7 : Migration(6, 7) {
  */
 object Migration7To8 : Migration(7, 8) {
 
+    /**
+     * The staging guard exactly as v8 created it. Frozen here: the current [MediaSql.REFUSE_PROTECTED_STAGING_TRIGGER]
+     * reads `favorite_request` (v12), which does not exist yet at v8. [Migration11To12] replaces it.
+     */
+    const val V8_STAGING_TRIGGER =
+        "CREATE TRIGGER IF NOT EXISTS `staged_deletion_refuse_protected` BEFORE INSERT ON `staged_deletion` " +
+            "WHEN EXISTS (SELECT 1 FROM media_item m WHERE m.id = NEW.media_id AND " +
+            "((EXISTS (SELECT 1 FROM protected_bucket pb WHERE pb.bucket_id = m.bucket_id)) OR (m.is_favorite = 1 AND " +
+            "COALESCE((SELECT ps.protect_favorites FROM protection_setting ps WHERE ps.id = 1), 1) = 1))) " +
+            "BEGIN SELECT RAISE(IGNORE); END"
+
     val statements: List<String> = listOf(
         "ALTER TABLE `media_item` ADD COLUMN `is_favorite` INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE `media_item` ADD COLUMN `audio_kind` TEXT",
@@ -159,7 +170,7 @@ object Migration7To8 : Migration(7, 8) {
         "CREATE TABLE IF NOT EXISTS `protected_bucket` (`bucket_id` INTEGER NOT NULL, `bucket_name` TEXT, " +
             "`added_at_millis` INTEGER NOT NULL, PRIMARY KEY(`bucket_id`))",
         "CREATE TABLE IF NOT EXISTS `protection_setting` (`id` INTEGER NOT NULL, `protect_favorites` INTEGER NOT NULL, PRIMARY KEY(`id`))",
-        MediaSql.REFUSE_PROTECTED_STAGING_TRIGGER,
+        V8_STAGING_TRIGGER,
     )
 
     override fun migrate(db: SupportSQLiteDatabase) = statements.forEach(db::execSQL)
@@ -236,6 +247,32 @@ object Migration10To11 : Migration(10, 11) {
         "ALTER TABLE `media_analysis` ADD COLUMN `category` TEXT",
         "ALTER TABLE `media_analysis` ADD COLUMN `category_score` REAL",
         "ALTER TABLE `media_analysis` ADD COLUMN `category_version` INTEGER NOT NULL DEFAULT 0",
+    )
+
+    override fun migrate(db: SupportSQLiteDatabase) = statements.forEach(db::execSQL)
+
+    override fun migrate(connection: SQLiteConnection) = statements.forEach(connection::execSQL)
+}
+
+/**
+ * v11 -> v12 (configurable swipe actions), additive:
+ * - `favorite_request`: favourites asked for by a swipe, applied later in one batched system request. Pending (and
+ *   declined) rows count as favourites for protection ([MediaSql.IS_FAVORITE]).
+ * - `album_move`: "Move to an album" swipes, applied later in one batched write request.
+ * - The staging guard is dropped and recreated so its body includes pending favourites (`IF NOT EXISTS` on open would
+ *   otherwise keep the v8 body forever).
+ * Statements copied from the exported v12 schema and checked against it by Migration11To12Test.
+ */
+object Migration11To12 : Migration(11, 12) {
+
+    val statements: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `favorite_request` (`media_id` INTEGER NOT NULL, `deck_key` TEXT NOT NULL, `state` TEXT NOT NULL, " +
+            "`queued_at_millis` INTEGER NOT NULL, PRIMARY KEY(`media_id`))",
+        "CREATE INDEX IF NOT EXISTS `index_favorite_request_state` ON `favorite_request` (`state`)",
+        "CREATE TABLE IF NOT EXISTS `album_move` (`media_id` INTEGER NOT NULL, `deck_key` TEXT NOT NULL, `relative_path` TEXT NOT NULL, " +
+            "`album_name` TEXT NOT NULL, `queued_at_millis` INTEGER NOT NULL, PRIMARY KEY(`media_id`))",
+        "DROP TRIGGER IF EXISTS `${MediaSql.STAGING_TRIGGER_NAME}`",
+        MediaSql.REFUSE_PROTECTED_STAGING_TRIGGER,
     )
 
     override fun migrate(db: SupportSQLiteDatabase) = statements.forEach(db::execSQL)

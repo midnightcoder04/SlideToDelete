@@ -71,6 +71,6 @@ class ResetScopeTest {
     }
 
     private companion object {
-        const val CURRENT_VERSION = 11
+        const val CURRENT_VERSION = 12
     }
 }

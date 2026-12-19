@@ -112,6 +112,73 @@
     <string name="swipe_action_keep">Keep</string>
     <string name="swipe_action_later">Decide later</string>
     <string name="swipe_action_undo">Undo</string>
+    <string name="swipe_action_share">Share</string>
+    <string name="swipe_action_favorite">Add to favourites</string>
+    <string name="swipe_action_album">Move to an album</string>
+    <!-- Accessibility action and button description: %1$s album name -->
+    <string name="swipe_action_album_named">Move to %1$s</string>
+    <string name="swipe_action_shrink">Shrink</string>
+    <string name="swipe_action_none">Nothing</string>
+    <string name="swipe_action_change_album">Change album</string>
+    <!-- Short labels under the round buttons -->
+    <string name="swipe_button_share">Share</string>
+    <string name="swipe_button_favorite">Favourite</string>
+    <string name="swipe_button_album">To album</string>
+    <string name="swipe_button_shrink">Shrink</string>
+    <string name="swipe_button_later">Later</string>
+    <string name="swipe_stamp_share">SHARE</string>
+    <string name="swipe_stamp_favorite">FAVOURITE</string>
+    <string name="swipe_stamp_album">TO ALBUM</string>
+    <string name="swipe_stamp_shrink">SHRINK</string>
+    <!-- Shown on the button and the drag stamp when a direction cannot be used for the current card -->
+    <string name="swipe_blocked_audio">Not for audio</string>
+    <string name="swipe_blocked_album_type">Not in this album</string>
+    <!-- %1$s action name -->
+    <string name="swipe_blocked_audio_long">%1$s works on photos and videos only.</string>
+    <!-- %1$s album name -->
+    <string name="swipe_blocked_album_long">%1$s can\'t hold this kind of item. Choose another album.</string>
+    <string name="swipe_direction_left">Left</string>
+    <string name="swipe_direction_right">Right</string>
+    <string name="swipe_direction_up">Up</string>
+    <string name="swipe_direction_down">Down</string>
+    <!-- Album row under the card: %1$s album name -->
+    <string name="swipe_album_current">Album: %1$s</string>
+    <string name="swipe_album_none">No album chosen yet</string>
+    <string name="swipe_album_change">Change</string>
+    <string name="swipe_album_choose">Choose</string>
+    <string name="swipe_album_pick_title">Move to which album?</string>
+    <string name="swipe_album_pick_none">No photo or video albums yet. Create a new one below.</string>
+    <string name="swipe_album_new">New album</string>
+    <string name="swipe_album_new_label">Album name</string>
+    <string name="swipe_album_new_body">A new album is made in Pictures. Moves happen when you leave this screen, after Android asks you once.</string>
+    <string name="swipe_album_new_invalid">Use a name with letters or numbers.</string>
+    <string name="swipe_album_create">Create</string>
+    <!-- %1$s item count -->
+    <plurals name="swipe_album_items">
+        <item quantity="one">%1$s item</item>
+        <item quantity="other">%1$s items</item>
+    </plurals>
+    <string name="swipe_shrink_not_queued">Already shrunk or waiting on the Compress screen, so it was just kept.</string>
+    <string name="swipe_shrink_undo_started">Shrinking had already started. You can see it on the Compress screen.</string>
+    <string name="swipe_share_failed">No app can share this item.</string>
+    <string name="swipe_apply_working">Applying favourites and album moves…</string>
+    <string name="swipe_apply_report_title">Not everything was changed</string>
+    <plurals name="swipe_apply_fav_declined">
+        <item quantity="one">%1$s item was not made a favourite in your gallery. SlideToDelete still protects it.</item>
+        <item quantity="other">%1$s items were not made favourites in your gallery. SlideToDelete still protects them.</item>
+    </plurals>
+    <plurals name="swipe_apply_not_moved">
+        <item quantity="one">%1$s item was not moved. It stays in its folder and stays kept.</item>
+        <item quantity="other">%1$s items were not moved. They stay in their folders and stay kept.</item>
+    </plurals>
+    <plurals name="swipe_apply_fav_done">
+        <item quantity="one">Added %1$s item to favourites.</item>
+        <item quantity="other">Added %1$s items to favourites.</item>
+    </plurals>
+    <plurals name="swipe_apply_moved">
+        <item quantity="one">Moved %1$s item to its album.</item>
+        <item quantity="other">Moved %1$s items to their albums.</item>
+    </plurals>
     <!-- Photo resolution in pixels, width × height -->
     <string name="swipe_resolution">%1$d × %2$d</string>
     <string name="swipe_menu_restart">Bring back skipped items</string>
@@ -820,19 +887,28 @@
     <string name="intro_done">Done</string>
     <string name="intro_page_position">Page %1$d of %2$d</string>
     <string name="intro_swipe_title">Swipe to decide</string>
-    <string name="intro_swipe_body">Each photo or video gets one card. Swipe it left, right or up, or use the buttons under the card. Undo takes back the last swipe.</string>
+    <string name="intro_swipe_body">Each photo or video gets one card. Swipe it in one of the directions below, or use the buttons under the card. Undo takes back the last swipe. You can change what each direction does in Settings.</string>
     <string name="intro_staging_title">Nothing is deleted while you swipe</string>
-    <string name="intro_staging_body">Swiping left only puts an item on a list to review. Nothing leaves your phone until you open Review, check the list and confirm.</string>
+    <string name="intro_staging_body">Delete only puts an item on a list to review. Nothing leaves your phone until you open Review, check the list and confirm.</string>
     <string name="intro_trash_title">A safety net</string>
     <string name="intro_trash_body">Confirmed photos and videos go to Android\'s trash, where you can restore them until it empties them (usually after 30 days). Other files go to the app\'s own trash for 30 days. You can switch to permanent deletion in Settings.</string>
     <string name="intro_private_title">Everything stays on this phone</string>
     <string name="intro_private_body">SlideToDelete has no internet access. It does not upload, sync or share anything, and it has no ads, accounts or analytics.</string>
 
     <!-- Phase 6: swipe gesture hint -->
-    <string name="swipe_hint_title">Three ways to swipe</string>
-    <string name="swipe_hint_left">Left: put on the delete list</string>
-    <string name="swipe_hint_right">Right: keep it</string>
-    <string name="swipe_hint_up">Up: decide later</string>
+    <string name="swipe_hint_title">How to swipe</string>
+    <!-- One gesture: %1$s direction, %2$s what it does -->
+    <string name="swipe_hint_row">%1$s: %2$s</string>
+    <string name="swipe_hint_delete">put on the delete list</string>
+    <string name="swipe_hint_keep">keep it</string>
+    <string name="swipe_hint_later">decide later</string>
+    <string name="swipe_hint_share">share it (the card stays)</string>
+    <string name="swipe_hint_favorite">add to favourites</string>
+    <string name="swipe_hint_album">move to an album</string>
+    <!-- %1$s album name -->
+    <string name="swipe_hint_album_named">move to %1$s</string>
+    <string name="swipe_hint_shrink">keep a smaller copy</string>
+    <string name="swipe_hint_settings">You can change what each direction does in Settings.</string>
     <string name="swipe_hint_note">Nothing is deleted until you review and confirm.</string>
     <string name="swipe_hint_got_it">Got it</string>
 
@@ -934,6 +1010,37 @@
     <string name="settings_section_about">About</string>
     <string name="settings_stats_body">Space freed, swipes and weekly history</string>
     <string name="settings_show_intro">Show introduction</string>
+    <string name="settings_section_swipe_actions">Swipe actions</string>
+    <string name="settings_swipe_actions_body">What each direction does. The buttons under the card follow the same choice.</string>
+    <string name="settings_swipe_left">Swipe left</string>
+    <string name="settings_swipe_right">Swipe right</string>
+    <string name="settings_swipe_up">Swipe up</string>
+    <string name="settings_swipe_down">Swipe down</string>
+    <string name="settings_swipe_reset">Reset to defaults</string>
+    <string name="settings_swipe_reset_body">Left delete, right keep, up decide later, down share</string>
+    <string name="settings_swipe_one_each">Each action can be on one direction only. Picking one that is already used swaps the two directions.</string>
+    <!-- %1$s the other direction, %2$s what this direction does now (an action or "Nothing") -->
+    <string name="settings_swipe_swaps">Now on %1$s. Picking it swaps: %1$s gets %2$s.</string>
+    <string name="settings_swipe_album">Album for \u201cMove to an album\u201d</string>
+    <string name="settings_swipe_album_none">Not chosen yet. You will be asked on the first swipe.</string>
+    <string name="settings_swipe_desc_delete">Put on the list to review. Nothing is deleted yet.</string>
+    <string name="settings_swipe_desc_keep">Keep it and stop showing it.</string>
+    <string name="settings_swipe_desc_later">Skip it until you bring skipped items back.</string>
+    <string name="settings_swipe_desc_share">Open the share sheet. The card stays.</string>
+    <string name="settings_swipe_desc_favorite">Keep it as a favourite, protected at once. Your gallery asks once when you leave the swipe screen.</string>
+    <string name="settings_swipe_desc_album">Keep it and file it in an album. Android asks once when you leave the swipe screen.</string>
+    <string name="settings_swipe_desc_shrink">Keep a smaller copy (photos: Looks identical). Photos and videos only.</string>
+    <string name="settings_swipe_desc_none">This direction does nothing.</string>
+    <string name="review_pending_title">Waiting for your OK</string>
+    <plurals name="review_pending_favorites">
+        <item quantity="one">%1$s item to add to favourites</item>
+        <item quantity="other">%1$s items to add to favourites</item>
+    </plurals>
+    <plurals name="review_pending_moves">
+        <item quantity="one">%1$s item to move to an album</item>
+        <item quantity="other">%1$s items to move to albums</item>
+    </plurals>
+    <string name="review_pending_apply">Apply now</string>
     <string name="settings_show_intro_body">How swiping, review and the trash work</string>
     <string name="settings_licenses">Open-source licences</string>
     <string name="settings_licenses_body">Libraries this app is built with</string>

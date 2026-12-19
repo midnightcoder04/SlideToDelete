@@ -2,7 +2,13 @@ package app.slidetodelete.data.swipe
 
 import androidx.room.withTransaction
 import androidx.sqlite.db.SimpleSQLiteQuery
+import app.slidetodelete.data.compress.CompressionRepository
+import app.slidetodelete.data.db.AlbumChoiceRow
+import app.slidetodelete.data.db.AlbumMoveEntity
 import app.slidetodelete.data.db.AppDatabase
+import app.slidetodelete.data.db.FavoriteRequestEntity
+import app.slidetodelete.data.db.FavoriteRequestState
+import app.slidetodelete.data.db.PendingCounts
 import app.slidetodelete.data.db.DeckStatsRow
 import app.slidetodelete.data.db.FolderDeckRow
 import app.slidetodelete.data.db.KeepDecisionEntity
@@ -13,6 +19,7 @@ import app.slidetodelete.data.db.SwipeActionEntity
 import app.slidetodelete.data.db.SwipeSessionEntity
 import app.slidetodelete.data.db.toModel
 import app.slidetodelete.data.media.MediaItem
+import app.slidetodelete.data.move.AlbumTarget
 import app.slidetodelete.data.prefs.UserPreferencesRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -49,8 +56,11 @@ class SwipeRepository @Inject constructor(
     private val db: AppDatabase,
     private val clock: Clock,
     private val preferences: UserPreferencesRepository,
+    private val compression: CompressionRepository,
 ) {
     private val dao = db.swipeDao()
+    private val queues = db.swipeQueueDao()
+    private val compressDao = db.compressDao()
 
     // --- Decks ------------------------------------------------------------------------------------
 
@@ -83,10 +93,25 @@ class SwipeRepository @Inject constructor(
 
     // --- Decisions --------------------------------------------------------------------------------
 
-    suspend fun record(deckKey: String, mediaId: Long, decision: SwipeDecision) {
-        db.withTransaction { SwipeHistory.record(store, deckKey, mediaId, decision, clock.millis()) }
+    /**
+     * Records a swipe (see [SwipeHistory.record]); [album] is required for [SwipeDecision.MOVE]. Returns the decision
+     * actually recorded (a SHRINK of an item that is already queued or shrunk is recorded as a KEEP). A SHRINK job is
+     * queued but the compression queue is not started here: the swipe screen starts it when the user leaves, so an
+     * undo right after the swipe still finds the job waiting.
+     */
+    suspend fun record(deckKey: String, mediaId: Long, decision: SwipeDecision, album: AlbumTarget? = null): SwipeDecision {
+        val recorded = db.withTransaction { SwipeHistory.record(store, deckKey, mediaId, decision, clock.millis(), album) }
         preferences.addSwipes(1)
+        return recorded
     }
+
+    // --- Favourite and album-move queues ------------------------------------------------------------
+
+    /** What waits for the batched favourite and write requests. */
+    fun observePendingCounts(): Flow<PendingCounts> = queues.observePendingCounts().distinctUntilChanged()
+
+    /** Photo and video albums for the "Move to an album" picker. */
+    fun observeAlbumChoices(): Flow<List<AlbumChoiceRow>> = queues.observeAlbumChoices()
 
     /** Undoes the newest action in [deckKey]'s session; returns it, or null if there was nothing to undo. */
     suspend fun undo(deckKey: String): SwipeRecord? =
@@ -159,6 +184,26 @@ class SwipeRepository @Inject constructor(
         override suspend fun unkeep(mediaId: Long) = dao.deleteKeeps(listOf(mediaId))
 
         override suspend fun isIndexed(mediaId: Long): Boolean = dao.isIndexed(mediaId)
+
+        override suspend fun queueFavorite(mediaId: Long, deckKey: String, atMillis: Long) =
+            queues.upsertFavorite(FavoriteRequestEntity(mediaId, deckKey, FavoriteRequestState.PENDING, atMillis))
+
+        override suspend fun dropFavorite(mediaId: Long) = queues.deleteFavorites(listOf(mediaId))
+
+        override suspend fun queueAlbumMove(mediaId: Long, deckKey: String, target: AlbumTarget, atMillis: Long) =
+            queues.upsertMove(AlbumMoveEntity(mediaId, deckKey, target.relativePath, target.name, atMillis))
+
+        override suspend fun dropAlbumMove(mediaId: Long) = queues.deleteMoves(listOf(mediaId))
+
+        override suspend fun queueShrink(mediaId: Long, atMillis: Long): Boolean {
+            if (compressDao.isBusy(mediaId)) return false
+            val item = compressDao.media(listOf(mediaId)).firstOrNull()?.toModel() ?: return false
+            val job = compression.swipeShrinkJob(item, atMillis) ?: return false
+            compressDao.insert(listOf(job))
+            return true
+        }
+
+        override suspend fun dropShrink(mediaId: Long): Boolean = compressDao.deleteQueuedCompression(mediaId) > 0
     }
 
     private fun SqlQuery.toRoom() = SimpleSQLiteQuery(sql, args.toTypedArray())

@@ -222,6 +222,6 @@ class DeckQueryBuilderTest {
 
     private companion object {
         // Unit tests run with the module directory as working directory.
-        const val SCHEMA = "schemas/app.slidetodelete.data.db.AppDatabase/8.json"
+        const val SCHEMA = "schemas/app.slidetodelete.data.db.AppDatabase/12.json"
     }
 }

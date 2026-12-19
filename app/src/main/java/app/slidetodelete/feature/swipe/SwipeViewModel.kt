@@ -4,9 +4,18 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
+import android.app.PendingIntent
+import app.slidetodelete.data.compress.CompressionRepository
+import app.slidetodelete.data.db.AlbumChoiceRow
 import app.slidetodelete.data.db.StagedTotal
 import app.slidetodelete.data.media.MediaItem
+import app.slidetodelete.data.move.AlbumMoveEngine
+import app.slidetodelete.data.move.AlbumTarget
 import app.slidetodelete.data.prefs.UserPreferencesRepository
+import app.slidetodelete.data.protect.FavoriteRequester
+import app.slidetodelete.data.swipe.ActionBlock
+import app.slidetodelete.data.swipe.SwipeAction
+import app.slidetodelete.data.swipe.SwipeActionMap
 import app.slidetodelete.data.swipe.DeckDefinition
 import app.slidetodelete.data.swipe.DeckId
 import app.slidetodelete.data.swipe.DeckResolver
@@ -17,6 +26,9 @@ import app.slidetodelete.data.swipe.SwipeRepository
 import app.slidetodelete.navigation.AppRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -55,6 +67,33 @@ data class SwipeUiState(
         get() = if (stats.itemCount == 0) 0f else (stats.itemCount - stats.remainingCount).toFloat() / stats.itemCount
 }
 
+/** One-off notes for the snackbar. */
+sealed interface SwipeMessage {
+    /** A "Shrink" swipe on an item that is already queued or shrunk: it was just kept. */
+    data object ShrinkNotQueued : SwipeMessage
+
+    /** Undo of a "Shrink" whose job had already started: the card is back, the shrink goes on. */
+    data object ShrinkAlreadyStarted : SwipeMessage
+
+    /** A direction that cannot be used for this card. */
+    data class Blocked(val action: SwipeAction, val block: ActionBlock, val album: AlbumTarget?) : SwipeMessage
+}
+
+/** Where the user is going once the queued favourites and moves are applied. */
+enum class LeaveTarget { BACK, REVIEW }
+
+/** Leaving the swipe screen: applying the queues, reporting what was not done, then going. */
+sealed interface LeaveState {
+    data object Idle : LeaveState
+    data object Applying : LeaveState
+
+    /** Something was declined or failed: shown in a dialog before going on. */
+    data class Report(val summary: ApplySummary, val target: LeaveTarget) : LeaveState
+
+    /** Navigate now; [summary] (possibly empty) is announced briefly. */
+    data class Go(val summary: ApplySummary, val target: LeaveTarget) : LeaveState
+}
+
 private sealed interface Resolution {
     data object Pending : Resolution
     data object Missing : Resolution
@@ -68,7 +107,35 @@ class SwipeViewModel @Inject constructor(
     private val repository: SwipeRepository,
     resolver: DeckResolver,
     private val preferences: UserPreferencesRepository,
+    private val compression: CompressionRepository,
+    favorites: FavoriteRequester,
+    albumMoves: AlbumMoveEngine,
 ) : ViewModel() {
+
+    /** What each direction does (Settings > Swipe actions). */
+    val actions: StateFlow<SwipeActionMap> = preferences.swipeActions
+        .stateIn(viewModelScope, SharingStarted.Eagerly, SwipeActionMap.DEFAULT)
+
+    /** The album "Move to an album" files into; null until chosen. */
+    val album: StateFlow<AlbumTarget?> = preferences.swipeAlbumTarget
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val albumChoices: StateFlow<List<AlbumChoiceRow>> = repository.observeAlbumChoices()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _messages = Channel<SwipeMessage>(Channel.BUFFERED)
+    val messages: Flow<SwipeMessage> = _messages.receiveAsFlow()
+
+    private val applier = PendingActionsApplier(viewModelScope, favorites, albumMoves)
+
+    /** The system request (favourites, then album moves) to launch while leaving. */
+    val applyRequest: StateFlow<PendingIntent?> = applier.request
+
+    private val _leave = MutableStateFlow<LeaveState>(LeaveState.Idle)
+    val leave: StateFlow<LeaveState> = _leave
+
+    /** Set once a "Shrink" swipe queued a job in this screen; the compression queue starts when the user leaves. */
+    private var shrinkQueued = false
 
     /** First-time gesture hint; starts hidden until preferences are read, so it never flashes for users who dismissed it. */
     val showGestureHint: StateFlow<Boolean> = preferences.swipeHintSeen
@@ -152,10 +219,39 @@ class SwipeViewModel @Inject constructor(
         }
     }
 
-    fun decide(item: MediaItem, decision: SwipeDecision) {
+    /**
+     * Runs [action] on [item] after the card flew out. Share and "Move to an album" without an album never get here
+     * (the screen handles them and the card stays); neither do blocked directions.
+     */
+    fun decide(item: MediaItem, action: SwipeAction) = decide(item, action, album.value)
+
+    private fun decide(item: MediaItem, action: SwipeAction, target: AlbumTarget?) {
+        val decision = action.decision ?: return
+        if (decision == SwipeDecision.MOVE && target == null) return
         if (item.id in hidden.value) return
         hidden.update { it + item.id }
-        viewModelScope.launch { writes.withLock { repository.record(deckKey, item.id, decision) } }
+        viewModelScope.launch {
+            writes.withLock {
+                val recorded = repository.record(deckKey, item.id, decision, target.takeIf { decision == SwipeDecision.MOVE })
+                if (decision == SwipeDecision.SHRINK) {
+                    if (recorded == SwipeDecision.SHRINK) shrinkQueued = true else _messages.send(SwipeMessage.ShrinkNotQueued)
+                }
+            }
+        }
+    }
+
+    /** A direction that cannot be used for this card was swiped or tapped. */
+    fun onBlocked(action: SwipeAction, block: ActionBlock) {
+        viewModelScope.launch { _messages.send(SwipeMessage.Blocked(action, block, album.value)) }
+    }
+
+    /**
+     * Makes [target] the album for "Move to an album". [moveItem] is the card whose swipe opened the picker: it is moved
+     * there now (with [target] itself, not the preference, which is written asynchronously).
+     */
+    fun setAlbum(target: AlbumTarget, moveItem: MediaItem? = null) {
+        viewModelScope.launch { preferences.setSwipeAlbumTarget(target) }
+        if (moveItem != null && target.accepts(moveItem.type)) decide(moveItem, SwipeAction.MOVE_TO_ALBUM, target)
     }
 
     fun undo() {
@@ -163,8 +259,54 @@ class SwipeViewModel @Inject constructor(
             writes.withLock {
                 val undone = repository.undo(deckKey) ?: return@withLock
                 hidden.update { it - undone.mediaId }
+                if (undone.effectKept) _messages.send(SwipeMessage.ShrinkAlreadyStarted)
             }
         }
+    }
+
+    // --- Leaving: the natural point for the batched system requests ---------------------------------
+
+    /**
+     * Leaves towards [target]: starts what "Shrink" queued, then applies queued favourites and album moves (one
+     * system request each) and only then lets the screen navigate. Repeated presses while applying are ignored.
+     */
+    fun leave(target: LeaveTarget) {
+        if (_leave.value != LeaveState.Idle) return
+        _leave.value = LeaveState.Applying
+        startShrinks()
+        viewModelScope.launch {
+            writes.withLock { } // Let the last swipe reach the queues first.
+            applier.start { summary ->
+                _leave.value = if (summary.hasProblems) LeaveState.Report(summary, target) else LeaveState.Go(summary, target)
+            }
+        }
+    }
+
+    fun onApplyLaunched() = applier.onLaunched()
+
+    fun onApplyResult(granted: Boolean) = applier.onResult(granted)
+
+    /** The report dialog was read. */
+    fun onReportDismissed() {
+        val report = _leave.value as? LeaveState.Report ?: return
+        _leave.value = LeaveState.Go(report.summary, report.target)
+    }
+
+    /** The screen navigated (or stayed after a failed navigation): ready to leave again later. */
+    fun onLeft() {
+        _leave.value = LeaveState.Idle
+    }
+
+    /** Starts the compression queue for what "Shrink" queued (also when the app goes to the background). */
+    fun startShrinks() {
+        if (!shrinkQueued) return
+        shrinkQueued = false
+        viewModelScope.launch { compression.startUnlessPaused() }
+    }
+
+    override fun onCleared() {
+        // Left without the in-app back (e.g. the system navigated away): still start what was queued.
+        if (shrinkQueued) kotlinx.coroutines.MainScope().launch { compression.startUnlessPaused() }
     }
 
     /** Starts a fresh session: skipped items return and the undo history is cleared. */

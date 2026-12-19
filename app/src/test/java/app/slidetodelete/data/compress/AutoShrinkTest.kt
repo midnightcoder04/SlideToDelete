@@ -107,7 +107,7 @@ class AutoShrinkPlannerTest {
 /** The auto-shrink candidate SQL and the queue order on the real v9 schema. */
 class AutoShrinkQueriesTest {
 
-    private val db = SchemaDb(9)
+    private val db = SchemaDb(12)
 
     @After fun tearDown() = db.close()
 

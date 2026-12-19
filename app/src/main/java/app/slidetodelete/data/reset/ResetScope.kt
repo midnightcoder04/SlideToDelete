@@ -33,6 +33,8 @@ object ResetScope {
         "auto_shrink_attempt",
         "move_item",
         "file_hash",
+        "favorite_request",
+        "album_move",
     )
 
     val TABLES_KEPT: Set<String> = setOf("file_trash")

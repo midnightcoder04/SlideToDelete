@@ -28,6 +28,9 @@ import androidx.sqlite.execSQL
  * - v10 (files): adds move_item (the move-to-SD/USB queue) and file_hash (duplicate-file hash cache); file_trash gains
  *   source; see [Migration9To10].
  * - v11 (photo categories): media_analysis gains category, category_score and category_version; see [Migration10To11].
+ * - v12 (configurable swipe actions): adds favorite_request and album_move (the batched favourite and album-move
+ *   queues); pending favourites count as favourites for protection, so the staging trigger is recreated; see
+ *   [Migration11To12].
  */
 @Database(
     entities = [
@@ -49,8 +52,10 @@ import androidx.sqlite.execSQL
         AutoShrinkAttemptEntity::class,
         MoveItemEntity::class,
         FileHashEntity::class,
+        FavoriteRequestEntity::class,
+        AlbumMoveEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = true,
     autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
@@ -67,6 +72,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun audioDao(): AudioDao
     abstract fun moveDao(): MoveDao
     abstract fun fileHashDao(): FileHashDao
+    abstract fun swipeQueueDao(): SwipeQueueDao
 
     /**
      * Creates the staging guard ([MediaSql.REFUSE_PROTECTED_STAGING_TRIGGER]) on every open. Room does not export or

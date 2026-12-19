@@ -63,6 +63,17 @@ interface CompressDao {
     @Query("SELECT * FROM media_item WHERE id IN (:ids)")
     suspend fun media(ids: List<Long>): List<MediaEntity>
 
+    /** Whether [mediaId] is queued, running, or was compressed and still has its copy (as [observeBusyMediaIds]). */
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM compress_job WHERE media_id = :mediaId AND (state IN ('QUEUED', 'RUNNING') OR " +
+            "(state = 'DONE' AND original_state != 'TRASHED')))",
+    )
+    suspend fun isBusy(mediaId: Long): Boolean
+
+    /** Removes the user's own queued (not started) compression of [mediaId]; returns how many rows went. */
+    @Query("DELETE FROM compress_job WHERE media_id = :mediaId AND state = 'QUEUED' AND kind = 'COMPRESS' AND automatic = 0")
+    suspend fun deleteQueuedCompression(mediaId: Long): Int
+
     /** Folder and name of every compressed copy in the index (see [CompressSql.COMPRESSED_COPIES]). */
     @Query(CompressSql.COMPRESSED_COPIES)
     fun observeCompressedCopies(): Flow<List<CopyName>>

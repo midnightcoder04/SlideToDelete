@@ -66,11 +66,12 @@ import app.slidetodelete.feature.audio.AudioSeekBar
 import app.slidetodelete.feature.audio.AudioPlayerState
 import app.slidetodelete.data.media.MediaItem
 import app.slidetodelete.data.media.MediaType
-import app.slidetodelete.data.swipe.SwipeDecision
+import app.slidetodelete.data.move.AlbumTarget
+import app.slidetodelete.data.swipe.SwipeAction
+import app.slidetodelete.data.swipe.SwipeActionMap
+import app.slidetodelete.data.swipe.SwipeDirection
 import app.slidetodelete.ui.components.formatSize
-import app.slidetodelete.ui.theme.SwipeDeleteColor
-import app.slidetodelete.ui.theme.SwipeKeepColor
-import app.slidetodelete.ui.theme.SwipeLaterColor
+import app.slidetodelete.ui.theme.SwipeBlockedColor
 import app.slidetodelete.util.DurationFormat
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.coroutineScope
@@ -89,12 +90,15 @@ class SwipeCardState {
     var width by mutableFloatStateOf(0f)
     var height by mutableFloatStateOf(0f)
 
+    /** Directions that have an action; others show no indicator and never commit. Set by the stack. */
+    var active by mutableStateOf(SwipeThreshold.ALL)
+
     /** Set once the card has been committed so a second gesture or button press cannot decide it again. */
     var committed by mutableStateOf(false)
         private set
 
     val indicator: SwipeIndicator
-        get() = SwipeThreshold.indicator(offsetX.value, offsetY.value, width, height)
+        get() = SwipeThreshold.indicator(offsetX.value, offsetY.value, width, height, active)
 
     suspend fun dragBy(dx: Float, dy: Float) {
         offsetX.snapTo(offsetX.value + dx)
@@ -107,13 +111,14 @@ class SwipeCardState {
     }
 
     /** Marks the card committed and animates it off screen. Returns false if it was already committed. */
-    suspend fun flyOut(decision: SwipeDecision): Boolean {
+    suspend fun flyOut(direction: SwipeDirection): Boolean {
         if (committed) return false
         committed = true
-        val (tx, ty) = when (decision) {
-            SwipeDecision.DELETE -> -width * FLY_DISTANCE to offsetY.value
-            SwipeDecision.KEEP -> width * FLY_DISTANCE to offsetY.value
-            SwipeDecision.LATER -> offsetX.value to -height * FLY_DISTANCE
+        val (tx, ty) = when (direction) {
+            SwipeDirection.LEFT -> -width * FLY_DISTANCE to offsetY.value
+            SwipeDirection.RIGHT -> width * FLY_DISTANCE to offsetY.value
+            SwipeDirection.UP -> offsetX.value to -height * FLY_DISTANCE
+            SwipeDirection.DOWN -> offsetX.value to height * FLY_DISTANCE
         }
         coroutineScope {
             launch { offsetX.animateTo(tx, tween(FLY_MILLIS)) }
@@ -132,23 +137,33 @@ class SwipeCardState {
  * The card stack: up to three cards drawn back to front. The cards behind the top one are composed (and so
  * their images loaded) ahead of time, which is what makes the next swipe instant. Only the top card reacts to
  * gestures and only it plays video.
+ *
+ * What each direction does comes from [actions]. On release (or an accessibility action) [onAct] is called with the
+ * item and action; when [advancesCard] says the action sends the card away it flies out first, otherwise it springs
+ * back and stays (share, a blocked direction, or the album picker for the first "Move to an album").
  */
 @Composable
 fun SwipeCardStack(
     items: List<MediaItem>,
     topState: SwipeCardState,
     playVideo: Boolean,
-    onCommit: (MediaItem, SwipeDecision) -> Unit,
+    actions: SwipeActionMap,
+    album: AlbumTarget?,
+    onAct: (MediaItem, SwipeAction) -> Unit,
     onOpen: (MediaItem) -> Unit,
     modifier: Modifier = Modifier,
     audioPlayer: AudioPlayerState? = null,
+    onChangeAlbum: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val minFling = with(LocalDensity.current) { MIN_FLING_DP.dp.toPx() }
     val top = items.firstOrNull()
     val latestTop = rememberUpdatedState(top)
-    val latestOnCommit = rememberUpdatedState(onCommit)
+    val latestOnAct = rememberUpdatedState(onAct)
+    val latestActions = rememberUpdatedState(actions)
+    val latestAlbum = rememberUpdatedState(album)
+    topState.active = actions.assigned.mapTo(HashSet()) { it.first }
 
     // Haptic tick when a drag crosses the commit distance.
     LaunchedEffect(topState) {
@@ -157,36 +172,45 @@ fun SwipeCardStack(
             .collect { armed -> if (armed) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }
     }
 
-    val labelDelete = stringResource(R.string.swipe_action_delete)
-    val labelKeep = stringResource(R.string.swipe_action_keep)
-    val labelLater = stringResource(R.string.swipe_action_later)
-    val labelOpen = stringResource(R.string.swipe_action_open)
-    fun decideFromAccessibility(decision: SwipeDecision): Boolean {
-        val item = latestTop.value ?: return false
-        scope.launch {
-            if (topState.flyOut(decision)) {
-                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                latestOnCommit.value(item, decision)
-            }
+    /** Runs [direction]'s action on the top card: fly out and decide, or spring back and let the screen handle it. */
+    suspend fun act(direction: SwipeDirection) {
+        val item = latestTop.value
+        val action = latestActions.value.actionFor(direction)
+        if (item == null || action == null) {
+            topState.springBack()
+            return
         }
-        return true
+        if (advancesCard(action, item, latestAlbum.value)) {
+            if (topState.flyOut(direction)) {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                latestOnAct.value(item, action)
+            }
+        } else {
+            topState.springBack()
+            latestOnAct.value(item, action)
+        }
+    }
+
+    // TalkBack and Switch Access users decide with actions instead of drag gestures. Directions that cannot be used
+    // for this card are left out.
+    val accessibilityActions: List<Pair<String, () -> Boolean>> = buildList {
+        if (top != null) {
+            actions.assigned.forEach { (direction, action) ->
+                if (blockOf(action, top, album) == null) {
+                    add(actionName(action, album) to { scope.launch { act(direction) }; true })
+                }
+            }
+            if (onChangeAlbum != null && actions.directionOf(SwipeAction.MOVE_TO_ALBUM) != null) {
+                add(stringResource(R.string.swipe_action_change_album) to { onChangeAlbum(); true })
+            }
+            add(stringResource(R.string.swipe_action_open) to { latestTop.value?.let(onOpen); true })
+        }
     }
 
     BoxWithConstraints(
         modifier = modifier
-            // TalkBack and Switch Access users decide with actions instead of drag gestures.
             .semantics {
-                if (top != null) {
-                    customActions = listOf(
-                        CustomAccessibilityAction(labelDelete) { decideFromAccessibility(SwipeDecision.DELETE) },
-                        CustomAccessibilityAction(labelKeep) { decideFromAccessibility(SwipeDecision.KEEP) },
-                        CustomAccessibilityAction(labelLater) { decideFromAccessibility(SwipeDecision.LATER) },
-                        CustomAccessibilityAction(labelOpen) {
-                            latestTop.value?.let(onOpen)
-                            true
-                        },
-                    )
-                }
+                if (top != null) customActions = accessibilityActions.map { (label, run) -> CustomAccessibilityAction(label) { run() } }
             }
             // Gestures are read on this fixed box, not the moving card, so positions and velocity stay in
             // one coordinate space.
@@ -196,7 +220,7 @@ fun SwipeCardStack(
                     onDragStart = { tracker.resetTracking() },
                     onDragEnd = {
                         val velocity = tracker.calculateVelocity()
-                        val decision = SwipeThreshold.decide(
+                        val direction = SwipeThreshold.decide(
                             dx = topState.offsetX.value,
                             dy = topState.offsetY.value,
                             velocityX = velocity.x,
@@ -204,16 +228,9 @@ fun SwipeCardStack(
                             width = topState.width,
                             height = topState.height,
                             minFlingVelocity = minFling,
+                            active = topState.active,
                         )
-                        scope.launch {
-                            val item = latestTop.value
-                            if (decision != null && item != null && topState.flyOut(decision)) {
-                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                                latestOnCommit.value(item, decision)
-                            } else {
-                                topState.springBack()
-                            }
-                        }
+                        scope.launch { if (direction != null) act(direction) else topState.springBack() }
                     },
                     onDragCancel = { scope.launch { topState.springBack() } },
                 ) { change, amount ->
@@ -238,7 +255,7 @@ fun SwipeCardStack(
             val item = visible[index]
             key(item.id) {
                 if (index == 0) {
-                    TopCard(item, topState, playVideo, audioPlayer)
+                    TopCard(item, topState, playVideo, audioPlayer, actions, album)
                 } else {
                     val lift by remember(topState) { derivedStateOf { topState.indicator.progress } }
                     val depth = index - if (index == 1) lift else 0f
@@ -260,7 +277,14 @@ fun SwipeCardStack(
 }
 
 @Composable
-private fun TopCard(item: MediaItem, state: SwipeCardState, playVideo: Boolean, audioPlayer: AudioPlayerState?) {
+private fun TopCard(
+    item: MediaItem,
+    state: SwipeCardState,
+    playVideo: Boolean,
+    audioPlayer: AudioPlayerState?,
+    actions: SwipeActionMap,
+    album: AlbumTarget?,
+) {
     Box(
         Modifier.graphicsLayer {
             translationX = state.offsetX.value
@@ -270,24 +294,34 @@ private fun TopCard(item: MediaItem, state: SwipeCardState, playVideo: Boolean, 
     ) {
         MediaCard(item = item, isTop = true, playVideo = playVideo, audioPlayer = audioPlayer)
         val indicator = state.indicator
-        val decision = indicator.decision
-        if (decision != null && indicator.progress > 0f) {
-            val color = decisionColor(decision)
-            // A wash of the decision colour over the photo, stronger as the drag nears the commit distance.
+        val direction = indicator.direction
+        val action = direction?.let(actions::actionFor)
+        if (direction != null && action != null && indicator.progress > 0f) {
+            val block = blockOf(action, item, album)
+            val color = if (block != null) SwipeBlockedColor else action.color
+            // A wash of the action colour over the photo, stronger as the drag nears the commit distance.
             Box(
                 Modifier
                     .matchParentSize()
                     .clip(MaterialTheme.shapes.extraLarge)
                     .drawBehind { drawRect(color.copy(alpha = TINT_ALPHA * indicator.progress)) },
             )
-            DecisionStamp(
-                decision = decision,
+            ActionStamp(
+                action = action,
+                direction = direction,
+                color = color,
+                label = when {
+                    block != null -> stringResource(block.shortLabel)
+                    action == SwipeAction.MOVE_TO_ALBUM && album != null -> album.name
+                    else -> stringResource(action.stampLabel)
+                },
                 modifier = Modifier
                     .align(
-                        when (decision) {
-                            SwipeDecision.DELETE -> Alignment.TopEnd
-                            SwipeDecision.KEEP -> Alignment.TopStart
-                            SwipeDecision.LATER -> Alignment.Center
+                        when (direction) {
+                            SwipeDirection.LEFT -> Alignment.TopEnd
+                            SwipeDirection.RIGHT -> Alignment.TopStart
+                            SwipeDirection.UP -> Alignment.Center
+                            SwipeDirection.DOWN -> Alignment.Center
                         },
                     )
                     .padding(28.dp)
@@ -302,31 +336,33 @@ private fun TopCard(item: MediaItem, state: SwipeCardState, playVideo: Boolean, 
     }
 }
 
-private fun decisionColor(decision: SwipeDecision): Color = when (decision) {
-    SwipeDecision.DELETE -> SwipeDeleteColor
-    SwipeDecision.KEEP -> SwipeKeepColor
-    SwipeDecision.LATER -> SwipeLaterColor
-}
-
-/** Solid label of the decision the drag would make: icon plus word, tilted like a stamp. */
+/** Solid label of the action the drag would run: icon plus word (or why not), tilted like a stamp. */
 @Composable
-private fun DecisionStamp(decision: SwipeDecision, modifier: Modifier = Modifier) {
-    val (label, icon) = when (decision) {
-        SwipeDecision.DELETE -> stringResource(R.string.swipe_stamp_delete) to R.drawable.ic_delete
-        SwipeDecision.KEEP -> stringResource(R.string.swipe_stamp_keep) to R.drawable.ic_check
-        SwipeDecision.LATER -> stringResource(R.string.swipe_stamp_later) to R.drawable.ic_arrow_upward
-    }
+private fun ActionStamp(action: SwipeAction, direction: SwipeDirection, color: Color, label: String, modifier: Modifier = Modifier) {
     Row(
         modifier
-            .graphicsLayer { rotationZ = if (decision == SwipeDecision.KEEP) -10f else if (decision == SwipeDecision.DELETE) 10f else 0f }
+            .graphicsLayer {
+                rotationZ = when (direction) {
+                    SwipeDirection.RIGHT -> -10f
+                    SwipeDirection.LEFT -> 10f
+                    else -> 0f
+                }
+            }
             .shadow(8.dp, CircleShape)
-            .background(decisionColor(decision), CircleShape)
+            .background(color, CircleShape)
             .padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
+        Icon(painterResource(action.icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
         Spacer(Modifier.width(8.dp))
-        Text(text = label, color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+        Text(
+            text = label,
+            color = Color.White,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Black,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

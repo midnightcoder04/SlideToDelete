@@ -40,7 +40,7 @@ interface BrowseDao {
     @RawQuery(
         observedEntities = [
             MediaEntity::class, KeepDecisionEntity::class, StagedDeletionEntity::class, ProtectedBucketEntity::class,
-            ProtectionSettingEntity::class,
+            ProtectionSettingEntity::class, FavoriteRequestEntity::class,
         ],
     )
     fun pagingSource(query: SupportSQLiteQuery): PagingSource<Int, BrowseRow>

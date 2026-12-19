@@ -23,7 +23,7 @@ import java.time.ZoneOffset
  */
 class BrowseFilterQueryTest {
 
-    private val db = SchemaDb(9)
+    private val db = SchemaDb(12)
     private val zone = ZoneOffset.UTC
     private val now = Instant.parse("2025-06-15T12:00:00Z")
 

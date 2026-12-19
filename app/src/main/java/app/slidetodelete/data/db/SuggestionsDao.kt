@@ -30,7 +30,7 @@ interface SuggestionsDao {
     @RawQuery(
         observedEntities = [
             MediaEntity::class, MediaAnalysisEntity::class, KeepDecisionEntity::class, StagedDeletionEntity::class,
-            ProtectedBucketEntity::class, ProtectionSettingEntity::class,
+            ProtectedBucketEntity::class, ProtectionSettingEntity::class, FavoriteRequestEntity::class,
         ],
     )
     fun observeHashRows(query: SupportSQLiteQuery): Flow<List<HashSizeRow>>
@@ -38,7 +38,7 @@ interface SuggestionsDao {
     @RawQuery(
         observedEntities = [
             MediaEntity::class, KeepDecisionEntity::class, StagedDeletionEntity::class, ProtectedBucketEntity::class,
-            ProtectionSettingEntity::class,
+            ProtectionSettingEntity::class, FavoriteRequestEntity::class,
         ],
     )
     fun observeCount(query: SupportSQLiteQuery): Flow<CountBytesRow>
@@ -46,7 +46,7 @@ interface SuggestionsDao {
     @RawQuery(
         observedEntities = [
             MediaEntity::class, KeepDecisionEntity::class, StagedDeletionEntity::class, ProtectedBucketEntity::class,
-            ProtectionSettingEntity::class,
+            ProtectionSettingEntity::class, FavoriteRequestEntity::class,
         ],
     )
     fun observeFolderTotals(query: SupportSQLiteQuery): Flow<List<FolderTotalsRow>>

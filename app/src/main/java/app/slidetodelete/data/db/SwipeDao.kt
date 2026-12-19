@@ -9,6 +9,7 @@ import androidx.room.Query
 import androidx.room.RawQuery
 import androidx.room.Upsert
 import androidx.sqlite.db.SupportSQLiteQuery
+import app.slidetodelete.data.swipe.SwipeDecision
 import kotlinx.coroutines.flow.Flow
 
 /** Aggregate row returned by DeckQueryBuilder.stats. */
@@ -70,7 +71,7 @@ interface SwipeDao {
     @RawQuery(
         observedEntities = [
             MediaEntity::class, StagedDeletionEntity::class, KeepDecisionEntity::class, SwipeActionEntity::class,
-            ProtectedBucketEntity::class, ProtectionSettingEntity::class,
+            ProtectedBucketEntity::class, ProtectionSettingEntity::class, FavoriteRequestEntity::class,
         ],
     )
     fun observeMedia(query: SupportSQLiteQuery): Flow<List<MediaEntity>>
@@ -78,7 +79,7 @@ interface SwipeDao {
     @RawQuery(
         observedEntities = [
             MediaEntity::class, StagedDeletionEntity::class, KeepDecisionEntity::class, SwipeActionEntity::class,
-            ProtectedBucketEntity::class, ProtectionSettingEntity::class,
+            ProtectedBucketEntity::class, ProtectionSettingEntity::class, FavoriteRequestEntity::class,
         ],
     )
     fun observeStats(query: SupportSQLiteQuery): Flow<DeckStatsRow>
@@ -160,6 +161,10 @@ interface SwipeDao {
 
     @Query("DELETE FROM swipe_action WHERE media_id IN (:mediaIds)")
     suspend fun deleteActionsForMedia(mediaIds: List<Long>)
+
+    /** Drops [decision] rows of [mediaIds] from every history: their queued effect was applied to the system. */
+    @Query("DELETE FROM swipe_action WHERE media_id IN (:mediaIds) AND decision = :decision")
+    suspend fun deleteActionsWithDecision(mediaIds: List<Long>, decision: SwipeDecision)
 
     @Query("SELECT EXISTS(SELECT 1 FROM media_item WHERE id = :id)")
     suspend fun isIndexed(id: Long): Boolean

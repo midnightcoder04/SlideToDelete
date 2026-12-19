@@ -54,7 +54,7 @@ fun OnboardingRoute(
     when (introSeen) {
         null -> return // Preferences not read yet (a few milliseconds); avoids flashing the wrong step.
         false -> {
-            IntroPager(onDone = viewModel::onIntroDone)
+            IntroRoute(onDone = viewModel::onIntroDone)
             return
         }
         true -> Unit

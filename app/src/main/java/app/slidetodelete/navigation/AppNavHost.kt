@@ -31,7 +31,7 @@ import app.slidetodelete.feature.dupfiles.DuplicateFilesRoute
 import app.slidetodelete.feature.move.MovesRoute
 import app.slidetodelete.feature.trim.TrimRoute
 import app.slidetodelete.feature.home.HomeRoute
-import app.slidetodelete.feature.home.IntroPager
+import app.slidetodelete.feature.home.IntroRoute
 import app.slidetodelete.feature.home.OnboardingRoute
 import app.slidetodelete.feature.map.StorageMapRoute
 import app.slidetodelete.feature.settings.LicensesRoute
@@ -162,7 +162,7 @@ private fun AppNavGraph(navController: NavHostController, startDestination: AppR
         composable<AppRoute.Stats> { StatsRoute(onBack = back) }
         composable<AppRoute.Licenses> { LicensesRoute(onBack = back) }
         composable<AppRoute.Intro> {
-            IntroPager(onDone = back, doneLabel = R.string.intro_done)
+            IntroRoute(onDone = back, doneLabel = R.string.intro_done)
         }
         composable<AppRoute.StorageMap> { StorageMapRoute(onBack = back, onNavigate = navigate) }
         composable<AppRoute.Audio> { AudioRoute(onBack = back, onNavigate = navigate) }
