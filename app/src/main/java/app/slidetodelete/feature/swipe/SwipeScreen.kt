@@ -58,6 +58,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.slidetodelete.R
+import app.slidetodelete.feature.audio.rememberAudioPlayerState
+import app.slidetodelete.data.swipe.DeckId
+import app.slidetodelete.data.media.MediaType
 import app.slidetodelete.data.media.MediaItem
 import app.slidetodelete.data.swipe.SwipeDecision
 import app.slidetodelete.ui.components.AppInsets
@@ -81,8 +84,10 @@ fun SwipeRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val showHint by viewModel.showGestureHint.collectAsStateWithLifecycle()
+    val autoplayAudio by viewModel.autoplayAudio.collectAsStateWithLifecycle()
     SwipeScreen(
         state = state,
+        autoplayAudio = autoplayAudio,
         showGestureHint = showHint,
         onGestureHintDismissed = viewModel::onGestureHintDismissed,
         onBack = onBack,
@@ -108,8 +113,11 @@ fun SwipeScreen(
     onResetKeepsShown: () -> Unit,
     showGestureHint: Boolean = false,
     onGestureHintDismissed: () -> Unit = {},
+    autoplayAudio: Boolean = false,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    // One player for the audio deck's top card; photo and video decks never create it.
+    val audioPlayer = if (state.deckId == DeckId.Audio) rememberAudioPlayerState() else null
     var confirmResetKeeps by rememberSaveable { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<MediaItem?>(null) }
     val snackbar = remember { SnackbarHostState() }
@@ -169,6 +177,12 @@ fun SwipeScreen(
         }
         val top = state.cards.firstOrNull()
         val topState = remember(top?.id) { SwipeCardState() }
+        if (audioPlayer != null) {
+            // A new top card stops the previous track; it starts by itself only with "Autoplay audio" on.
+            LaunchedEffect(top?.id) {
+                if (top != null && top.type == MediaType.AUDIO && autoplayAudio) audioPlayer.play(top.uri) else audioPlayer.stop()
+            }
+        }
         val cardArea = @Composable { cardModifier: Modifier ->
             Box(cardModifier, contentAlignment = Alignment.Center) {
                 when {
@@ -179,8 +193,12 @@ fun SwipeScreen(
                         topState = topState,
                         playVideo = viewing == null,
                         onCommit = onDecide,
-                        onOpen = { viewing = it },
+                        // Tapping an audio card plays or pauses it; other cards open full screen.
+                        onOpen = { item ->
+                            if (item.type == MediaType.AUDIO && audioPlayer != null) audioPlayer.toggle(item.uri) else viewing = item
+                        },
                         modifier = Modifier.fillMaxSize(),
+                        audioPlayer = audioPlayer,
                     )
                 }
                 if (showGestureHint && top != null) {

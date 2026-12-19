@@ -15,7 +15,9 @@ collected or shared. Re-check this sheet if a network-capable library or permiss
 ## Notes for reviewers (keep consistent with the privacy policy)
 
 - Data processed on the device only: photos and videos (index, content hashes, similarity and quality scores),
-  file names and sizes in folders the user picked, installed apps with sizes and last-used dates (with usage access),
+  audio files when the user grants audio access on the Audio screen (index with title, artist, album and duration
+  tags, content hashes for duplicates; played back on the device only), favourite flags and the albums the user
+  protected, file names and sizes in folders the user picked, installed apps with sizes and last-used dates (with usage access),
   free space, user decisions and settings.
 - Android Auto Backup is enabled for preferences only (the database and the storage-map cache file are excluded). Such
   backups are handled by Android and the user's backup provider; the developer has no access, and Play does not treat

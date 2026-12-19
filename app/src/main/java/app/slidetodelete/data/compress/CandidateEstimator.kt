@@ -32,6 +32,8 @@ object CandidateEstimator {
                 val source = PhotoSource(item.sizeBytes, item.width ?: 0, item.height ?: 0, item.mimeType)
                 (PhotoMath.plan(source, settings.photoPreset, settings.photoMaxDimension) as? Plan.Go)?.plan?.estimatedBytes
             }
+            // Audio is never compressed (the candidate queries only return photos and videos anyway).
+            MediaType.AUDIO -> null
         } ?: return null
         return Candidate(item, estimate)
     }

@@ -45,11 +45,18 @@ class AccessRepository @Inject constructor(
     /** Runtime permissions to request for [tier]; empty for tiers that are not runtime permissions or not implemented. */
     fun permissionsFor(tier: AccessTier): Array<String> = when (tier) {
         AccessTier.MEDIA -> MediaPermissions.permissionsToRequest(Build.VERSION.SDK_INT)
+        AccessTier.AUDIO -> MediaPermissions.audioPermissions(Build.VERSION.SDK_INT)
         else -> emptyArray()
     }
 
     /** Synchronous check for workers and other non-UI callers. */
     fun hasMediaAccess(): Boolean = resolveMedia(requestedBefore = true, activity = null).hasAccess
+
+    /** Audio files can be read (the indexer then includes them). */
+    fun hasAudioAccess(): Boolean =
+        MediaPermissions.audioPermissions(Build.VERSION.SDK_INT).all {
+            ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+        }
 
     /**
      * True when original media bytes (with location metadata) can be read through `MediaStore.setRequireOriginal`.
@@ -87,6 +94,7 @@ class AccessRepository @Inject constructor(
     /** Re-reads every tier. Pass the current [activity] so permanent denial can be detected. */
     suspend fun refresh(activity: Activity?) {
         val requested = preferences.isMediaPermissionRequested()
+        val audioRequested = preferences.isAudioPermissionRequested()
         folderGrants.refresh()
         _state.value = AccessState(
             AccessTier.entries.associateWith { tier ->
@@ -97,6 +105,7 @@ class AccessRepository @Inject constructor(
                     // UNAVAILABLE whenever BuildConfig.ALL_FILES is false (the `play` flavor).
                     AccessTier.ALL_FILES -> resolveAllFiles()
                     AccessTier.USAGE_ACCESS -> if (hasUsageAccess()) AccessStatus.GRANTED else AccessStatus.NOT_REQUESTED
+                    AccessTier.AUDIO -> resolveAudio(audioRequested, activity)
                 }
             },
         )
@@ -106,6 +115,12 @@ class AccessRepository @Inject constructor(
     /** Records that the system dialog was shown and re-resolves state with the result applied. */
     suspend fun onRequestResult(activity: Activity?) {
         preferences.setMediaPermissionRequested()
+        refresh(activity)
+    }
+
+    /** Records that the audio dialog was shown and re-resolves state with the result applied. */
+    suspend fun onAudioRequestResult(activity: Activity?) {
+        preferences.setAudioPermissionRequested()
         refresh(activity)
     }
 
@@ -141,6 +156,14 @@ class AccessRepository @Inject constructor(
         canManageMedia() -> AccessStatus.GRANTED
         else -> AccessStatus.NOT_REQUESTED
     }
+
+    private fun resolveAudio(requestedBefore: Boolean, activity: Activity?): AccessStatus =
+        MediaPermissions.resolveAudio(
+            sdkInt = Build.VERSION.SDK_INT,
+            isGranted = { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED },
+            requestedBefore = requestedBefore,
+            shouldShowRationale = activity?.let { a -> { p: String -> a.shouldShowRequestPermissionRationale(p) } },
+        )
 
     private fun resolveMedia(requestedBefore: Boolean, activity: Activity?): AccessStatus =
         MediaPermissions.resolve(

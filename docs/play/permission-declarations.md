@@ -3,9 +3,23 @@
 Texts for the declarations the `play` build needs. Each section: feature, why the permission, why a narrower option is
 not enough, what the user sees. Source of truth: `app/src/main/AndroidManifest.xml`.
 
+## READ_MEDIA_AUDIO (Android 13+)
+
+- **Feature:** "Audio" cleanup in the Tools tab: music, voice recordings, chat voice notes, podcasts and ringtones
+  that take up space, grouped by kind with count and size, a list with playback so the user can listen before
+  deciding, exact duplicates, and an audio swipe deck. Selected files are only staged; they are moved to Android's
+  trash through the same Review step as photos and videos (`MediaStore.createTrashRequest` on the audio collection).
+- **Why:** audio files are in MediaStore's audio collection, which `READ_MEDIA_IMAGES`/`READ_MEDIA_VIDEO` do not
+  cover. On Android 11-12 the existing `READ_EXTERNAL_STORAGE` already covers it and nothing new is asked.
+- **Narrower option:** the system file picker would make the user pick files one by one and cannot list audio by
+  size, kind or folder, which is the point of the feature.
+- **User sees:** Android's audio permission dialog only when they open the Audio screen. If they decline, the Audio
+  screen explains why it needs access and offers to ask again (or opens app settings after a permanent denial); the
+  rest of the app works as before. Audio is processed on the device only; the app has no internet permission.
+
 ## MANAGE_MEDIA (Media management special access)
 
-- **Feature:** committing a reviewed batch of photos/videos to the system trash (or deleting permanently when the
+- **Feature:** committing a reviewed batch of photos, videos and audio files to the system trash (or deleting permanently when the
   user enabled "Skip trash"), restoring from and emptying the trash, and trashing originals replaced by compressed
   copies.
 - **Why:** with this special access, Android completes the app's `MediaStore.createTrashRequest` /

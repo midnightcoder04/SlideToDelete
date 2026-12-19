@@ -51,6 +51,14 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.slidetodelete.R
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import app.slidetodelete.feature.audio.audioTitle
+import app.slidetodelete.feature.audio.audioKindIcon
+import app.slidetodelete.ui.components.ThumbnailRow
+import app.slidetodelete.ui.components.MediaThumbnail
+import app.slidetodelete.data.media.MediaItem
 import app.slidetodelete.data.delete.RemovalMode
 import app.slidetodelete.data.media.MediaType
 import app.slidetodelete.ui.components.AppInsets
@@ -187,12 +195,14 @@ fun ReviewScreen(
                             modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.xs),
                         )
                     }
-                    if (state.files.isNotEmpty() && state.items.isNotEmpty()) {
+                    // Audio has no picture to tile: it gets rows of its own under the photos and videos.
+                    val (audioItems, visualItems) = state.items.partition { it.item.type == MediaType.AUDIO }
+                    if ((state.files.isNotEmpty() || audioItems.isNotEmpty()) && visualItems.isNotEmpty()) {
                         item(key = "media-header", span = { GridItemSpan(maxLineSpan) }) {
                             SectionHeader(stringResource(R.string.review_media_header), Modifier.padding(horizontal = Spacing.xs))
                         }
                     }
-                    items(state.items, key = { it.item.id }) { item ->
+                    items(visualItems, key = { it.item.id }) { item ->
                         val toggleLabel = stringResource(if (item.selected) R.string.review_action_keep else R.string.review_action_delete)
                         SelectableMediaTile(
                             thumbnailUri = item.item.uri,
@@ -210,6 +220,14 @@ fun ReviewScreen(
                                     onToggle(item)
                                 },
                         )
+                    }
+                    if (audioItems.isNotEmpty()) {
+                        item(key = "audio-header", span = { GridItemSpan(maxLineSpan) }) {
+                            SectionHeader(stringResource(R.string.review_audio_header), Modifier.padding(horizontal = Spacing.xs))
+                        }
+                        items(audioItems, key = { it.item.id }, span = { GridItemSpan(maxLineSpan) }) { item ->
+                            ReviewAudioRow(item.item, item.selected, enabled = !state.busy, onClick = { onToggle(item) }, Modifier.animateItem())
+                        }
                     }
                     if (state.files.isNotEmpty()) {
                         item(key = "files-header", span = { GridItemSpan(maxLineSpan) }) {
@@ -250,6 +268,36 @@ private fun CommitDone(done: ReviewMessage.Done, onDone: () -> Unit, onOpenTrash
         onSecondary = onOpenTrash,
         modifier = modifier,
     )
+}
+
+/** A staged audio file: artwork or a note icon, title, size and the same selected-means-delete mark as files. */
+@Composable
+private fun ReviewAudioRow(item: MediaItem, selected: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val accent = MaterialTheme.appColors.destructive
+    Box(
+        modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(if (selected) MaterialTheme.appColors.destructiveContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surfaceContainerLow)
+            .toggleable(value = selected, enabled = enabled, role = Role.Checkbox, onValueChange = { onClick() })
+            .alpha(if (selected) 1f else 0.6f),
+    ) {
+        ThumbnailRow(
+            title = item.audioTitle(),
+            model = MediaThumbnail(item.uri),
+            placeholderIcon = audioKindIcon(item.audioKind),
+            placeholderUnderModel = true,
+            subtitle = listOfNotNull(item.artist, formatSize(item.sizeBytes)).joinToString(" · "),
+            trailingContent = {
+                Icon(
+                    painterResource(if (selected) R.drawable.ic_check_circle else R.drawable.ic_circle_outline),
+                    contentDescription = stringResource(if (selected) R.string.review_cell_selected else R.string.review_cell_unselected),
+                    tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(24.dp),
+                )
+            },
+        )
+    }
 }
 
 @Composable

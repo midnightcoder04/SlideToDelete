@@ -59,6 +59,22 @@ class UserPreferencesRepository @Inject constructor(
         dataStore.edit { it[Keys.MEDIA_PERMISSION_REQUESTED] = true }
     }
 
+    val audioPermissionRequested: Flow<Boolean> =
+        dataStore.data.map { it[Keys.AUDIO_PERMISSION_REQUESTED] ?: false }
+
+    suspend fun isAudioPermissionRequested(): Boolean = audioPermissionRequested.first()
+
+    suspend fun setAudioPermissionRequested() {
+        dataStore.edit { it[Keys.AUDIO_PERMISSION_REQUESTED] = true }
+    }
+
+    /** Audio cards and rows start playing by themselves only when this is on. Off by default: never blast sound. */
+    val autoplayAudio: Flow<Boolean> = dataStore.data.map { it[Keys.AUTOPLAY_AUDIO] ?: false }
+
+    suspend fun setAutoplayAudio(enabled: Boolean) {
+        dataStore.edit { it[Keys.AUTOPLAY_AUDIO] = enabled }
+    }
+
     val deletionSettings: Flow<DeletionSettings> = dataStore.data.map {
         DeletionSettings(
             skipTrash = it[Keys.SKIP_TRASH] ?: false,
@@ -279,6 +295,8 @@ class UserPreferencesRepository @Inject constructor(
 
     private object Keys {
         val MEDIA_PERMISSION_REQUESTED = booleanPreferencesKey("media_permission_requested")
+        val AUDIO_PERMISSION_REQUESTED = booleanPreferencesKey("audio_permission_requested")
+        val AUTOPLAY_AUDIO = booleanPreferencesKey("autoplay_audio")
         val SKIP_TRASH = booleanPreferencesKey("skip_trash")
         val CONFIRM_BEFORE_COMMIT = booleanPreferencesKey("confirm_before_commit")
         val BYTES_FREED = longPreferencesKey("lifetime_bytes_freed")

@@ -54,15 +54,23 @@ class ResetScopeTest {
         assertEquals(listOf(10L), db.longs("SELECT size_bytes FROM file_trash"))
     }
 
-    @Test fun onlyThePermissionMarkerSurvivesInPreferences() {
+    @Test fun onlyThePermissionMarkersSurviveInPreferences() {
         val keys = listOf(
             "media_permission_requested", "lifetime_bytes_freed", "goal_target_bytes", "reminder_settings", "theme_mode",
-            "skip_trash", "intro_seen",
+            "skip_trash", "intro_seen", "audio_permission_requested", "autoplay_audio",
         )
-        assertEquals(setOf("media_permission_requested"), ResetScope.keptPreferences(keys))
+        assertEquals(setOf("media_permission_requested", "audio_permission_requested"), ResetScope.keptPreferences(keys))
+    }
+
+    @Test fun resetClearsProtection() {
+        db.protectBucket(7)
+        db.setProtectFavorites(false)
+        ResetScope.statements.forEach(db::exec)
+        assertEquals(listOf(0L), db.longs("SELECT COUNT(*) FROM protected_bucket"))
+        assertEquals(listOf(0L), db.longs("SELECT COUNT(*) FROM protection_setting"))
     }
 
     private companion object {
-        const val CURRENT_VERSION = 7
+        const val CURRENT_VERSION = 8
     }
 }

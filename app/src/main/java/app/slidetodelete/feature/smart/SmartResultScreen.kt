@@ -1,6 +1,7 @@
 package app.slidetodelete.feature.smart
 
 import androidx.compose.animation.AnimatedVisibility
+import app.slidetodelete.ui.components.stagedMessage
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -108,8 +109,8 @@ fun SmartResultRoute(
                 is SmartEvent.Navigate -> navigate(event.route)
                 is SmartEvent.Staged -> {
                     val result = snackbar.showSnackbar(
-                        resources.getQuantityString(R.plurals.smart_staged_done, event.count, nf.format(event.count)),
-                        actionLabel = resources.getString(R.string.smart_go_review),
+                        stagedMessage(resources, R.plurals.smart_staged_done, event.outcome),
+                        actionLabel = resources.getString(R.string.smart_go_review).takeIf { event.outcome.staged > 0 },
                     )
                     if (result == SnackbarResult.ActionPerformed) navigate(AppRoute.Review)
                 }
@@ -401,6 +402,7 @@ private fun LazyGridScope.duplicateGroup(group: DuplicateGroup, state: SmartResu
                 member.isKept -> stringResource(R.string.smart_badge_kept)
                 else -> null
             },
+            isProtected = member.isProtected,
             caption = member.item.relativePath ?: member.item.displayName,
             onSetKeeper = { vm.setKeeper(group, member.id) },
             isKeeper = member.id == keeper,
@@ -431,6 +433,7 @@ private fun LazyGridScope.similarGroup(group: SimilarGroup, state: SmartResultUi
                 member.isKept -> stringResource(R.string.smart_badge_kept)
                 else -> null
             },
+            isProtected = member.isProtected,
             modifier = Modifier.animateItem(),
         )
     }

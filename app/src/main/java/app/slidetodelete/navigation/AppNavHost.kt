@@ -23,6 +23,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import app.slidetodelete.R
 import app.slidetodelete.feature.apps.AppsRoute
+import app.slidetodelete.feature.audio.AudioRoute
 import app.slidetodelete.feature.browse.BrowseRoute
 import app.slidetodelete.feature.browse.FoldersRoute
 import app.slidetodelete.feature.compress.CompressRoute
@@ -157,6 +158,7 @@ private fun AppNavGraph(navController: NavHostController, startDestination: AppR
             IntroPager(onDone = back, doneLabel = R.string.intro_done)
         }
         composable<AppRoute.StorageMap> { StorageMapRoute(onBack = back, onNavigate = navigate) }
+        composable<AppRoute.Audio> { AudioRoute(onBack = back, onNavigate = navigate) }
     }
 }
 

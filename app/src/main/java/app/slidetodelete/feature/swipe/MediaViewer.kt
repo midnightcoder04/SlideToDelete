@@ -50,6 +50,14 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.compose.ContentFrame
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import app.slidetodelete.R
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Arrangement
+import app.slidetodelete.ui.components.MediaThumbnail
+import app.slidetodelete.feature.audio.rememberAudioPlayerState
+import app.slidetodelete.feature.audio.audioTitle
+import app.slidetodelete.feature.audio.audioKindIcon
+import app.slidetodelete.feature.audio.AudioSeekBar
 import app.slidetodelete.data.media.MediaItem
 import app.slidetodelete.data.media.MediaType
 import app.slidetodelete.ui.components.formatSize
@@ -139,6 +147,7 @@ fun FullScreenViewer(item: MediaItem, onDismiss: () -> Unit, showDetails: Boolea
             when (item.type) {
                 MediaType.IMAGE -> ZoomableImage(item.uri, Modifier.fillMaxSize())
                 MediaType.VIDEO -> LoopingVideo(item.uri, muted = false, modifier = Modifier.fillMaxSize())
+                MediaType.AUDIO -> AudioViewer(item, Modifier.fillMaxSize().safeDrawingPadding())
             }
             Row(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(12.dp)) {
                 if (showDetails) {
@@ -183,6 +192,30 @@ private fun MediaDetails(item: MediaItem, modifier: Modifier = Modifier) {
         if (!folder.isNullOrBlank()) {
             Text(folder, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall)
         }
+    }
+}
+
+/** Audio full screen: artwork or a large icon, the title, and play controls (nothing plays until play is tapped). */
+@Composable
+private fun AudioViewer(item: MediaItem, modifier: Modifier = Modifier) {
+    val player = rememberAudioPlayerState()
+    val playing = player.currentUri == item.uri && player.isPlaying
+    Column(modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Box(Modifier.size(200.dp), contentAlignment = Alignment.Center) {
+            Icon(painterResource(audioKindIcon(item.audioKind)), contentDescription = null, tint = Color.White, modifier = Modifier.size(96.dp))
+            AsyncImage(model = MediaThumbnail(item.uri), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(item.audioTitle(), color = Color.White, style = MaterialTheme.typography.titleLarge)
+        item.artist?.let { Text(it, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium) }
+        Spacer(Modifier.height(16.dp))
+        FilledTonalIconButton(onClick = { player.toggle(item.uri) }, modifier = Modifier.size(64.dp)) {
+            Icon(
+                painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play),
+                contentDescription = stringResource(if (playing) R.string.audio_pause else R.string.audio_play, item.audioTitle()),
+            )
+        }
+        if (player.currentUri == item.uri) AudioSeekBar(player, item.durationMillis, contentColor = Color.White)
     }
 }
 

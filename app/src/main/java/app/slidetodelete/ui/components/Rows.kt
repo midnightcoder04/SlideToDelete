@@ -238,8 +238,10 @@ fun <T> ChipRow(
 }
 
 /**
- * A thumbnail with title, supporting line and an optional trailing value (folders, decks, files). [model] is
- * anything Coil loads, normally a [MediaThumbnail]; null shows [placeholderIcon] instead.
+ * A thumbnail with title, supporting line and an optional trailing value (folders, decks, files, audio). [model] is
+ * anything Coil loads, normally a [MediaThumbnail]; null shows [placeholderIcon] instead. With
+ * [placeholderUnderModel] the icon is drawn under the image, so it shows when the image cannot load (audio without
+ * album art). [leadingContent] (a checkbox, a play button) goes before the thumbnail.
  */
 @Composable
 fun ThumbnailRow(
@@ -252,6 +254,8 @@ fun ThumbnailRow(
     placeholderIcon: Int = R.drawable.ic_folder,
     thumbnailSize: Dp = 56.dp,
     onClick: (() -> Unit)? = null,
+    placeholderUnderModel: Boolean = false,
+    leadingContent: (@Composable RowScope.() -> Unit)? = null,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     Row(
@@ -262,12 +266,21 @@ fun ThumbnailRow(
             .padding(horizontal = Spacing.s, vertical = Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        leadingContent?.let {
+            it()
+            Spacer(Modifier.width(Spacing.s))
+        }
         Surface(
             shape = MaterialTheme.shapes.small,
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
             modifier = Modifier.size(thumbnailSize),
         ) {
-            if (model != null) {
+            if (model != null && placeholderUnderModel) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(painterResource(placeholderIcon), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    AsyncImage(model = model, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                }
+            } else if (model != null) {
                 AsyncImage(model = model, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
                 Box(contentAlignment = Alignment.Center) {

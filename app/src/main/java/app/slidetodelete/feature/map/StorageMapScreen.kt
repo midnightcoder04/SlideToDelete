@@ -1,6 +1,7 @@
 package app.slidetodelete.feature.map
 
 import androidx.compose.animation.AnimatedVisibility
+import app.slidetodelete.ui.components.stagedMessage
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
@@ -113,8 +114,8 @@ fun StorageMapRoute(
                 is MapEvent.Navigate -> navigate(event.route)
                 is MapEvent.Staged -> {
                     val result = snackbar.showSnackbar(
-                        resources.getQuantityString(R.plurals.smart_staged_done, event.count, NumberFormat.getIntegerInstance().format(event.count)),
-                        actionLabel = resources.getString(R.string.smart_go_review),
+                        stagedMessage(resources, R.plurals.smart_staged_done, event.outcome),
+                        actionLabel = resources.getString(R.string.smart_go_review).takeIf { event.outcome.staged > 0 },
                     )
                     if (result == SnackbarResult.ActionPerformed) navigate(AppRoute.Review)
                 }

@@ -122,6 +122,8 @@ fun SettingsRoute(
         onResetKeeps = viewModel::resetAllKeeps,
         compression = { CompressionSection(state.compression, viewModel::setCompression) },
         extras = {
+            item(key = "protection") { ProtectionSection(Modifier.animateItem()) }
+            item(key = "audio") { AudioSettingsSection(Modifier.animateItem()) }
             item(key = "appearance") {
                 AppearanceSection(state.appearance, viewModel::setTheme, viewModel::setDynamicColor, Modifier.animateItem())
             }

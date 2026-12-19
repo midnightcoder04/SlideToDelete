@@ -13,17 +13,23 @@ object SmartQueries {
 
     private val IS_PHOTO = DeckQueryBuilder.kindClause(MediaKind.PHOTO)
 
-    /** Every indexed item with its change stamp and whether it gets visual signals. Newest first. */
+    /**
+     * Every indexed item with its change stamp and whether it gets visual signals. Newest first. Audio is included
+     * on purpose so exact-duplicate hashing (size, then partial, then full hash) also covers it; only photos
+     * (`is_photo`, which requires media_type IMAGE) are ever decoded for visual signals.
+     */
     fun analysisTargets(): SqlQuery = SqlQuery(
         "SELECT m.id AS id, m.media_type AS media_type, m.uri AS uri, m.size_bytes AS size_bytes, " +
             "m.date_modified_seconds AS date_modified_seconds, ${MediaSql.EFFECTIVE_DATE} AS effective_date, " +
-            "$IS_PHOTO AS is_photo FROM media_item m ORDER BY effective_date DESC, m.id DESC",
+            "$IS_PHOTO AS is_photo FROM media_item m WHERE m.media_type IN ('IMAGE', 'VIDEO', 'AUDIO') " +
+            "ORDER BY effective_date DESC, m.id DESC",
         emptyList(),
     )
 
     /**
-     * Every indexed item with its analysis, kind flags and decisions. The analysis join requires an equal change
-     * stamp, so signals of a file that changed since it was analysed are never used.
+     * Every indexed photo and video with its analysis, kind flags, decisions and protection. The analysis join requires
+     * an equal change stamp, so signals of a file that changed since it was analysed are never used. Audio is left out
+     * (the Audio screen has its own query).
      */
     fun rows(): SqlQuery = SqlQuery(
         // A full hash only counts when it was read from original bytes (HashSource.ORIGINAL = 1).
@@ -32,9 +38,11 @@ object SmartQueries {
             "${DeckQueryBuilder.kindClause(MediaKind.SCREENSHOT)} AS is_screenshot, " +
             "${DeckQueryBuilder.kindClause(MediaKind.SCREEN_RECORDING)} AS is_recording, " +
             "EXISTS (SELECT 1 FROM keep_decision k WHERE k.media_id = m.id) AS is_kept, " +
-            "EXISTS (SELECT 1 FROM staged_deletion s WHERE s.media_id = m.id) AS is_staged " +
+            "EXISTS (SELECT 1 FROM staged_deletion s WHERE s.media_id = m.id) AS is_staged, " +
+            "${MediaSql.IS_PROTECTED} AS is_protected " +
             "FROM media_item m LEFT JOIN media_analysis a ON a.media_id = m.id " +
-            "AND a.size_bytes = m.size_bytes AND a.date_modified_seconds = m.date_modified_seconds",
+            "AND a.size_bytes = m.size_bytes AND a.date_modified_seconds = m.date_modified_seconds " +
+            "WHERE ${MediaSql.IS_VISUAL}",
         emptyList(),
     )
 }

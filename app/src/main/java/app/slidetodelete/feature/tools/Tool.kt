@@ -23,6 +23,7 @@ enum class Tool(
     COMPRESS(R.string.feature_compress_title, R.string.feature_compress_body, R.drawable.ic_compress, AppRoute.Compress(), AccessTier.MEDIA, ToolTone.TERTIARY),
     UNUSED_APPS(R.string.feature_apps_title, R.string.feature_apps_body, R.drawable.ic_apps, AppRoute.UnusedApps, AccessTier.USAGE_ACCESS, ToolTone.SECONDARY),
     STORAGE_MAP(R.string.feature_map_title, R.string.feature_map_body, R.drawable.ic_dashboard, AppRoute.StorageMap, AccessTier.MEDIA, ToolTone.PRIMARY),
+    AUDIO(R.string.feature_audio_title, R.string.feature_audio_body, R.drawable.ic_music_note, AppRoute.Audio, AccessTier.AUDIO, ToolTone.TERTIARY),
 }
 
 enum class ToolTone { PRIMARY, SECONDARY, TERTIARY }

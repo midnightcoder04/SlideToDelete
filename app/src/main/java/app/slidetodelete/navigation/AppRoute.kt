@@ -68,4 +68,7 @@ sealed interface AppRoute {
     // Round 2
     /** The Tools tab: a grid of the cleanup tools (smart cleanup, compression, apps, storage map, ...). */
     @Serializable data object Tools : AppRoute
+
+    /** Audio cleanup (Tools): asks for audio access on open; categories, list with playback, staging. */
+    @Serializable data object Audio : AppRoute
 }

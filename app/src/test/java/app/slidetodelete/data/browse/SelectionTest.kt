@@ -64,7 +64,7 @@ class SelectionTest {
 
     // --- resolved against the database ------------------------------------------------------------
 
-    private val db = SchemaDb(7)
+    private val db = SchemaDb(8)
     private val now = Instant.parse("2025-06-15T12:00:00Z")
 
     @After fun tearDown() = db.close()

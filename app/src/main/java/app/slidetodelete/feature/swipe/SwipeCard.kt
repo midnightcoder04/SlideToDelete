@@ -58,6 +58,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.slidetodelete.R
+import androidx.compose.material3.FilledIconButton
+import app.slidetodelete.ui.components.MediaThumbnail
+import app.slidetodelete.feature.audio.audioTitle
+import app.slidetodelete.feature.audio.audioKindIcon
+import app.slidetodelete.feature.audio.AudioSeekBar
+import app.slidetodelete.feature.audio.AudioPlayerState
 import app.slidetodelete.data.media.MediaItem
 import app.slidetodelete.data.media.MediaType
 import app.slidetodelete.data.swipe.SwipeDecision
@@ -135,6 +141,7 @@ fun SwipeCardStack(
     onCommit: (MediaItem, SwipeDecision) -> Unit,
     onOpen: (MediaItem) -> Unit,
     modifier: Modifier = Modifier,
+    audioPlayer: AudioPlayerState? = null,
 ) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
@@ -231,7 +238,7 @@ fun SwipeCardStack(
             val item = visible[index]
             key(item.id) {
                 if (index == 0) {
-                    TopCard(item, topState, playVideo)
+                    TopCard(item, topState, playVideo, audioPlayer)
                 } else {
                     val lift by remember(topState) { derivedStateOf { topState.indicator.progress } }
                     val depth = index - if (index == 1) lift else 0f
@@ -253,7 +260,7 @@ fun SwipeCardStack(
 }
 
 @Composable
-private fun TopCard(item: MediaItem, state: SwipeCardState, playVideo: Boolean) {
+private fun TopCard(item: MediaItem, state: SwipeCardState, playVideo: Boolean, audioPlayer: AudioPlayerState?) {
     Box(
         Modifier.graphicsLayer {
             translationX = state.offsetX.value
@@ -261,7 +268,7 @@ private fun TopCard(item: MediaItem, state: SwipeCardState, playVideo: Boolean) 
             rotationZ = if (state.width > 0f) state.offsetX.value / state.width * MAX_ROTATION_DEGREES else 0f
         },
     ) {
-        MediaCard(item = item, isTop = true, playVideo = playVideo)
+        MediaCard(item = item, isTop = true, playVideo = playVideo, audioPlayer = audioPlayer)
         val indicator = state.indicator
         val decision = indicator.decision
         if (decision != null && indicator.progress > 0f) {
@@ -323,9 +330,16 @@ private fun DecisionStamp(decision: SwipeDecision, modifier: Modifier = Modifier
     }
 }
 
-/** One card: the photo (or the playing video for the top card) with a metadata overlay. */
+/**
+ * One card: the photo (or the playing video for the top card) with a metadata overlay. Audio gets its own card
+ * (artwork or a large icon, title and artist, and play controls on the top card when [audioPlayer] is given).
+ */
 @Composable
-fun MediaCard(item: MediaItem, isTop: Boolean, playVideo: Boolean, modifier: Modifier = Modifier) {
+fun MediaCard(item: MediaItem, isTop: Boolean, playVideo: Boolean, modifier: Modifier = Modifier, audioPlayer: AudioPlayerState? = null) {
+    if (item.type == MediaType.AUDIO) {
+        AudioCard(item, if (isTop) audioPlayer else null, modifier)
+        return
+    }
     Box(
         modifier
             .fillMaxSize()
@@ -350,7 +364,7 @@ fun MediaCard(item: MediaItem, isTop: Boolean, playVideo: Boolean, modifier: Mod
 private fun MetadataOverlay(item: MediaItem, modifier: Modifier = Modifier) {
     val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(item.effectiveDateMillis))
     val detail = when {
-        item.type == MediaType.VIDEO && item.durationMillis != null -> DurationFormat.format(item.durationMillis)
+        item.type != MediaType.IMAGE && item.durationMillis != null -> DurationFormat.format(item.durationMillis)
         item.width != null && item.height != null -> stringResource(R.string.swipe_resolution, item.width, item.height)
         else -> null
     }
@@ -373,6 +387,81 @@ private fun MetadataOverlay(item: MediaItem, modifier: Modifier = Modifier) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/**
+ * An audio file as a card: artwork (MediaStore's album-art thumbnail) over a large kind icon, title and artist, and
+ * on the top card a play/pause button with a seek bar. Nothing plays until the user taps play (or the card), unless
+ * "Autoplay audio" is on in Settings.
+ */
+@Composable
+private fun AudioCard(item: MediaItem, player: AudioPlayerState?, modifier: Modifier = Modifier) {
+    val playing = player != null && player.currentUri == item.uri && player.isPlaying
+    val loaded = player != null && player.currentUri == item.uri
+    Column(
+        modifier
+            .fillMaxSize()
+            .clip(MaterialTheme.shapes.extraLarge)
+            .background(Brush.verticalGradient(listOf(Color(0xFF2B2140), Color(0xFF101014)))),
+    ) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) {
+            val side = minOf(maxWidth * 0.7f, maxHeight)
+            Box(
+                Modifier.size(side).clip(MaterialTheme.shapes.large).background(Color.White.copy(alpha = 0.08f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(audioKindIcon(item.audioKind)),
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.7f),
+                    modifier = Modifier.size(side * 0.4f),
+                )
+                AsyncImage(
+                    model = MediaThumbnail(item.uri),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Text(
+                item.audioTitle(),
+                color = Color.White,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            item.artist?.let {
+                Text(it, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (player != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    FilledIconButton(
+                        onClick = { player.toggle(item.uri) },
+                        modifier = Modifier.size(56.dp),
+                    ) {
+                        Icon(
+                            painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play),
+                            contentDescription = stringResource(if (playing) R.string.audio_pause else R.string.audio_play, item.audioTitle()),
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    if (loaded) {
+                        AudioSeekBar(player, item.durationMillis, Modifier.weight(1f), contentColor = Color.White)
+                    } else {
+                        Text(
+                            stringResource(R.string.audio_tap_to_play),
+                            color = Color.White.copy(alpha = 0.85f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+        MetadataOverlay(item)
     }
 }
 

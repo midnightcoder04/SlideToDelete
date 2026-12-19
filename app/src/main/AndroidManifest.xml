@@ -11,6 +11,9 @@
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <!-- Android 14+: lets the user grant access to selected photos only; the app detects this and asks for full access. -->
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <!-- Audio cleanup, Android 13+ (11-12 use READ_EXTERNAL_STORAGE above). Asked only when the user opens the Audio
+         screen; declining leaves the rest of the app unaffected. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <!-- Tier 1b (Android 12+, optional special access): lets trash/delete requests skip the per-batch
          confirmation dialog. Granted by the user in system settings; the app still uses the same request API. -->
     <uses-permission android:name="android.permission.MANAGE_MEDIA" />

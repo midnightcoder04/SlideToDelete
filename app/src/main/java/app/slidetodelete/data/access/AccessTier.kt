@@ -25,6 +25,12 @@ enum class AccessTier(val implemented: Boolean) {
      * (the OS does not report a denial); granted by the user on the system "Usage access" page.
      */
     USAGE_ACCESS(implemented = true),
+
+    /**
+     * Read audio files (READ_MEDIA_AUDIO on 13+; on 11-12 READ_EXTERNAL_STORAGE, which Tier 1 already asks for).
+     * Asked only when the user opens the Audio screen; without it the rest of the app works as before.
+     */
+    AUDIO(implemented = true),
 }
 
 /** Where the user currently stands for one tier. */

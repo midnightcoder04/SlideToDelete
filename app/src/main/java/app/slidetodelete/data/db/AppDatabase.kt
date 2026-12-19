@@ -3,6 +3,9 @@ package app.slidetodelete.data.db
 import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.execSQL
 
 /**
  * Schema history (exported to app/schemas):
@@ -17,6 +20,9 @@ import androidx.room.RoomDatabase
  * - v7: media_item gains a stored, indexed effective_date_millis, a NOCASE display_name and sort indices (the table is
  *   rebuilt); adds trash_credit (what was counted for media in the system trash, undone on restore); see
  *   [Migration6To7].
+ * - v8: media_item gains is_favorite and the audio columns (audio_kind, title, artist, album; audio rows use
+ *   media_type AUDIO); adds protected_bucket and protection_setting, plus the trigger that refuses to stage protected
+ *   items; see [Migration7To8].
  */
 @Database(
     entities = [
@@ -33,8 +39,10 @@ import androidx.room.RoomDatabase
         CompressJobEntity::class,
         FreedEventEntity::class,
         TrashCreditEntity::class,
+        ProtectedBucketEntity::class,
+        ProtectionSettingEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
     autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
@@ -47,6 +55,18 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun compressDao(): CompressDao
     abstract fun statsDao(): StatsDao
     abstract fun suggestionsDao(): SuggestionsDao
+    abstract fun protectionDao(): ProtectionDao
+    abstract fun audioDao(): AudioDao
+
+    /**
+     * Creates the staging guard ([MediaSql.REFUSE_PROTECTED_STAGING_TRIGGER]) on every open. Room does not export or
+     * create triggers, so a fresh install would otherwise lack it; `IF NOT EXISTS` makes this free after the first time.
+     */
+    object ProtectionCallback : Callback() {
+        override fun onOpen(db: SupportSQLiteDatabase) = db.execSQL(MediaSql.REFUSE_PROTECTED_STAGING_TRIGGER)
+
+        override fun onOpen(connection: SQLiteConnection) = connection.execSQL(MediaSql.REFUSE_PROTECTED_STAGING_TRIGGER)
+    }
 
     companion object {
         const val NAME = "slidetodelete.db"

@@ -24,16 +24,19 @@ object SmartAnalysis {
     fun compute(rows: List<SmartRow>, clusterer: SimilarityClusterer = SimilarityClusterer()): SmartSnapshot {
         val live = rows.filter { !it.isStaged }
         val byId = live.associateBy { it.media.id }
-        fun item(row: SmartRow) = SmartItem(row.media.toModel(), row.isKept)
+        fun item(row: SmartRow) = SmartItem(row.media.toModel(), row.isKept, row.isProtected)
 
         val hashEntries = live.map {
             HashEntry(it.media.id, it.media.sizeBytes, partialHash = null, fullHash = it.fullHash, source = it.hashSource ?: HashSource.NONE)
         }
         val duplicates = DuplicateGrouper.groups(hashEntries).map { ids ->
             val members = ids.map { item(byId.getValue(it)) }
-            // The rules pick the keeper; copies the user kept are additionally never pre-selected.
+            // The rules pick the keeper, among the protected copies when there are any; copies the user kept or that
+            // are protected are additionally never pre-selected. A group whose copies are all protected (or kept)
+            // offers nothing and is dropped below.
+            val keeperPool = members.filter { it.isProtected }.ifEmpty { members }
             val keeper = KeeperRules.chooseKeeper(
-                members.map {
+                keeperPool.map {
                     KeeperCandidate(it.id, it.item.relativePath, it.item.displayName, it.item.dateAddedSeconds, it.item.effectiveDateMillis)
                 },
             )
@@ -52,7 +55,8 @@ object SmartAnalysis {
             SimilarGroup(ids.first(), members, best, ids.associateWith { byId.getValue(it).sharpness })
         }
 
-        val listable = live.filter { !it.isKept }
+        // Lists offer items for removal: kept and protected items never appear in them.
+        val listable = live.filter { !it.isKept && !it.isProtected }
         val bySharpness = listable.filter {
             it.isPhoto && it.visualState == VisualState.DONE && it.sharpness != null && (it.luminance ?: 0.0) >= BLUR_MIN_LUMINANCE
         }.map { ScoredItem(item(it), it.sharpness!!) }.sortedWith(compareBy<ScoredItem> { it.score }.thenBy { it.item.id })

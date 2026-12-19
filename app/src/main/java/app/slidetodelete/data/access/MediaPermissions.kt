@@ -10,6 +10,7 @@ object MediaPermissions {
     const val READ_MEDIA_IMAGES = "android.permission.READ_MEDIA_IMAGES"
     const val READ_MEDIA_VIDEO = "android.permission.READ_MEDIA_VIDEO"
     const val READ_MEDIA_VISUAL_USER_SELECTED = "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
+    const val READ_MEDIA_AUDIO = "android.permission.READ_MEDIA_AUDIO"
 
     /**
      * Lets the app read media with its location metadata intact (`MediaStore.setRequireOriginal`). Without it
@@ -36,6 +37,27 @@ object MediaPermissions {
             (if (sdkInt >= UPSIDE_DOWN_CAKE) listOf(READ_MEDIA_VISUAL_USER_SELECTED) else emptyList()) +
             ACCESS_MEDIA_LOCATION)
             .toTypedArray()
+
+    /** The permission that grants audio on [sdkInt]: READ_MEDIA_AUDIO on 13+, READ_EXTERNAL_STORAGE before. */
+    fun audioPermissions(sdkInt: Int): Array<String> =
+        arrayOf(if (sdkInt >= TIRAMISU) READ_MEDIA_AUDIO else READ_EXTERNAL_STORAGE)
+
+    /**
+     * Resolves the audio status: GRANTED, or NOT_REQUESTED / DENIED / PERMANENTLY_DENIED with the same rules as
+     * [resolve] (there is no partial audio access). [requestedBefore] is the audio request's own marker.
+     */
+    fun resolveAudio(
+        sdkInt: Int,
+        isGranted: (String) -> Boolean,
+        requestedBefore: Boolean,
+        shouldShowRationale: ((String) -> Boolean)?,
+    ): AccessStatus {
+        val permissions = audioPermissions(sdkInt)
+        if (permissions.all(isGranted)) return AccessStatus.GRANTED
+        if (!requestedBefore) return AccessStatus.NOT_REQUESTED
+        if (shouldShowRationale == null) return AccessStatus.DENIED
+        return if (permissions.any(shouldShowRationale)) AccessStatus.DENIED else AccessStatus.PERMANENTLY_DENIED
+    }
 
     /**
      * Resolves the Tier 1 status.

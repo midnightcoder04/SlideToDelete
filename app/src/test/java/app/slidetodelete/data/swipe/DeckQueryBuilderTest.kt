@@ -3,6 +3,7 @@ package app.slidetodelete.data.swipe
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
+import app.slidetodelete.data.db.MediaSql
 import app.slidetodelete.data.media.MediaType
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -204,9 +205,10 @@ class DeckQueryBuilderTest {
         assertEquals(listOf(2L), ids(DeckQueryBuilder.keptIds(folder2)))
     }
 
-    @Test fun filterClauseForEmptyFilterMatchesAll() {
+    @Test fun filterClauseForEmptyFilterMatchesAllPhotosAndVideos() {
+        // Since schema v8 audio shares media_item; "no type restriction" means photos and videos, never audio.
         val clause = DeckQueryBuilder.filterClause(MediaFilter())
-        assertEquals("1", clause.sql)
+        assertEquals(MediaSql.IS_VISUAL, clause.sql)
         assertTrue(clause.args.isEmpty())
     }
 
@@ -220,6 +222,6 @@ class DeckQueryBuilderTest {
 
     private companion object {
         // Unit tests run with the module directory as working directory.
-        const val SCHEMA = "schemas/app.slidetodelete.data.db.AppDatabase/7.json"
+        const val SCHEMA = "schemas/app.slidetodelete.data.db.AppDatabase/8.json"
     }
 }

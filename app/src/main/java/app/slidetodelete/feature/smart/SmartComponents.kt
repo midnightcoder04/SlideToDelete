@@ -26,6 +26,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.slidetodelete.R
+import app.slidetodelete.ui.components.ProtectedBadge
 import app.slidetodelete.data.media.MediaItem
 import app.slidetodelete.data.media.MediaType
 import app.slidetodelete.ui.components.BottomActionBar
@@ -52,6 +53,7 @@ fun MediaTile(
     enabled: Boolean = true,
     onSetKeeper: (() -> Unit)? = null,
     isKeeper: Boolean = false,
+    isProtected: Boolean = false,
 ) {
     val haptics = LocalHapticFeedback.current
     SelectableMediaTile(
@@ -62,6 +64,11 @@ fun MediaTile(
         caption = caption ?: formatSize(item.sizeBytes),
         label = badge,
         isVideo = item.type == MediaType.VIDEO,
+        extra = if (isProtected) {
+            { ProtectedBadge(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = if (onSetKeeper != null) 48.dp else 6.dp)) }
+        } else {
+            null
+        },
         modifier = modifier
             .clip(MaterialTheme.shapes.small)
             .clickable(enabled = enabled) {

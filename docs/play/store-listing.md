@@ -31,6 +31,15 @@ SMART CLEANUPS
 - Large and long videos
 - Downloads and documents in folders you choose: APKs, duplicate copies, large and old files
 
+AUDIO CLEANUP
+Find the music, voice recordings, chat voice notes, podcasts and ringtones taking up space. Listen before you
+decide, sort by size, date or length, spot exact duplicates, select several at once or swipe through them. Audio
+access is only asked for when you open the Audio screen.
+
+PROTECT WHAT MATTERS
+Favourites are protected by default, and you can protect whole albums. Protected items are never suggested for
+cleanup or compression and can't be staged by accident.
+
 BROWSE AND FILTER
 Filter by type, size, date, folder and video length, sort, multi-select, and turn any filter into a swipe deck.
 

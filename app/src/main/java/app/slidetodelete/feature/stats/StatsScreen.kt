@@ -260,6 +260,7 @@ private fun FreedSource.label(): Int = when (this) {
     FreedSource.STORAGE_MAP -> R.string.stats_source_map
     FreedSource.COMPRESSION -> R.string.stats_source_compression
     FreedSource.FILES -> R.string.stats_source_files
+    FreedSource.AUDIO -> R.string.stats_source_audio
 }
 
 private fun formatDate(millis: Long): String =

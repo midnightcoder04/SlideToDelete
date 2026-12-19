@@ -29,6 +29,14 @@ class StorageSharesTest {
         assertTrue(s.photos + s.videos + s.other + s.free <= 1.000001f)
     }
 
+    @Test fun audioGetsItsOwnShareOutOfOther() {
+        val media = MediaBreakdown(TypeSummary(1, 20), TypeSummary(1, 10), TypeSummary(3, 5))
+        val s = StorageShares.of(DeviceStorage(totalBytes = 100, freeBytes = 40), media)
+        assertEquals(0.05f, s.audio, 1e-6f)
+        assertEquals(0.25f, s.other, 1e-6f)
+        assertEquals(30L, media.totalBytes) // the photo-and-video library figure leaves audio out
+    }
+
     @Test fun unknownTotalIsEmpty() {
         assertEquals(StorageShares.Empty, StorageShares.of(DeviceStorage(totalBytes = 0, freeBytes = 0), media(5, 5)))
     }

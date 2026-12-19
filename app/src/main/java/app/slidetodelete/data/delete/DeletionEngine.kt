@@ -66,6 +66,15 @@ class DeletionEngine @Inject constructor(
     private val resolver: ContentResolver get() = context.contentResolver
     private val imagesUri: Uri = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
     private val videosUri: Uri = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+    private val audioUri: Uri = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+
+    /**
+     * Collections a staged or trashed item can live in. Each item's URI is built from the collection MediaStore
+     * returned it from, so createTrashRequest/createDeleteRequest always get `.../audio/media/<id>` for audio.
+     * Without audio access the audio query only returns this app's own files (none), which is harmless.
+     */
+    private val collections: List<Pair<Uri, MediaType>> =
+        listOf(imagesUri to MediaType.IMAGE, videosUri to MediaType.VIDEO, audioUri to MediaType.AUDIO)
 
     // --- Committing staged items ------------------------------------------------------------------
 
@@ -140,15 +149,14 @@ class DeletionEngine @Inject constructor(
 
     // --- System trash -----------------------------------------------------------------------------
 
-    /** Every image and video currently in the system trash, largest first. */
+    /** Every image, video and audio file currently in the system trash, largest first. */
     suspend fun loadTrash(): List<TrashedItem> = withContext(Dispatchers.IO) {
         val args = Bundle().apply {
             putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_ONLY)
             putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "${MediaStore.MediaColumns.SIZE} DESC")
         }
         buildList {
-            readTrash(imagesUri, MediaType.IMAGE, args)
-            readTrash(videosUri, MediaType.VIDEO, args)
+            collections.forEach { (uri, type) -> readTrash(uri, type, args) }
         }.sortedByDescending { it.sizeBytes }
     }
 
@@ -182,7 +190,7 @@ class DeletionEngine @Inject constructor(
 
     // --- MediaStore reads -------------------------------------------------------------------------
 
-    /** Live (not trashed, not pending) images and videos among [ids], keyed by id. */
+    /** Live (not trashed, not pending) images, videos and audio files among [ids], keyed by id. */
     private suspend fun queryPresent(ids: List<Long>): Map<Long, DeletionTarget> = withContext(Dispatchers.IO) {
         val out = HashMap<Long, DeletionTarget>(ids.size)
         ids.distinct().chunked(QUERY_CHUNK).forEach { chunk ->
@@ -195,7 +203,7 @@ class DeletionEngine @Inject constructor(
                 )
                 putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, chunk.map { it.toString() }.toTypedArray())
             }
-            for (collection in listOf(imagesUri, videosUri)) {
+            for ((collection, _) in collections) {
                 resolver.query(collection, PRESENT_PROJECTION, args, null)?.use { c ->
                     val id = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
                     val size = c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)

@@ -135,3 +135,34 @@ object Migration6To7 : Migration(6, 7) {
 
     override fun migrate(connection: SQLiteConnection) = statements.forEach(connection::execSQL)
 }
+
+/**
+ * v7 -> v8 (protection and audio), purely additive:
+ * - `media_item` gains `is_favorite` (MediaStore IS_FAVORITE, 0 until the next index sync reads it) and the audio
+ *   columns `audio_kind`, `title`, `artist`, `album` (NULL for every existing row, which are all photos and videos).
+ *   No re-index is forced: the sync that runs on every app resume compares each scanned item with its row, sees the
+ *   new favourite flag differ and rewrites just those rows; audio rows are simply added.
+ * - `protected_bucket` (albums the user protected) and `protection_setting` (the "Protect favourites" switch; no row
+ *   means on).
+ * - The trigger that refuses to stage protected items ([MediaSql.REFUSE_PROTECTED_STAGING_TRIGGER]). Triggers are not
+ *   part of Room's exported schema, so AppDatabase also creates it on open.
+ * Statements copied from the exported v8 schema and checked against it by Migration7To8Test.
+ */
+object Migration7To8 : Migration(7, 8) {
+
+    val statements: List<String> = listOf(
+        "ALTER TABLE `media_item` ADD COLUMN `is_favorite` INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE `media_item` ADD COLUMN `audio_kind` TEXT",
+        "ALTER TABLE `media_item` ADD COLUMN `title` TEXT",
+        "ALTER TABLE `media_item` ADD COLUMN `artist` TEXT",
+        "ALTER TABLE `media_item` ADD COLUMN `album` TEXT",
+        "CREATE TABLE IF NOT EXISTS `protected_bucket` (`bucket_id` INTEGER NOT NULL, `bucket_name` TEXT, " +
+            "`added_at_millis` INTEGER NOT NULL, PRIMARY KEY(`bucket_id`))",
+        "CREATE TABLE IF NOT EXISTS `protection_setting` (`id` INTEGER NOT NULL, `protect_favorites` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        MediaSql.REFUSE_PROTECTED_STAGING_TRIGGER,
+    )
+
+    override fun migrate(db: SupportSQLiteDatabase) = statements.forEach(db::execSQL)
+
+    override fun migrate(connection: SQLiteConnection) = statements.forEach(connection::execSQL)
+}

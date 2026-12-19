@@ -5,6 +5,7 @@ import androidx.sqlite.db.SimpleSQLiteQuery
 import app.slidetodelete.data.db.AppDatabase
 import app.slidetodelete.data.db.KeepDecisionEntity
 import app.slidetodelete.data.db.StagedDeletionEntity
+import app.slidetodelete.data.protect.StageOutcome
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -53,15 +54,20 @@ class SmartCleanupRepository @Inject constructor(
         return card.setKey
     }
 
-    /** Stages [ids] for deletion (un-keeping them first). Already staged items keep their row. */
-    suspend fun stage(ids: Collection<Long>, card: SmartCard): Int = db.withTransaction {
+    /**
+     * Stages [ids] for deletion (un-keeping them first). Already staged items keep their row. Protected items are
+     * skipped (and counted); smart cleanup never pre-selects them, but a user can tick one inside a group.
+     */
+    suspend fun stage(ids: Collection<Long>, card: SmartCard): StageOutcome = db.withTransaction {
         val now = clock.millis()
         val present = present(ids)
-        present.chunked(CHUNK).forEach { chunk ->
+        val protectedIds = present.chunked(CHUNK).flatMapTo(HashSet()) { browseDao.protectedIds(it) }
+        val allowed = present.filter { it !in protectedIds }
+        allowed.chunked(CHUNK).forEach { chunk ->
             browseDao.deleteKeeps(chunk)
             browseDao.insertStagedIfAbsent(chunk.map { StagedDeletionEntity(it, now, sourceKey(card)) })
         }
-        present.size
+        StageOutcome(allowed.size, protectedIds.size)
     }
 
     /** Marks [ids] as kept (un-staging them first). */

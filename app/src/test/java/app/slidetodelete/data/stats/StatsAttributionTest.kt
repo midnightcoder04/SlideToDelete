@@ -20,6 +20,9 @@ class StatsAttributionTest {
         assertEquals(FreedSource.SMART_CLEANUP, FreedSource.fromDeckKey(SmartCleanupRepository.sourceKey(SmartCard.DUPLICATES)))
         assertEquals(FreedSource.BROWSER, FreedSource.fromDeckKey(BrowseRepository.SOURCE_KEY))
         assertEquals(FreedSource.STORAGE_MAP, FreedSource.fromDeckKey(StorageMapRepository.SOURCE_KEY))
+        // The Audio screen stages with the audio deck's key, so both count as audio cleanup.
+        assertEquals(FreedSource.AUDIO, FreedSource.fromDeckKey(FreedSource.AUDIO_KEY))
+        assertEquals(FreedSource.AUDIO_KEY, app.slidetodelete.data.swipe.DeckId.Audio.key)
     }
 
     @Test fun deckKeysCountAsSwipe() {

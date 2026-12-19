@@ -75,6 +75,10 @@ class SwipeViewModel @Inject constructor(
         .map { !it }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    /** Audio cards start playing by themselves only with "Autoplay audio" on (off by default). */
+    val autoplayAudio: StateFlow<Boolean> = preferences.autoplayAudio
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     fun onGestureHintDismissed() {
         viewModelScope.launch { preferences.setSwipeHintSeen() }
     }

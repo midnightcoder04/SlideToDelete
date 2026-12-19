@@ -47,8 +47,10 @@ class Migration6To7Test {
         Migration6To7.migrate(migrated.connection)
 
         assertEquals(listOf(7_000L, 5_000L, 3_000L), migrated.longs("SELECT effective_date_millis FROM media_item ORDER BY id"))
-        val newest = DeckQueryBuilder.queue(DeckDefinition(DeckId.All, MediaFilter(), DeckOrder.NEWEST), 0, 10)
         assertEquals(listOf(1L, 2L, 3L), before)
+        // The deck queue reads v8 tables (protection) since schema v8, so it runs after the next migration too.
+        Migration7To8.migrate(migrated.connection)
+        val newest = DeckQueryBuilder.queue(DeckDefinition(DeckId.All, MediaFilter(), DeckOrder.NEWEST), 0, 10)
         assertEquals(listOf(3L), migrated.longs(newest)) // 1 is staged and 2 kept: the queue hides them
         assertEquals(listOf(1L, 2L, 3L), migrated.longs("SELECT m.id FROM media_item m ORDER BY ${MediaSql.EFFECTIVE_DATE} DESC, m.id DESC"))
         assertEquals(listOf(11L, 100L, 100L), migrated.longs("SELECT size_bytes FROM media_item ORDER BY id"))

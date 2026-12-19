@@ -91,6 +91,7 @@ import app.slidetodelete.data.media.MediaItem
 import app.slidetodelete.data.swipe.DeckId
 import app.slidetodelete.data.swipe.DeckOrder
 import app.slidetodelete.feature.swipe.FullScreenViewer
+import app.slidetodelete.ui.components.stagedMessage
 import app.slidetodelete.navigation.HideNavigationChrome
 import app.slidetodelete.ui.components.AppInsets
 import app.slidetodelete.ui.components.BackButton
@@ -138,8 +139,8 @@ fun BrowseRoute(
                 }
                 is BrowseEvent.Staged -> launch {
                     val result = snackbar.showSnackbar(
-                        message = resources.getQuantityString(R.plurals.browse_staged_done, event.count, count(event.count)),
-                        actionLabel = resources.getString(R.string.review_banner_action).takeIf { event.count > 0 },
+                        message = stagedMessage(resources, R.plurals.browse_staged_done, event.outcome),
+                        actionLabel = resources.getString(R.string.review_banner_action).takeIf { event.outcome.staged > 0 },
                         duration = SnackbarDuration.Long,
                     )
                     if (result == SnackbarResult.ActionPerformed) review()

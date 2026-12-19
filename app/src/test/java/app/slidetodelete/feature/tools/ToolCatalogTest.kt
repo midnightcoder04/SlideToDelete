@@ -17,6 +17,11 @@ class ToolCatalogTest {
         assertTrue(AppRoute.StorageMap in routes)
     }
 
+    @Test fun audioToolAsksForAudioAccessOnlyWhenOpened() {
+        assertEquals(app.slidetodelete.data.access.AccessTier.AUDIO, Tool.AUDIO.requiredTier)
+        assertEquals(AppRoute.Audio, Tool.AUDIO.route)
+    }
+
     @Test fun trashAndFoldersStayReachableFromTools() {
         val routes = ToolLink.entries.map { it.route }
         assertTrue(AppRoute.Trash in routes)

@@ -8,8 +8,11 @@ data class SqlQuery(val sql: String, val args: List<Any>)
 /**
  * Builds the raw queries behind a deck. All queries alias `media_item` as `m`.
  *
- * "Undecided" means not kept (anywhere) and not staged. "Remaining" additionally excludes items the
- * user skipped with LATER in the deck's current session; that is what the swipe queue shows.
+ * "Undecided" means not kept (anywhere), not staged and not protected (a favourite or in a protected album, see
+ * [MediaSql.IS_PROTECTED]). "Remaining" additionally excludes items the user skipped with LATER in the deck's current
+ * session; that is what the swipe queue shows. Decks never offer protected items; the browser lists them.
+ *
+ * A filter without types means photos and videos ([MediaSql.IS_VISUAL]); audio is only matched when asked for by type.
  */
 object DeckQueryBuilder {
 
@@ -49,9 +52,12 @@ object DeckQueryBuilder {
     // ids (well below 2^32) and k < 2^31, so the product fits in a signed 64-bit integer.
     private const val RANDOM_ORDER = "((m.id * ?) % 2147483647), m.id"
 
+    /** Not kept and not staged: undecided apart from protection. */
+    private const val UNDECIDED = "$NOT_KEPT AND $NOT_STAGED AND ${MediaSql.NOT_PROTECTED}"
+
     /**
-     * WHERE fragment (without the keyword) for [filter]; "1" when it matches everything. Clauses appear in a
-     * fixed order and [SqlQuery.args] follow their placeholders left to right.
+     * WHERE fragment (without the keyword) for [filter]. Clauses appear in a fixed order and [SqlQuery.args] follow
+     * their placeholders left to right. Without [MediaFilter.types] it matches photos and videos only, never audio.
      */
     fun filterClause(filter: MediaFilter): SqlQuery {
         val parts = mutableListOf<String>()
@@ -66,6 +72,8 @@ object DeckQueryBuilder {
             val sorted = filter.types.sortedBy { it.ordinal }
             parts += "m.media_type IN (${placeholders(sorted.size)})"
             args.addAll(sorted.map { it.name })
+        } else {
+            parts += MediaSql.IS_VISUAL
         }
         if (filter.bucketIds.isNotEmpty()) {
             val sorted = filter.bucketIds.sorted()
@@ -94,7 +102,7 @@ object DeckQueryBuilder {
         bound("EXISTS (SELECT 1 FROM smart_set_member x WHERE x.set_key = ? AND x.media_id = m.id)", filter.smartSetKey)
         if (filter.excludeKept) parts += NOT_KEPT
         if (filter.excludeStaged) parts += NOT_STAGED
-        return SqlQuery(if (parts.isEmpty()) "1" else parts.joinToString(" AND "), args)
+        return SqlQuery(parts.joinToString(" AND "), args)
     }
 
     fun orderClause(order: DeckOrder, randomSeed: Long): SqlQuery = when (order) {
@@ -127,7 +135,7 @@ object DeckQueryBuilder {
         val where = filterClause(deck.filter)
         val order = orderClause(deck.order, randomSeed)
         return SqlQuery(
-            "SELECT m.* FROM media_item m WHERE ${where.sql} AND $NOT_KEPT AND $NOT_STAGED AND $NOT_LATER " +
+            "SELECT m.* FROM media_item m WHERE ${where.sql} AND $UNDECIDED AND $NOT_LATER " +
                 "ORDER BY ${order.sql} LIMIT ?",
             where.args + deck.id.key + order.args + limit,
         )
@@ -135,15 +143,15 @@ object DeckQueryBuilder {
 
     /**
      * One row: item_count/total_bytes over the whole deck, undecided_count/undecided_bytes (not kept, not
-     * staged) and remaining_count (also not skipped in this session).
+     * staged, not protected) and remaining_count (also not skipped in this session).
      */
     fun stats(deck: DeckDefinition): SqlQuery {
         val where = filterClause(deck.filter)
         return SqlQuery(
             "SELECT COUNT(*) AS item_count, COALESCE(SUM(m.size_bytes), 0) AS total_bytes, " +
-                "COALESCE(SUM(CASE WHEN $NOT_KEPT AND $NOT_STAGED THEN 1 ELSE 0 END), 0) AS undecided_count, " +
-                "COALESCE(SUM(CASE WHEN $NOT_KEPT AND $NOT_STAGED THEN m.size_bytes ELSE 0 END), 0) AS undecided_bytes, " +
-                "COALESCE(SUM(CASE WHEN $NOT_KEPT AND $NOT_STAGED AND $NOT_LATER THEN 1 ELSE 0 END), 0) AS remaining_count " +
+                "COALESCE(SUM(CASE WHEN $UNDECIDED THEN 1 ELSE 0 END), 0) AS undecided_count, " +
+                "COALESCE(SUM(CASE WHEN $UNDECIDED THEN m.size_bytes ELSE 0 END), 0) AS undecided_bytes, " +
+                "COALESCE(SUM(CASE WHEN $UNDECIDED AND $NOT_LATER THEN 1 ELSE 0 END), 0) AS remaining_count " +
                 "FROM media_item m WHERE ${where.sql}",
             listOf<Any>(deck.id.key) + where.args,
         )

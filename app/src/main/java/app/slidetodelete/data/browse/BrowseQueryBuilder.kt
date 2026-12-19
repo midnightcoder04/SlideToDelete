@@ -1,5 +1,6 @@
 package app.slidetodelete.data.browse
 
+import app.slidetodelete.data.db.MediaSql
 import app.slidetodelete.data.swipe.DeckOrder
 import app.slidetodelete.data.swipe.DeckQueryBuilder
 import app.slidetodelete.data.swipe.MediaFilter
@@ -7,7 +8,8 @@ import app.slidetodelete.data.swipe.SqlQuery
 
 /**
  * Raw queries behind the browser. The WHERE and ORDER BY parts come from [DeckQueryBuilder], so the browser,
- * its "swipe this filter" deck and saved-filter decks always agree on what a filter matches.
+ * its "swipe this filter" deck and saved-filter decks always agree on what a filter matches. The browser lists
+ * protected items (with a flag for the shield badge); only staging refuses them.
  */
 object BrowseQueryBuilder {
 
@@ -22,7 +24,8 @@ object BrowseQueryBuilder {
         val where = DeckQueryBuilder.filterClause(filter)
         val sort = DeckQueryBuilder.orderClause(order, randomSeed = 0)
         return SqlQuery(
-            "SELECT m.*, $IS_KEPT AS is_kept, $IS_STAGED AS is_staged FROM media_item m WHERE ${where.sql} ORDER BY ${sort.sql}",
+            "SELECT m.*, $IS_KEPT AS is_kept, $IS_STAGED AS is_staged, ${MediaSql.IS_PROTECTED} AS is_protected " +
+                "FROM media_item m WHERE ${where.sql} ORDER BY ${sort.sql}",
             where.args + sort.args,
         )
     }

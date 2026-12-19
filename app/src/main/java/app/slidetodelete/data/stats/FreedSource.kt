@@ -16,6 +16,9 @@ enum class FreedSource {
     STORAGE_MAP,
     COMPRESSION,
     FILES,
+
+    /** The Audio screen and the audio swipe deck (both stage with [AUDIO_KEY]). Added with audio cleanup. */
+    AUDIO,
     ;
 
     companion object {
@@ -25,11 +28,15 @@ enum class FreedSource {
         /** Source tag the storage map writes on staged rows (StorageMapRepository.SOURCE_KEY). */
         const val MAP_KEY = "map"
 
+        /** deck_key of audio staged from the Audio screen; also the key of the audio swipe deck (DeckId.Audio). */
+        const val AUDIO_KEY = "audio"
+
         /** Attribution of a staged media row by its `deck_key`. Anything else is a swipe deck key. */
         fun fromDeckKey(deckKey: String?): FreedSource = when {
             deckKey == null -> SWIPE
             deckKey == BROWSE_KEY -> BROWSER
             deckKey == MAP_KEY -> STORAGE_MAP
+            deckKey == AUDIO_KEY -> AUDIO
             deckKey.startsWith(SmartCleanupRepository.SOURCE_PREFIX) -> SMART_CLEANUP
             else -> SWIPE
         }

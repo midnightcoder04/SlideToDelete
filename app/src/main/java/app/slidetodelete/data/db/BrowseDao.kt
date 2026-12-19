@@ -18,6 +18,8 @@ data class BrowseRow(
     @Embedded val media: MediaEntity,
     @ColumnInfo(name = "is_kept") val isKept: Boolean,
     @ColumnInfo(name = "is_staged") val isStaged: Boolean,
+    /** A favourite (while protected) or in a protected album: shown with a shield, never staged. */
+    @ColumnInfo(name = "is_protected") val isProtected: Boolean = false,
 )
 
 /** Count and total size of everything matching a browser filter. */
@@ -35,7 +37,12 @@ interface BrowseDao {
 
     // --- Browsing --------------------------------------------------------------------------------
 
-    @RawQuery(observedEntities = [MediaEntity::class, KeepDecisionEntity::class, StagedDeletionEntity::class])
+    @RawQuery(
+        observedEntities = [
+            MediaEntity::class, KeepDecisionEntity::class, StagedDeletionEntity::class, ProtectedBucketEntity::class,
+            ProtectionSettingEntity::class,
+        ],
+    )
     fun pagingSource(query: SupportSQLiteQuery): PagingSource<Int, BrowseRow>
 
     @RawQuery(observedEntities = [MediaEntity::class, KeepDecisionEntity::class, StagedDeletionEntity::class])
@@ -49,7 +56,11 @@ interface BrowseDao {
 
     // --- Bulk decisions --------------------------------------------------------------------------
 
-    /** Keeps an existing staged row (and its original deck and time) when the item is already staged. */
+    /**
+     * Keeps an existing staged row (and its original deck and time) when the item is already staged. Rows of protected
+     * items are dropped by the database itself (MediaSql.REFUSE_PROTECTED_STAGING_TRIGGER); callers that report counts
+     * use [protectedIds] first.
+     */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertStagedIfAbsent(rows: List<StagedDeletionEntity>)
 
@@ -61,6 +72,10 @@ interface BrowseDao {
 
     @Query("DELETE FROM keep_decision WHERE media_id IN (:ids)")
     suspend fun deleteKeeps(ids: List<Long>)
+
+    /** Of [ids], the ones protected now (staging skips them and says how many). */
+    @Query("SELECT m.id FROM media_item m WHERE m.id IN (:ids) AND ${MediaSql.IS_PROTECTED}")
+    suspend fun protectedIds(ids: List<Long>): List<Long>
 
     /** Of [ids], the ones still in the index (bulk actions never create rows for items that are gone). */
     @Query("SELECT id FROM media_item WHERE id IN (:ids)")

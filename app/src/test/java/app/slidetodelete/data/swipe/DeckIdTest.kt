@@ -22,6 +22,8 @@ class DeckIdTest {
         assertEquals("videos", DeckId.Videos.key)
         assertEquals("largest", DeckId.Largest.key)
         assertEquals("random", DeckId.Random.key)
+        assertEquals("audio", DeckId.Audio.key)
+        assertEquals(DeckId.Audio, DeckId.parse("audio"))
         assertEquals("folder:42", DeckId.Folder(42).key)
         assertEquals("month:2024-05", DeckId.Month(2024, 5).key)
         assertEquals("custom:x", DeckId.Custom("x").key)

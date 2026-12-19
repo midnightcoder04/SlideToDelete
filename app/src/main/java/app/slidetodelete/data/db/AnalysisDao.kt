@@ -42,6 +42,8 @@ data class SmartRow(
     @ColumnInfo(name = "is_recording") val isRecording: Boolean,
     @ColumnInfo(name = "is_kept") val isKept: Boolean,
     @ColumnInfo(name = "is_staged") val isStaged: Boolean,
+    /** Favourite (while protected) or in a protected album: never listed, never pre-selected in a group. */
+    @ColumnInfo(name = "is_protected") val isProtected: Boolean = false,
 )
 
 /** Analysis cache, smart-cleanup reads and the id-set table. Never touches user files. */
@@ -63,6 +65,7 @@ interface AnalysisDao {
     @RawQuery(
         observedEntities = [
             MediaEntity::class, MediaAnalysisEntity::class, KeepDecisionEntity::class, StagedDeletionEntity::class,
+            ProtectedBucketEntity::class, ProtectionSettingEntity::class,
         ],
     )
     fun observeSmartRows(query: SupportSQLiteQuery): Flow<List<SmartRow>>

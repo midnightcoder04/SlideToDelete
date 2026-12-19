@@ -1004,4 +1004,102 @@
     <!-- Round 2: tools screens -->
     <string name="compress_saved_label">Space saved by compression</string>
     <string name="files_remove_folders_note">Empty folders are removed right away. They hold no files, so nothing is lost.</string>
+
+    <!-- Phase C: protection -->
+    <string name="protected_badge">Protected</string>
+    <string name="protected_item_message">This item is protected (a favourite or in a protected album), so it can\'t be staged for deletion.</string>
+    <!-- %1$s staged message, %2$s skipped message -->
+    <string name="protected_staged_with_skips">%1$s. %2$s</string>
+    <plurals name="protected_skipped">
+        <item quantity="one">%1$s protected item skipped.</item>
+        <item quantity="other">%1$s protected items skipped.</item>
+    </plurals>
+    <plurals name="protected_none_staged">
+        <item quantity="one">Not staged: %1$s item is protected (a favourite or in a protected album).</item>
+        <item quantity="other">Nothing staged: all %1$s items are protected (favourites or in protected albums).</item>
+    </plurals>
+    <plurals name="protected_unstaged">
+        <item quantity="one">%1$s staged item from it was taken out of Review.</item>
+        <item quantity="other">%1$s staged items from it were taken out of Review.</item>
+    </plurals>
+    <string name="settings_section_protection">Protection</string>
+    <string name="settings_protection_body">Protected photos, videos and audio are never suggested for cleanup or compression and can\'t be staged for deletion. They still show in Browse with a shield.</string>
+    <string name="settings_protect_favorites">Protect favourites</string>
+    <string name="settings_protect_favorites_body">Items you starred as favourites in your gallery or music app.</string>
+    <string name="settings_protected_albums">Protected albums</string>
+    <string name="settings_protected_albums_none">No protected albums. Add one here, or long-press a folder in Folders.</string>
+    <string name="settings_protected_albums_add">Add album</string>
+    <string name="settings_protected_albums_pick">Protect an album</string>
+    <string name="settings_protected_albums_remove">Remove</string>
+    <!-- %1$s album name -->
+    <string name="settings_protected_albums_remove_description">Stop protecting %1$s</string>
+    <string name="folders_protect">Protect album</string>
+    <string name="folders_unprotect">Stop protecting</string>
+    <!-- %1$s folder name -->
+    <string name="folders_more">More options for %1$s</string>
+    <!-- %1$s folder name -->
+    <string name="folders_protected_done">%1$s is protected.</string>
+    <!-- %1$s folder name -->
+    <string name="folders_unprotected_done">%1$s is no longer protected.</string>
+
+    <!-- Phase C: audio -->
+    <string name="feature_audio_title">Audio</string>
+    <string name="feature_audio_body">Music, voice notes, recordings and other audio taking up space.</string>
+    <string name="audio_title">Audio</string>
+    <string name="audio_access_title">Allow access to audio</string>
+    <string name="audio_access_body">To find music, recordings and voice notes that take up space, SlideToDelete needs to see your audio files. Photos and videos work without it.</string>
+    <string name="audio_access_body_settings">Audio access was declined. You can allow it in the app\'s settings page under Permissions.</string>
+    <string name="audio_access_allow">Allow</string>
+    <string name="audio_access_open_settings">Open settings</string>
+    <string name="audio_loading">Looking for audio files…</string>
+    <string name="audio_empty_title">No audio files</string>
+    <string name="audio_empty_body">There is no music, recording or voice note on this phone that SlideToDelete can see.</string>
+    <string name="audio_list_empty">Nothing here with this filter.</string>
+    <string name="audio_all">All audio</string>
+    <string name="audio_show_all">Show all</string>
+    <!-- %1$s sort order -->
+    <string name="audio_sorted_by">Sorted by %1$s</string>
+    <string name="audio_sort">Sort</string>
+    <string name="audio_sort_size">size</string>
+    <string name="audio_sort_date">date</string>
+    <string name="audio_sort_duration">length</string>
+    <string name="audio_sort_name">name</string>
+    <string name="audio_all_folders">All folders</string>
+    <!-- %1$s folder name, %2$s item count -->
+    <string name="audio_folder_option">%1$s (%2$s)</string>
+    <string name="audio_swipe">Swipe through audio</string>
+    <string name="audio_kind_music">Music</string>
+    <string name="audio_kind_recordings">Recordings</string>
+    <string name="audio_kind_chat">Chat audio</string>
+    <string name="audio_kind_podcasts">Podcasts and audiobooks</string>
+    <string name="audio_kind_tones">Ringtones and alarms</string>
+    <string name="audio_kind_other">Other audio</string>
+    <string name="audio_kind_duplicates">Duplicates</string>
+    <string name="audio_duplicates_body">Identical files. One copy of each stays (a protected copy if there is one); the others can be selected.</string>
+    <string name="audio_duplicates_not_scanned">Duplicates are found by the same byte-for-byte check as duplicate photos. It has not run over your audio yet.</string>
+    <string name="audio_duplicates_scan">Find duplicates</string>
+    <string name="audio_duplicates_scan_started">Checking for duplicates in the background.</string>
+    <!-- %1$s item count -->
+    <string name="audio_duplicates_select_extras">Select the extra copies (%1$s)</string>
+    <string name="audio_clear_selection">Clear selection</string>
+    <!-- %1$s item count, %2$s size -->
+    <string name="audio_stage_selected">Stage %1$s for deletion · %2$s</string>
+    <plurals name="audio_staged_done">
+        <item quantity="one">%1$s audio file staged for deletion</item>
+        <item quantity="other">%1$s audio files staged for deletion</item>
+    </plurals>
+    <!-- %1$s title -->
+    <string name="audio_play">Play %1$s</string>
+    <!-- %1$s title -->
+    <string name="audio_pause">Pause %1$s</string>
+    <string name="audio_seek">Playback position</string>
+    <string name="audio_tap_to_play">Tap to play</string>
+    <string name="deck_audio">Audio</string>
+    <string name="deck_audio_body">Every audio file, largest first</string>
+    <string name="home_media_audio">Audio</string>
+    <string name="review_audio_header">Audio</string>
+    <string name="stats_source_audio">Audio</string>
+    <string name="settings_section_audio">Audio</string>
+    <string name="settings_autoplay_audio">Autoplay audio</string>
+    <string name="settings_autoplay_audio_body">Start playing each card of the audio swipe deck by itself. When off, audio plays only when you tap play.</string>
 </resources>

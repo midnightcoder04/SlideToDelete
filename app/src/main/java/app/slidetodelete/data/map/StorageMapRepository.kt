@@ -21,6 +21,7 @@ import app.slidetodelete.data.files.DownloadClassifier
 import app.slidetodelete.data.files.FileEntry
 import app.slidetodelete.data.files.FilesRepository
 import app.slidetodelete.data.media.MediaType
+import app.slidetodelete.data.protect.StageOutcome
 import app.slidetodelete.data.storage.DeviceStorageRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -232,7 +233,12 @@ class StorageMapRepository @Inject constructor(
     private suspend fun mediaFiles(): List<MediaFileRow> = db.mediaDao().getAll().map { m ->
         val folder = m.relativePath?.trim('/').orEmpty()
         val path = IncrementalScanner.join(folder, m.displayName)
-        MediaFileRow(m.id, MapFile(path, m.sizeBytes, if (m.mediaType == MediaType.VIDEO) FileKind.VIDEO else FileKind.IMAGE, FileRef.Media(m.id)))
+        val kind = when (m.mediaType) {
+            MediaType.IMAGE -> FileKind.IMAGE
+            MediaType.VIDEO -> FileKind.VIDEO
+            MediaType.AUDIO -> FileKind.AUDIO
+        }
+        MediaFileRow(m.id, MapFile(path, m.sizeBytes, kind, FileRef.Media(m.id)))
     }
 
     private suspend fun totals(mappedBytes: Long): StorageTotals {
@@ -262,18 +268,27 @@ class StorageMapRepository @Inject constructor(
         is FileRef.Document -> !DownloadClassifier.isPhotoOrVideo(file.name, ref.mime) && !inTrash(file.path)
     }
 
-    /** Stages [files] for deletion through the existing staging tables. Returns how many were staged. */
-    suspend fun stage(files: List<MapFile>): Int {
+    /**
+     * Stages [files] for deletion through the existing staging tables. Protected media (favourites, protected albums)
+     * is skipped and counted.
+     */
+    suspend fun stage(files: List<MapFile>): StageOutcome {
         val ok = files.filter(::stageable)
         val mediaIds = ok.mapNotNull { (it.ref as? FileRef.Media)?.id }.distinct()
+        var protectedCount = 0
+        var mediaStaged = 0
         if (mediaIds.isNotEmpty()) {
             val now = clock.millis()
             val browseDao = db.browseDao()
             db.withTransaction {
                 mediaIds.chunked(CHUNK).forEach { chunk ->
                     val present = browseDao.indexedIds(chunk)
-                    browseDao.deleteKeeps(present)
-                    browseDao.insertStagedIfAbsent(present.map { StagedDeletionEntity(it, now, SOURCE_KEY) })
+                    val protectedIds = browseDao.protectedIds(present).toSet()
+                    val allowed = present.filter { it !in protectedIds }
+                    protectedCount += protectedIds.size
+                    mediaStaged += allowed.size
+                    browseDao.deleteKeeps(allowed)
+                    browseDao.insertStagedIfAbsent(allowed.map { StagedDeletionEntity(it, now, SOURCE_KEY) })
                 }
             }
         }
@@ -305,7 +320,7 @@ class StorageMapRepository @Inject constructor(
             }
         }
         if (entries.isNotEmpty()) filesRepository.stage(entries, SOURCE_KEY)
-        return mediaIds.size + entries.size
+        return StageOutcome(mediaStaged + entries.size, protectedCount)
     }
 
     private fun inTrash(path: String) = path.split('/').any { it.equals(APP_TRASH_DIR_NAME, ignoreCase = true) }

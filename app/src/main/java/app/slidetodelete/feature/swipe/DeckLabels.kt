@@ -18,6 +18,7 @@ fun deckTitle(deckId: DeckId, label: String? = null): String = when (deckId) {
     DeckId.Videos -> stringResource(R.string.deck_videos)
     DeckId.Largest -> stringResource(R.string.deck_largest)
     DeckId.Random -> stringResource(R.string.deck_random)
+    DeckId.Audio -> stringResource(R.string.deck_audio)
     is DeckId.Folder -> label?.takeIf { it.isNotBlank() } ?: stringResource(R.string.home_folder_unknown)
     is DeckId.Month -> formatMonth(YearMonth.of(deckId.year, deckId.month))
     // Unsaved "swipe this filter" decks have no name of their own.
@@ -33,6 +34,7 @@ fun deckDescription(deckId: DeckId): String? = when (deckId) {
     DeckId.Videos -> stringResource(R.string.deck_videos_body)
     DeckId.Largest -> stringResource(R.string.deck_largest_body)
     DeckId.Random -> stringResource(R.string.deck_random_body)
+    DeckId.Audio -> stringResource(R.string.deck_audio_body)
     else -> null
 }
 

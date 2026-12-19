@@ -11,7 +11,7 @@ import org.junit.Test
 
 class SuggestionsTest {
 
-    private val db = SchemaDb(7)
+    private val db = SchemaDb(8)
 
     @After fun tearDown() = db.close()
 

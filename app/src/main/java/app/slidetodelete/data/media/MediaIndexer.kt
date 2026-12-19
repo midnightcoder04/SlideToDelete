@@ -38,7 +38,8 @@ class MediaIndexer @Inject constructor(
         if (!access.hasMediaAccess()) return@withContext IndexResult.NoAccess
 
         onProgress(IndexProgress(IndexProgress.Phase.SCANNING, 0, 0))
-        val scanned = source.scanAll { done, total ->
+        // Audio joins the index only once its own permission is granted; revoking it drops audio rows on the next sync.
+        val scanned = source.scanAll(includeAudio = access.hasAudioAccess()) { done, total ->
             onProgress(IndexProgress(IndexProgress.Phase.SCANNING, done, total))
         }
         ensureActive()

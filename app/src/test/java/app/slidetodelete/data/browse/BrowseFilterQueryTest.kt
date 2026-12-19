@@ -23,7 +23,7 @@ import java.time.ZoneOffset
  */
 class BrowseFilterQueryTest {
 
-    private val db = SchemaDb(7)
+    private val db = SchemaDb(8)
     private val zone = ZoneOffset.UTC
     private val now = Instant.parse("2025-06-15T12:00:00Z")
 
@@ -190,9 +190,9 @@ class BrowseFilterQueryTest {
         assertEquals(listOf(1L, 3L, 4L), matching(FilterSpec(hideStaged = true)))
         assertEquals(listOf(3L, 4L), matching(FilterSpec(hideKept = true, hideStaged = true)))
 
-        // The grid query flags them for badges.
+        // The grid query flags them for badges (is_kept, is_staged; is_protected follows since schema v8).
         val flags = db.query(BrowseQueryBuilder.rows(MediaFilter(), DeckOrder.NAME)) {
-            Triple(getLong(0), getLong(getColumnCount() - 2), getLong(getColumnCount() - 1))
+            Triple(getLong(0), getLong(getColumnCount() - 3), getLong(getColumnCount() - 2))
         }
         assertEquals(listOf(Triple(1L, 1L, 0L), Triple(2L, 0L, 1L), Triple(3L, 0L, 0L), Triple(4L, 0L, 0L)), flags)
     }

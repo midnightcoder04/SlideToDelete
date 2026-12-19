@@ -258,6 +258,7 @@ private fun StorageHero(storage: DeviceStorage?, media: MediaBreakdown, onStart:
                         segments = listOf(
                             RingSegment(shares.photos, colors.primary),
                             RingSegment(shares.videos, colors.tertiary),
+                            RingSegment(shares.audio, colors.secondary),
                             RingSegment(shares.other, colors.outline),
                         ),
                         trackColor = colors.surfaceContainerHighest,
@@ -307,10 +308,13 @@ private fun StorageHero(storage: DeviceStorage?, media: MediaBreakdown, onStart:
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 LegendRow(colors.primary, stringResource(R.string.home_media_photos), media.photos.bytes, media.photos.count)
                 LegendRow(colors.tertiary, stringResource(R.string.home_media_videos), media.videos.bytes, media.videos.count)
+                if (media.audio.count > 0) {
+                    LegendRow(colors.secondary, stringResource(R.string.home_media_audio), media.audio.bytes, media.audio.count)
+                }
                 LegendRow(
                     colors.outline,
                     stringResource(R.string.home_legend_other),
-                    (storage.usedBytes - media.totalBytes).coerceAtLeast(0L),
+                    (storage.usedBytes - media.totalBytes - media.audio.bytes).coerceAtLeast(0L),
                     null,
                 )
             }

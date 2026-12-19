@@ -8,8 +8,8 @@ package app.slidetodelete.data.reset
  * - `file_trash`: the records of files in the app-managed trash. Without them those files could no longer be
  *   restored from the Trash screen and the 30-day purge would lose track of them, so they stay restorable and keep
  *   their original expiry. Emptying that trash is a separate, explicit action on the Trash screen.
- * - `media_permission_requested`: mirrors what Android already knows (the dialog was shown), needed to tell
- *   "never asked" from "permanently denied".
+ * - `media_permission_requested` and `audio_permission_requested`: mirror what Android already knows (the dialog
+ *   was shown), needed to tell "never asked" from "permanently denied".
  * Permissions and folder access granted in Android settings are not app data and stay as they are.
  */
 object ResetScope {
@@ -28,11 +28,13 @@ object ResetScope {
         "compress_job",
         "freed_event",
         "trash_credit",
+        "protected_bucket",
+        "protection_setting",
     )
 
     val TABLES_KEPT: Set<String> = setOf("file_trash")
 
-    val PREFERENCES_KEPT: Set<String> = setOf("media_permission_requested")
+    val PREFERENCES_KEPT: Set<String> = setOf("media_permission_requested", "audio_permission_requested")
 
     /** The statements the reset runs, in one transaction. */
     val statements: List<String> = TABLES_CLEARED.map { "DELETE FROM `$it`" }

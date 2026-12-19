@@ -13,6 +13,10 @@ collect data. The developer receives no data from the app.
 - **Photos and videos** (through Android's MediaStore) to show what uses space, build swipe decks, filters and
   smart cleanups (duplicates, similar, blurry and dark photos, screenshots, chat-app media, large and long videos),
   and to compress items you choose.
+- **Audio files** (through Android's MediaStore, only if you allow audio access when you open the Audio screen) to
+  group music, recordings, voice notes, podcasts and ringtones by size and kind, find exact duplicates, play a file
+  so you can decide, and stage the ones you choose for deletion. Declining audio access changes nothing else.
+- **Favourites** (the star you set in your gallery or music app), so favourites can be protected from cleanup.
 - **Files in folders you pick** with the system folder picker (for example Download or a chat app's folder), to find
   APKs, copies, large and old documents, and to size folders in the storage map. Only the folders you pick, and you
   can revoke them in Settings.
@@ -24,7 +28,8 @@ collect data. The developer receives no data from the app.
 
 Everything stays in the app's private storage on your device:
 
-- A database: an index of your photos and videos (names, sizes, dates, folders), analysis results used by smart
+- A database: an index of your photos and videos (names, sizes, dates, folders, favourite flag) and, with audio
+  access, your audio files (also title, artist, album and kind), the albums you protected, analysis results used by smart
   cleanups (content hashes, similarity hashes, sharpness and brightness scores), your decisions (items staged for
   deletion, items marked keep, swipe history, saved filters), the compression queue, records of files in the app's
   trash, and a log of how much space was freed and how (for the stats screen).
@@ -39,7 +44,7 @@ by the developer.
 
 Nothing is deleted while you swipe or select. Items are only removed after you review and confirm them:
 
-- Photos and videos go to Android's system trash by default (Android empties it, usually after 30 days), or are
+- Photos, videos and audio files go to Android's system trash by default (Android empties it, usually after 30 days), or are
   deleted permanently if you turned on "Skip trash". Android shows its own confirmation unless you granted
   "Media management".
 - Other files go to the app's own trash folder (`.SlideToDeleteTrash`) and are deleted automatically 30 days later,
@@ -53,6 +58,7 @@ Reminders and the home-screen widget never delete anything; they only open the a
 | Permission | Why |
 |---|---|
 | `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO` (Android 13+), `READ_EXTERNAL_STORAGE` (Android 11-12) | Read your photos and videos. |
+| `READ_MEDIA_AUDIO` (Android 13+; covered by `READ_EXTERNAL_STORAGE` on Android 11-12) | Read your audio files for the Audio cleanup. Asked only when you open the Audio screen. |
 | `READ_MEDIA_VISUAL_USER_SELECTED` (Android 14+) | Lets you grant access to selected photos only; the app then offers to ask for full access. |
 | `ACCESS_MEDIA_LOCATION` | Read the original, unredacted bytes of a photo or video (`MediaStore.setRequireOriginal`). Used only (1) to compute content hashes so exact duplicates are detected on identical original files, and (2) when you compress an item, to copy its existing metadata, including location, into the smaller copy. Location is never shown, stored separately, or sent anywhere. |
 | `MANAGE_MEDIA` (optional special access) | Lets confirmed trash/delete requests complete without Android's per-batch confirmation dialog. |

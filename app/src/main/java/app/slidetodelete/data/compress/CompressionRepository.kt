@@ -78,7 +78,8 @@ class CompressionRepository @Inject constructor(
     suspend fun enqueue(items: List<MediaItem>, settings: CompressionSettings): Int {
         val busy = dao.observeBusyMediaIds().first().toSet()
         val now = clock.millis()
-        val jobs = items.distinctBy { it.id }.filter { it.id !in busy }.map { item ->
+        // Only photos and videos are ever compressed.
+        val jobs = items.distinctBy { it.id }.filter { it.id !in busy && it.type != MediaType.AUDIO }.map { item ->
             val estimate = CandidateEstimator.estimate(item, settings, hevcAvailable)?.estimatedBytes ?: item.sizeBytes
             CompressJobEntity(
                 mediaId = item.id,

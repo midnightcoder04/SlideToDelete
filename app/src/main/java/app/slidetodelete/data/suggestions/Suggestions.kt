@@ -106,42 +106,50 @@ data class FolderTotalRow(val relativePath: String?, val count: Int, val bytes: 
 
 /**
  * Aggregate queries over the index and the analysis cache. All are single indexed reads; none starts a scan or an
- * analysis. Staged items are left out (they already wait in Review), and so are kept items except inside duplicate
- * groups, mirroring the cleanup hub.
+ * analysis. Only photos and videos count ([MediaSql.IS_VISUAL]). Staged items are left out (they already wait in
+ * Review), and so are kept and protected items except inside duplicate groups, mirroring the cleanup hub.
  */
 object SuggestionQueries {
     private const val NOT_STAGED = "NOT EXISTS (SELECT 1 FROM staged_deletion s WHERE s.media_id = m.id)"
     private const val NOT_KEPT = "NOT EXISTS (SELECT 1 FROM keep_decision k WHERE k.media_id = m.id)"
+    private const val NOT_PROTECTED = MediaSql.NOT_PROTECTED
 
-    /** Rows of exact-duplicate groups: hashes read from original bytes (hash_source = 1) shared by 2+ live items. */
+    /**
+     * Rows of exact-duplicate groups: hashes read from original bytes (hash_source = 1) shared by 2+ live photos or
+     * videos. A protected copy counts as kept (`is_kept`): it is never offered, so the count stays conservative.
+     */
     fun duplicateRows(): SqlQuery = SqlQuery(
         "WITH h AS (SELECT a.full_hash AS hash, m.size_bytes AS size_bytes, " +
-            "EXISTS (SELECT 1 FROM keep_decision k WHERE k.media_id = m.id) AS is_kept " +
+            "(EXISTS (SELECT 1 FROM keep_decision k WHERE k.media_id = m.id) OR ${MediaSql.IS_PROTECTED}) AS is_kept " +
             "FROM media_item m JOIN media_analysis a ON a.media_id = m.id AND a.size_bytes = m.size_bytes " +
             "AND a.date_modified_seconds = m.date_modified_seconds " +
-            "WHERE a.hash_source = 1 AND a.full_hash IS NOT NULL AND $NOT_STAGED) " +
+            "WHERE ${MediaSql.IS_VISUAL} AND a.hash_source = 1 AND a.full_hash IS NOT NULL AND $NOT_STAGED) " +
             "SELECT hash, size_bytes, is_kept FROM h WHERE hash IN (SELECT hash FROM h GROUP BY hash HAVING COUNT(*) > 1)",
         emptyList(),
     )
 
-    /** Count and bytes of screenshots older than [cutoffMillis] (effective date), not kept or staged. */
+    /** Count and bytes of screenshots (images) older than [cutoffMillis] (effective date), not kept, staged or protected. */
     fun oldScreenshots(cutoffMillis: Long): SqlQuery = SqlQuery(
         "SELECT COUNT(*) AS item_count, COALESCE(SUM(m.size_bytes), 0) AS total_bytes FROM media_item m " +
-            "WHERE ${DeckQueryBuilder.kindClause(MediaKind.SCREENSHOT)} AND ${MediaSql.EFFECTIVE_DATE} < ? AND $NOT_KEPT AND $NOT_STAGED",
+            "WHERE ${DeckQueryBuilder.kindClause(MediaKind.SCREENSHOT)} AND ${MediaSql.EFFECTIVE_DATE} < ? AND $NOT_KEPT AND $NOT_STAGED " +
+            "AND $NOT_PROTECTED",
         listOf(cutoffMillis),
     )
 
-    /** Count and bytes of videos of at least [minBytes], not kept or staged. */
+    /** Count and bytes of videos of at least [minBytes], not kept, staged or protected. */
     fun largeVideos(minBytes: Long): SqlQuery = SqlQuery(
         "SELECT COUNT(*) AS item_count, COALESCE(SUM(m.size_bytes), 0) AS total_bytes FROM media_item m " +
-            "WHERE m.media_type = 'VIDEO' AND m.size_bytes >= ? AND $NOT_KEPT AND $NOT_STAGED",
+            "WHERE m.media_type = 'VIDEO' AND m.size_bytes >= ? AND $NOT_KEPT AND $NOT_STAGED AND $NOT_PROTECTED",
         listOf(minBytes),
     )
 
-    /** Per-folder totals of items not kept or staged; classified into chat apps in Kotlin. */
+    /**
+     * Per-folder totals of photos and videos not kept, staged or protected; classified into chat apps in Kotlin.
+     * Chat audio (voice notes) is the Audio screen's business, not this photo-and-video hint.
+     */
     fun folderTotals(): SqlQuery = SqlQuery(
         "SELECT m.relative_path AS relative_path, COUNT(*) AS item_count, COALESCE(SUM(m.size_bytes), 0) AS total_bytes " +
-            "FROM media_item m WHERE $NOT_KEPT AND $NOT_STAGED GROUP BY m.relative_path",
+            "FROM media_item m WHERE ${MediaSql.IS_VISUAL} AND $NOT_KEPT AND $NOT_STAGED AND $NOT_PROTECTED GROUP BY m.relative_path",
         emptyList(),
     )
 }

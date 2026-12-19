@@ -23,6 +23,20 @@ class MediaPermissionsTest {
         shouldShowRationale = rationale?.let { r -> { p: String -> p in r } },
     )
 
+    @Test fun audioPermissionPerVersionAndStatus() {
+        assertArrayEquals(arrayOf(READ_EXTERNAL_STORAGE), MediaPermissions.audioPermissions(32))
+        assertArrayEquals(arrayOf(MediaPermissions.READ_MEDIA_AUDIO), MediaPermissions.audioPermissions(33))
+        fun audio(granted: Set<String>, requested: Boolean, rationale: Set<String>?) = MediaPermissions.resolveAudio(
+            33, { it in granted }, requested, rationale?.let { r -> { p: String -> p in r } },
+        )
+        assertEquals(AccessStatus.GRANTED, audio(setOf(MediaPermissions.READ_MEDIA_AUDIO), false, null))
+        assertEquals(AccessStatus.NOT_REQUESTED, audio(emptySet(), false, emptySet()))
+        assertEquals(AccessStatus.DENIED, audio(emptySet(), true, setOf(MediaPermissions.READ_MEDIA_AUDIO)))
+        assertEquals(AccessStatus.PERMANENTLY_DENIED, audio(emptySet(), true, emptySet()))
+        // Photo and video access never implies audio on 13+.
+        assertEquals(AccessStatus.NOT_REQUESTED, audio(setOf(READ_MEDIA_IMAGES, READ_MEDIA_VIDEO), false, emptySet()))
+    }
+
     @Test fun requestsLegacyPermissionOnAndroid11And12() {
         assertArrayEquals(arrayOf(READ_EXTERNAL_STORAGE, ACCESS_MEDIA_LOCATION), MediaPermissions.permissionsToRequest(30))
         assertArrayEquals(arrayOf(READ_EXTERNAL_STORAGE, ACCESS_MEDIA_LOCATION), MediaPermissions.permissionsToRequest(32))

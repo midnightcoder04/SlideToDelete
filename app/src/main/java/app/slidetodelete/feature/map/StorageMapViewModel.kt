@@ -1,6 +1,7 @@
 package app.slidetodelete.feature.map
 
 import androidx.lifecycle.ViewModel
+import app.slidetodelete.data.protect.StageOutcome
 import androidx.lifecycle.viewModelScope
 import app.slidetodelete.data.map.FileKind
 import app.slidetodelete.data.map.MapFile
@@ -29,7 +30,7 @@ data class TileItem(val key: String, val label: String?, val bytes: Long, val ki
 
 sealed interface MapEvent {
     data class Navigate(val route: Any) : MapEvent
-    data class Staged(val count: Int) : MapEvent
+    data class Staged(val outcome: StageOutcome) : MapEvent
 }
 
 data class MapUiState(
@@ -111,9 +112,9 @@ class StorageMapViewModel @Inject constructor(
     fun stageable(file: MapFile): Boolean = repository.stageable(file)
 
     fun stageSelected() = act {
-        val n = repository.stage(uiState.value.selectedFiles)
+        val outcome = repository.stage(uiState.value.selectedFiles)
         local.update { it.copy(selected = emptySet()) }
-        MapEvent.Staged(n)
+        MapEvent.Staged(outcome)
     }
 
     fun openInBrowse() = act { MapEvent.Navigate(AppRoute.Browse(smartSet = repository.browseSet(uiState.value.path))) }

@@ -38,6 +38,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.slidetodelete.R
+import app.slidetodelete.ui.components.MediaThumbnail
+import app.slidetodelete.data.media.MediaType
 import app.slidetodelete.data.delete.TrashExpiry
 import app.slidetodelete.ui.components.AnimatedSizeText
 import app.slidetodelete.ui.components.AppInsets
@@ -232,9 +234,13 @@ private fun SelectableRow(selected: Boolean, enabled: Boolean, onClick: () -> Un
 @Composable
 private fun TrashRowItem(row: TrashRow, selected: Boolean, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     SelectableRow(selected, enabled, onClick, modifier) {
+        val audio = row.item.type == MediaType.AUDIO
         ThumbnailRow(
             title = row.item.displayName,
-            model = row.item.uri,
+            // Audio has no picture of its own: MediaStore's album-art thumbnail when there is one, else a note icon.
+            model = if (audio) MediaThumbnail(row.item.uri) else row.item.uri,
+            placeholderIcon = if (audio) R.drawable.ic_music_note else R.drawable.ic_folder,
+            placeholderUnderModel = audio,
             subtitle = stringResource(R.string.home_folder_details, formatSize(row.item.sizeBytes), expiryText(row.expiry)),
             trailingContent = { Checkbox(checked = selected, onCheckedChange = null, enabled = enabled) },
         )

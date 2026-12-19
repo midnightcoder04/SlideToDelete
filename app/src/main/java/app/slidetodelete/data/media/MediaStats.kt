@@ -9,8 +9,11 @@ data class TypeSummary(val count: Int, val bytes: Long) {
     }
 }
 
-/** Indexed photos vs videos. */
-data class MediaBreakdown(val photos: TypeSummary, val videos: TypeSummary) {
+/**
+ * Indexed photos vs videos, plus audio (only indexed with audio access). [totalCount] and [totalBytes] are the photo
+ * and video library ("N photos and videos"); audio is reported on its own and has its own segment in the Home ring.
+ */
+data class MediaBreakdown(val photos: TypeSummary, val videos: TypeSummary, val audio: TypeSummary = TypeSummary.Empty) {
     val totalCount: Int get() = photos.count + videos.count
     val totalBytes: Long get() = photos.bytes + videos.bytes
 
@@ -20,7 +23,7 @@ data class MediaBreakdown(val photos: TypeSummary, val videos: TypeSummary) {
         fun from(totals: List<TypeTotal>): MediaBreakdown {
             fun of(type: MediaType) = totals.filter { it.mediaType == type }
                 .fold(TypeSummary.Empty) { acc, t -> TypeSummary(acc.count + t.itemCount, acc.bytes + t.totalBytes) }
-            return MediaBreakdown(photos = of(MediaType.IMAGE), videos = of(MediaType.VIDEO))
+            return MediaBreakdown(photos = of(MediaType.IMAGE), videos = of(MediaType.VIDEO), audio = of(MediaType.AUDIO))
         }
     }
 }
@@ -32,6 +35,7 @@ data class FolderSummary(
     val itemCount: Int,
     val totalBytes: Long,
     val coverUri: String,
+    val isProtected: Boolean = false,
 )
 
 fun FolderTotal.toSummary() = FolderSummary(
@@ -40,4 +44,5 @@ fun FolderTotal.toSummary() = FolderSummary(
     itemCount = itemCount,
     totalBytes = totalBytes,
     coverUri = coverUri,
+    isProtected = isProtected,
 )

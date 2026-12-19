@@ -203,3 +203,9 @@ fun TileBadge(icon: Int, label: String, color: Color, modifier: Modifier = Modif
 private const val INSET_SCALE = 0.14f
 private const val DIM_ALPHA = 0.45f
 private val SELECTED_CORNER = 16.dp
+
+/** The shield on protected items (favourites while "Protect favourites" is on, and items in protected albums). */
+@Composable
+fun ProtectedBadge(modifier: Modifier = Modifier) {
+    TileBadge(R.drawable.ic_shield, stringResource(R.string.protected_badge), MaterialTheme.colorScheme.tertiary, modifier)
+}

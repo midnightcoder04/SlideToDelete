@@ -12,6 +12,7 @@ import app.slidetodelete.data.db.KeepDecisionEntity
 import app.slidetodelete.data.db.StagedDeletionEntity
 import app.slidetodelete.data.db.toModel
 import app.slidetodelete.data.media.MediaItem
+import app.slidetodelete.data.protect.StageOutcome
 import app.slidetodelete.data.swipe.DeckOrder
 import app.slidetodelete.data.swipe.MediaFilter
 import app.slidetodelete.data.swipe.SqlQuery
@@ -64,15 +65,36 @@ class BrowseRepository @Inject constructor(
         is Selection.AllExcept -> selection.resolve(dao.queryIds(BrowseQueryBuilder.matchingIds(filter, order).toRoom()))
     }
 
-    /** Stages the selection for deletion (un-keeping it first). Already staged items keep their row. */
-    suspend fun stage(selection: Selection, filter: MediaFilter, order: DeckOrder): Int = db.withTransaction {
-        val ids = selectedIds(selection, filter, order)
+    /**
+     * Stages the selection for deletion (un-keeping it first). Already staged items keep their row. Protected items
+     * (favourites, protected albums) are skipped and counted in [StageOutcome.protectedSkipped].
+     */
+    suspend fun stage(selection: Selection, filter: MediaFilter, order: DeckOrder): StageOutcome = db.withTransaction {
+        stageIdsLocked(selectedIds(selection, filter, order), SOURCE_KEY)
+    }
+
+    /**
+     * Stages [ids] (items no longer in the index are ignored) under [sourceKey], skipping protected ones. The
+     * database refuses protected rows anyway (MediaSql.REFUSE_PROTECTED_STAGING_TRIGGER); the check here is what
+     * lets the caller say how many were skipped.
+     */
+    suspend fun stageIds(ids: Collection<Long>, sourceKey: String): StageOutcome = db.withTransaction {
+        val wanted = ids.distinct()
+        val present = HashSet<Long>(wanted.size)
+        wanted.chunked(CHUNK).forEach { present.addAll(dao.indexedIds(it)) }
+        stageIdsLocked(wanted.filter { it in present }, sourceKey)
+    }
+
+    private suspend fun stageIdsLocked(ids: List<Long>, sourceKey: String): StageOutcome {
+        val protectedIds = HashSet<Long>()
+        ids.chunked(CHUNK).forEach { protectedIds.addAll(dao.protectedIds(it)) }
+        val allowed = ids.filter { it !in protectedIds }
         val now = clock.millis()
-        ids.chunked(CHUNK).forEach { chunk ->
+        allowed.chunked(CHUNK).forEach { chunk ->
             dao.deleteKeeps(chunk)
-            dao.insertStagedIfAbsent(chunk.map { StagedDeletionEntity(it, now, SOURCE_KEY) })
+            dao.insertStagedIfAbsent(chunk.map { StagedDeletionEntity(it, now, sourceKey) })
         }
-        ids.size
+        return StageOutcome(allowed.size, protectedIds.size)
     }
 
     /** Marks the selection as kept (un-staging it first), hiding it from every swipe deck. */

@@ -26,7 +26,8 @@ enum class MediaKind { PHOTO, VIDEO, SCREENSHOT, SCREEN_RECORDING, ANIMATED }
  * are AND-ed; empty sets and nulls mean "no restriction". Lower bounds are inclusive, upper bounds exclusive.
  *
  * Dates are compared against the item's effective date (date taken, else modified, else added) as epoch
- * millis. Duration bounds only match videos (images have no duration). Pixel and edge bounds only match
+ * millis. Duration bounds only match videos and audio (images have no duration). Empty [types] means photos and
+ * videos; audio is only included when [types] names it. Pixel and edge bounds only match
  * items whose dimensions are known.
  *
  * The browser builds one of these from its saved-filter spec (`data/browse/FilterSpec`) and feeds it in as a
@@ -76,6 +77,9 @@ sealed interface DeckId {
     data object Largest : DeckId { override val key = "largest" }
     data object Random : DeckId { override val key = "random" }
 
+    /** Every audio file, largest first. Opened from the Audio screen (needs audio access), not from the picker. */
+    data object Audio : DeckId { override val key = "audio" }
+
     data class Folder(val bucketId: Long) : DeckId {
         override val key get() = "$FOLDER_PREFIX$bucketId"
     }
@@ -112,6 +116,7 @@ sealed interface DeckId {
             key == Videos.key -> Videos
             key == Largest.key -> Largest
             key == Random.key -> Random
+            key == Audio.key -> Audio
             key.startsWith(FOLDER_PREFIX) -> key.removePrefix(FOLDER_PREFIX).toLongOrNull()?.let(::Folder)
             key.startsWith(MONTH_PREFIX) -> MONTH_PATTERN.matchEntire(key.removePrefix(MONTH_PREFIX))?.let { m ->
                 val (y, mo) = m.destructured
@@ -135,6 +140,7 @@ fun DeckId.definition(zone: ZoneId): DeckDefinition? = when (this) {
     DeckId.Videos -> DeckDefinition(this, MediaFilter(types = setOf(MediaType.VIDEO)), DeckOrder.LARGEST)
     DeckId.Largest -> DeckDefinition(this, MediaFilter(), DeckOrder.LARGEST)
     DeckId.Random -> DeckDefinition(this, MediaFilter(), DeckOrder.RANDOM)
+    DeckId.Audio -> DeckDefinition(this, MediaFilter(types = setOf(MediaType.AUDIO)), DeckOrder.LARGEST)
     is DeckId.Folder -> DeckDefinition(this, MediaFilter(bucketIds = setOf(bucketId)), DeckOrder.NEWEST)
     is DeckId.Month -> {
         val ym = YearMonth.of(year, month)

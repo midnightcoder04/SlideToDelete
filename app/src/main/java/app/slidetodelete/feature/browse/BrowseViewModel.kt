@@ -22,6 +22,7 @@ import app.slidetodelete.data.db.FilterSummaryRow
 import app.slidetodelete.data.db.FolderDeckRow
 import app.slidetodelete.data.db.toModel
 import app.slidetodelete.data.media.MediaItem
+import app.slidetodelete.data.protect.StageOutcome
 import app.slidetodelete.data.prefs.UserPreferencesRepository
 import app.slidetodelete.data.swipe.DeckId
 import app.slidetodelete.data.swipe.DeckOrder
@@ -64,7 +65,14 @@ sealed interface GroupKey {
 
 /** One cell of the browser grid: an item, or a full-width group header. */
 sealed interface BrowseEntry {
-    data class Item(val item: MediaItem, val isKept: Boolean, val isStaged: Boolean, val group: GroupKey?) : BrowseEntry
+    data class Item(
+        val item: MediaItem,
+        val isKept: Boolean,
+        val isStaged: Boolean,
+        val group: GroupKey?,
+        /** Favourite or in a protected album: shield badge, and staging skips it. */
+        val isProtected: Boolean = false,
+    ) : BrowseEntry
     data class Header(val group: GroupKey) : BrowseEntry
 }
 
@@ -73,7 +81,7 @@ sealed interface BrowseEvent {
     data class OpenDeck(val deckId: DeckId) : BrowseEvent
     data class Compress(val selectionSet: String) : BrowseEvent
     data class Share(val batch: ShareBatch) : BrowseEvent
-    data class Staged(val count: Int) : BrowseEvent
+    data class Staged(val outcome: StageOutcome) : BrowseEvent
     data class Kept(val count: Int) : BrowseEvent
     data class FilterSaved(val name: String) : BrowseEvent
     data object NothingSelected : BrowseEvent
@@ -251,9 +259,9 @@ class BrowseViewModel @Inject constructor(
     // --- Bulk actions ------------------------------------------------------------------------------
 
     fun stageSelected() = bulk { sel, (q, filter) ->
-        val n = repository.stage(sel, filter, q.sort)
+        val outcome = repository.stage(sel, filter, q.sort)
         selection.value = Selection.None
-        _events.send(BrowseEvent.Staged(n))
+        _events.send(BrowseEvent.Staged(outcome))
     }
 
     fun keepSelected() = bulk { sel, (q, filter) ->
@@ -345,7 +353,7 @@ class BrowseViewModel @Inject constructor(
     private fun PagingData<BrowseRow>.toEntries(groupOf: ((MediaItem) -> GroupKey)?): PagingData<BrowseEntry> {
         val items: PagingData<BrowseEntry> = map { row ->
             val item = row.media.toModel()
-            BrowseEntry.Item(item, row.isKept, row.isStaged, groupOf?.invoke(item))
+            BrowseEntry.Item(item, row.isKept, row.isStaged, groupOf?.invoke(item), row.isProtected)
         }
         if (groupOf == null) return items
         return items.insertSeparators { before, after ->

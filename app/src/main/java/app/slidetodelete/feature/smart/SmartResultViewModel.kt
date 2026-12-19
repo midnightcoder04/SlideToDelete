@@ -1,6 +1,7 @@
 package app.slidetodelete.feature.smart
 
 import androidx.lifecycle.SavedStateHandle
+import app.slidetodelete.data.protect.StageOutcome
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
@@ -55,7 +56,7 @@ data class ChatBreakdown(val app: ChatApp, val count: Int, val bytes: Long)
 data class ListedItem(val item: SmartItem, val score: Double? = null)
 
 sealed interface SmartEvent {
-    data class Staged(val count: Int) : SmartEvent
+    data class Staged(val outcome: StageOutcome) : SmartEvent
     data class Kept(val count: Int) : SmartEvent
     data class Navigate(val route: Any) : SmartEvent
     data object NothingSelected : SmartEvent
@@ -190,9 +191,9 @@ class SmartResultViewModel @Inject constructor(
     // --- Actions -----------------------------------------------------------------------------------
 
     fun stageSelected() = act { ids ->
-        val n = repository.stage(ids, card)
+        val outcome = repository.stage(ids, card)
         selection.update { it - ids.toSet() }
-        SmartEvent.Staged(n)
+        SmartEvent.Staged(outcome)
     }
 
     fun keepSelected() = act { ids ->
@@ -206,9 +207,9 @@ class SmartResultViewModel @Inject constructor(
         val ids = uiState.value.allDuplicateExtras.map { it.id }
         if (ids.isEmpty() || busy.value) return
         launchAction {
-            val n = repository.stage(ids, card)
+            val outcome = repository.stage(ids, card)
             selection.update { it - ids.toSet() }
-            SmartEvent.Staged(n)
+            SmartEvent.Staged(outcome)
         }
     }
 

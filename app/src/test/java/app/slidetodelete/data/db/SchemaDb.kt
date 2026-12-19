@@ -37,12 +37,18 @@ class SchemaDb(version: Int) : AutoCloseable {
         bucketId: Long? = 1,
         bucketName: String? = "Camera",
         path: String? = "DCIM/Camera/",
-        mime: String? = if (type == MediaType.IMAGE) "image/jpeg" else "video/mp4",
+        mime: String? = when (type) {
+            MediaType.IMAGE -> "image/jpeg"
+            MediaType.VIDEO -> "video/mp4"
+            MediaType.AUDIO -> "audio/mpeg"
+        },
         width: Int? = 4000,
         height: Int? = 3000,
         durationMillis: Long? = null,
         addedSeconds: Long = 500,
         modifiedSeconds: Long = 0,
+        favorite: Boolean = false,
+        audioKind: String? = if (type == MediaType.AUDIO) "MUSIC" else null,
     ) {
         // Since v7 the effective date is stored; fill it exactly as MediaEntity does.
         val stored = hasColumn("media_item", "effective_date_millis")
@@ -53,7 +59,7 @@ class SchemaDb(version: Int) : AutoCloseable {
         ).use { st ->
             st.bindLong(1, id)
             st.bindText(2, type.name)
-            st.bindText(3, "content://media/external/images/media/$id")
+            st.bindText(3, "content://media/external/${if (type == MediaType.AUDIO) "audio" else "images"}/media/$id")
             st.bindText(4, name)
             st.bindLong(5, size)
             st.bindNullable(6, takenMillis)
@@ -69,7 +75,21 @@ class SchemaDb(version: Int) : AutoCloseable {
             if (stored) st.bindLong(16, takenMillis ?: ((if (modifiedSeconds > 0) modifiedSeconds else addedSeconds) * 1000))
             st.step()
         }
+        // v8 columns (is_favorite has a default; audio_kind is NULL for photos and videos).
+        if (favorite) exec("UPDATE media_item SET is_favorite = 1 WHERE id = $id")
+        if (audioKind != null) exec("UPDATE media_item SET audio_kind = '$audioKind' WHERE id = $id")
     }
+
+    /** v8: protects an album. */
+    fun protectBucket(bucketId: Long, name: String? = null) =
+        exec("INSERT OR REPLACE INTO protected_bucket (bucket_id, bucket_name, added_at_millis) VALUES ($bucketId, ${name?.let { "'$it'" } ?: "NULL"}, 1)")
+
+    /** v8: the "Protect favourites" switch (no row means on). */
+    fun setProtectFavorites(enabled: Boolean) =
+        exec("INSERT OR REPLACE INTO protection_setting (id, protect_favorites) VALUES (1, ${if (enabled) 1 else 0})")
+
+    /** v8: the staging guard the app creates on every open (triggers are not part of the exported schema). */
+    fun installStagingGuard() = exec(MediaSql.REFUSE_PROTECTED_STAGING_TRIGGER)
 
     fun hasColumn(table: String, column: String): Boolean =
         connection.prepare("PRAGMA table_info(`$table`)").use { st ->

@@ -83,24 +83,33 @@ object Sensitivity {
     }
 }
 
-/** One media result row with the user's existing decision. */
-data class SmartItem(val item: MediaItem, val isKept: Boolean) {
+/**
+ * One media result row with the user's existing decision. [isProtected]: a favourite (while "Protect favourites" is on)
+ * or in a protected album. Protected items only ever appear inside duplicate and similar groups, never pre-selected.
+ */
+data class SmartItem(val item: MediaItem, val isKept: Boolean, val isProtected: Boolean = false) {
     val id: Long get() = item.id
+
+    /** Never pre-selected or staged in bulk: the user kept it, or it is protected. */
+    val isSpared: Boolean get() = isKept || isProtected
 }
 
-/** Identical files (full content hash match). [defaultKeeperId] follows [KeeperRules.chooseKeeper]. */
+/**
+ * Identical files (full content hash match). [defaultKeeperId] follows [KeeperRules.chooseKeeper], taken among the
+ * protected copies when there are any, so a protected copy is the one that stays.
+ */
 data class DuplicateGroup(val hash: String, val items: List<SmartItem>, val defaultKeeperId: Long) {
-    /** Bytes freed by removing every copy except [keeperId] and anything the user kept. */
+    /** Bytes freed by removing every copy except [keeperId] and anything kept or protected. */
     fun reclaimable(keeperId: Long = defaultKeeperId): Long = removable(keeperId).sumOf { it.item.sizeBytes }
 
-    /** Copies that "stage all duplicates" would stage: not the keeper and not kept by the user. */
-    fun removable(keeperId: Long = defaultKeeperId): List<SmartItem> = items.filter { it.id != keeperId && !it.isKept }
+    /** Copies that "stage all duplicates" would stage: not the keeper, not kept by the user, not protected. */
+    fun removable(keeperId: Long = defaultKeeperId): List<SmartItem> = items.filter { it.id != keeperId && !it.isSpared }
 }
 
 /** Near-identical photos taken close together. [bestId] is the sharpest. [key] is the first member's id. */
 data class SimilarGroup(val key: Long, val items: List<SmartItem>, val bestId: Long, val sharpness: Map<Long, Double?>) {
-    /** What "keep best only" would select. Kept items are never selected. */
-    fun allButBest(): List<SmartItem> = items.filter { it.id != bestId && !it.isKept }
+    /** What "keep best only" would select. Kept and protected items are never selected. */
+    fun allButBest(): List<SmartItem> = items.filter { it.id != bestId && !it.isSpared }
 }
 
 /** [detail] is the photo's sharpness where a ranking needs it as a second signal (dark photos), else null. */

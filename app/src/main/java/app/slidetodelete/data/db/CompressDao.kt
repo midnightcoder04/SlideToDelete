@@ -43,17 +43,17 @@ interface CompressDao {
 
     /**
      * Compression candidates from the index: every video, and JPEG/PNG photos of at least [minPhotoBytes]. Items
-     * staged for deletion are left out (they are about to go anyway). Largest first; ranking by estimated savings
-     * happens in Kotlin.
+     * staged for deletion are left out (they are about to go anyway), and so are protected ones (favourites, protected
+     * albums): compressing replaces the original. Largest first; ranking by estimated savings happens in Kotlin.
      */
-    @Query(
-        "SELECT * FROM media_item WHERE (media_type = 'VIDEO' OR (media_type = 'IMAGE' AND lower(mime_type) IN ('image/jpeg', 'image/png') " +
-            "AND size_bytes >= :minPhotoBytes)) AND id NOT IN (SELECT media_id FROM staged_deletion) ORDER BY size_bytes DESC LIMIT :limit",
-    )
+    @Query(CompressSql.CANDIDATES)
     fun observeCandidates(minPhotoBytes: Long, limit: Int): Flow<List<MediaEntity>>
 
-    /** Indexed items of an id-set (a selection handed over from Browse or a smart cleanup view). */
-    @Query("SELECT * FROM media_item WHERE id IN (SELECT media_id FROM smart_set_member WHERE set_key = :setKey) ORDER BY size_bytes DESC")
+    /**
+     * Indexed photos and videos of an id-set (a selection handed over from Browse or a smart cleanup view). Protected
+     * items are left out here too: a hand-over never offers to shrink a favourite or an item of a protected album.
+     */
+    @Query(CompressSql.SET_MEMBERS)
     suspend fun setMembers(setKey: String): List<MediaEntity>
 
     @Query("SELECT * FROM media_item WHERE id IN (:ids)")
@@ -76,6 +76,17 @@ data class CopyName(
 
 /** SQL shared by [CompressDao] and the tests that run it on the exported schema. */
 object CompressSql {
+    /** [CompressDao.observeCandidates]: binds minPhotoBytes, then limit. */
+    const val CANDIDATES =
+        "SELECT m.* FROM media_item m WHERE (m.media_type = 'VIDEO' OR (m.media_type = 'IMAGE' AND lower(m.mime_type) IN ('image/jpeg', 'image/png') " +
+            "AND m.size_bytes >= :minPhotoBytes)) AND m.id NOT IN (SELECT media_id FROM staged_deletion) AND ${MediaSql.NOT_PROTECTED} " +
+            "ORDER BY m.size_bytes DESC LIMIT :limit"
+
+    /** [CompressDao.setMembers]: binds the set key. */
+    const val SET_MEMBERS =
+        "SELECT m.* FROM media_item m WHERE m.id IN (SELECT media_id FROM smart_set_member WHERE set_key = :setKey) " +
+            "AND ${MediaSql.IS_VISUAL} AND ${MediaSql.NOT_PROTECTED} ORDER BY m.size_bytes DESC"
+
     /**
      * Clearing forgets the records of finished items, including done ones whose original was kept. That is safe
      * because "already has a compressed copy" is not taken from these records: candidates are matched against the
@@ -86,5 +97,6 @@ object CompressSql {
 
     /** Items whose name contains the copy suffix; OutputNaming.copyKey decides which really are copies. */
     const val COMPRESSED_COPIES =
-        "SELECT relative_path, display_name FROM media_item WHERE display_name LIKE '%\\_compressed%' ESCAPE '\\'"
+        "SELECT m.relative_path AS relative_path, m.display_name AS display_name FROM media_item m " +
+            "WHERE ${MediaSql.IS_VISUAL} AND m.display_name LIKE '%\\_compressed%' ESCAPE '\\'"
 }

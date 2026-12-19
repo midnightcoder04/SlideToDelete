@@ -55,6 +55,7 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
 import app.slidetodelete.R
+import app.slidetodelete.ui.components.ProtectedBadge
 import app.slidetodelete.data.browse.Selection
 import app.slidetodelete.data.media.MediaItem
 import app.slidetodelete.data.media.MediaType
@@ -312,7 +313,7 @@ private fun GridCell(entry: BrowseEntry.Item, selecting: Boolean, selected: Bool
         cornerRadius = 0.dp,
         caption = caption,
         isVideo = item.type == MediaType.VIDEO,
-        topEnd = if (entry.isKept || entry.isStaged) {
+        topEnd = if (entry.isKept || entry.isStaged || entry.isProtected) {
             { DecisionBadges(entry, Modifier.align(Alignment.TopEnd).padding(4.dp)) }
         } else {
             null
@@ -370,11 +371,12 @@ private fun ListRow(entry: BrowseEntry.Item, selecting: Boolean, selected: Boole
     }
 }
 
-/** Small marks for items already kept (green check) or staged for deletion (red bin). */
+/** Small marks for protected items (shield), items already kept (green check) or staged for deletion (red bin). */
 @Composable
 private fun DecisionBadges(entry: BrowseEntry.Item, modifier: Modifier = Modifier) {
-    if (!entry.isKept && !entry.isStaged) return
+    if (!entry.isKept && !entry.isStaged && !entry.isProtected) return
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (entry.isProtected) ProtectedBadge()
         if (entry.isStaged) TileBadge(R.drawable.ic_delete, stringResource(R.string.browse_badge_staged), SwipeDeleteColor)
         if (entry.isKept) TileBadge(R.drawable.ic_check, stringResource(R.string.browse_badge_kept), SwipeKeepColor)
     }

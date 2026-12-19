@@ -30,6 +30,8 @@ data class FolderDeckRow(
     /** SQLite returns the bare cover_uri column from the row that produced this MAX. */
     @ColumnInfo(name = "latest_added_seconds") val latestAddedSeconds: Long,
     @ColumnInfo(name = "cover_uri") val coverUri: String,
+    /** The folder is a protected album: shown with a shield, and none of its items are undecided. */
+    @ColumnInfo(name = "is_protected") val isProtected: Boolean = false,
 )
 
 /** Picker row for one month deck; [month] is "YYYY-MM" in device local time. */
@@ -68,6 +70,7 @@ interface SwipeDao {
     @RawQuery(
         observedEntities = [
             MediaEntity::class, StagedDeletionEntity::class, KeepDecisionEntity::class, SwipeActionEntity::class,
+            ProtectedBucketEntity::class, ProtectionSettingEntity::class,
         ],
     )
     fun observeMedia(query: SupportSQLiteQuery): Flow<List<MediaEntity>>
@@ -75,6 +78,7 @@ interface SwipeDao {
     @RawQuery(
         observedEntities = [
             MediaEntity::class, StagedDeletionEntity::class, KeepDecisionEntity::class, SwipeActionEntity::class,
+            ProtectedBucketEntity::class, ProtectionSettingEntity::class,
         ],
     )
     fun observeStats(query: SupportSQLiteQuery): Flow<DeckStatsRow>
@@ -82,36 +86,20 @@ interface SwipeDao {
     @RawQuery
     suspend fun queryIds(query: SupportSQLiteQuery): List<Long>
 
-    @Query(
-        """
-        SELECT m.bucket_id AS bucket_id, m.bucket_name AS bucket_name, COUNT(*) AS item_count,
-               COALESCE(SUM(m.size_bytes), 0) AS total_bytes,
-               COALESCE(SUM(CASE WHEN k.media_id IS NULL AND s.media_id IS NULL THEN 1 ELSE 0 END), 0) AS undecided_count,
-               MAX(m.date_added_seconds) AS latest_added_seconds, m.uri AS cover_uri
-        FROM media_item m
-        LEFT JOIN keep_decision k ON k.media_id = m.id
-        LEFT JOIN staged_deletion s ON s.media_id = m.id
-        WHERE m.bucket_id IS NOT NULL
-        GROUP BY m.bucket_id ORDER BY total_bytes DESC
-        """,
-    )
+    /**
+     * Photo and video folders: the deck picker and the Folders overview. Item count and size describe the folder;
+     * "undecided" (what its deck would offer) leaves out kept, staged and protected items.
+     */
+    @Query(SwipeSql.FOLDER_DECKS)
     fun observeFolderDecks(): Flow<List<FolderDeckRow>>
 
-    @Query(
-        """
-        SELECT strftime('%Y-%m', ${MediaSql.EFFECTIVE_DATE} / 1000, 'unixepoch', 'localtime') AS month,
-               COUNT(*) AS item_count, COALESCE(SUM(m.size_bytes), 0) AS total_bytes,
-               COALESCE(SUM(CASE WHEN k.media_id IS NULL AND s.media_id IS NULL THEN 1 ELSE 0 END), 0) AS undecided_count
-        FROM media_item m
-        LEFT JOIN keep_decision k ON k.media_id = m.id
-        LEFT JOIN staged_deletion s ON s.media_id = m.id
-        GROUP BY month ORDER BY month DESC
-        """,
-    )
+    /** Photo and video months for the deck picker; "undecided" leaves out kept, staged and protected items. */
+    @Query(SwipeSql.MONTH_DECKS)
     fun observeMonthDecks(): Flow<List<MonthDeckRow>>
 
     // --- Staged deletions -------------------------------------------------------------------------
 
+    /** Everything staged, audio included: Review commits photos, videos and audio together. */
     @Query(
         """
         SELECT COUNT(*) AS item_count, COALESCE(SUM(m.size_bytes), 0) AS total_bytes
@@ -129,6 +117,7 @@ interface SwipeDao {
     )
     fun observeStagedMedia(): Flow<List<StagedMediaRow>>
 
+    /** Rows of protected items are dropped by the database itself (MediaSql.REFUSE_PROTECTED_STAGING_TRIGGER). */
     @Upsert
     suspend fun upsertStaged(rows: List<StagedDeletionEntity>)
 
@@ -183,4 +172,31 @@ interface SwipeDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putSession(row: SwipeSessionEntity)
+}
+
+/** SQL shared by [SwipeDao] and the tests that run it on the exported schema. */
+object SwipeSql {
+    const val FOLDER_DECKS = """
+        SELECT m.bucket_id AS bucket_id, m.bucket_name AS bucket_name, COUNT(*) AS item_count,
+               COALESCE(SUM(m.size_bytes), 0) AS total_bytes,
+               COALESCE(SUM(CASE WHEN k.media_id IS NULL AND s.media_id IS NULL AND ${MediaSql.NOT_PROTECTED} THEN 1 ELSE 0 END), 0) AS undecided_count,
+               MAX(m.date_added_seconds) AS latest_added_seconds, m.uri AS cover_uri,
+               ${MediaSql.IN_PROTECTED_BUCKET} AS is_protected
+        FROM media_item m
+        LEFT JOIN keep_decision k ON k.media_id = m.id
+        LEFT JOIN staged_deletion s ON s.media_id = m.id
+        WHERE m.bucket_id IS NOT NULL AND ${MediaSql.IS_VISUAL}
+        GROUP BY m.bucket_id ORDER BY total_bytes DESC
+    """
+
+    const val MONTH_DECKS = """
+        SELECT strftime('%Y-%m', ${MediaSql.EFFECTIVE_DATE} / 1000, 'unixepoch', 'localtime') AS month,
+               COUNT(*) AS item_count, COALESCE(SUM(m.size_bytes), 0) AS total_bytes,
+               COALESCE(SUM(CASE WHEN k.media_id IS NULL AND s.media_id IS NULL AND ${MediaSql.NOT_PROTECTED} THEN 1 ELSE 0 END), 0) AS undecided_count
+        FROM media_item m
+        LEFT JOIN keep_decision k ON k.media_id = m.id
+        LEFT JOIN staged_deletion s ON s.media_id = m.id
+        WHERE ${MediaSql.IS_VISUAL}
+        GROUP BY month ORDER BY month DESC
+    """
 }
