@@ -16,6 +16,7 @@ import app.slidetodelete.data.browse.FilterSpec
 import app.slidetodelete.data.browse.SavedFilter
 import app.slidetodelete.data.browse.Selection
 import app.slidetodelete.data.compress.CompressionRepository
+import app.slidetodelete.data.media.MediaType
 import app.slidetodelete.data.browse.ShareBatch
 import app.slidetodelete.data.db.BrowseRow
 import app.slidetodelete.data.db.FilterSummaryRow
@@ -85,6 +86,10 @@ sealed interface BrowseEvent {
     data class Kept(val count: Int) : BrowseEvent
     data class FilterSaved(val name: String) : BrowseEvent
     data object NothingSelected : BrowseEvent
+    data class Trim(val mediaId: Long) : BrowseEvent
+
+    /** "Trim" needs exactly one video selected. */
+    data object NotOneVideo : BrowseEvent
 }
 
 data class BrowseUiState(
@@ -283,6 +288,13 @@ class BrowseViewModel @Inject constructor(
         } else {
             _events.send(BrowseEvent.Compress(compression.writeSelection(ids)))
         }
+    }
+
+    /** Opens the trim screen for the selection when it is exactly one video. */
+    fun trimSelected() = bulk { sel, (q, filter) ->
+        val id = repository.selectedIds(sel, filter, q.sort).singleOrNull()
+        val video = id?.let { compression.mediaItem(it) }?.takeIf { it.type == MediaType.VIDEO }
+        _events.send(if (video != null) BrowseEvent.Trim(video.id) else BrowseEvent.NotOneVideo)
     }
 
     private fun bulk(action: suspend (Selection, Pair<BrowseQuery, MediaFilter>) -> Unit) {

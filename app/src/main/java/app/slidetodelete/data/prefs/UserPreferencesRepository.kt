@@ -7,6 +7,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import app.slidetodelete.data.compress.AutoShrinkAge
+import app.slidetodelete.data.compress.AutoShrinkKinds
+import app.slidetodelete.data.compress.AutoShrinkSettings
 import app.slidetodelete.data.compress.CompressionSettings
 import app.slidetodelete.data.compress.OriginalHandling
 import app.slidetodelete.data.compress.PhotoMaxDimension
@@ -175,6 +178,25 @@ class UserPreferencesRepository @Inject constructor(
         dataStore.edit { it[Keys.COMPRESS_QUEUE_MODE] = mode.name }
     }
 
+    // --- Auto-shrink ------------------------------------------------------------------------------------
+
+    /** Auto-shrink old media (off by default). */
+    val autoShrinkSettings: Flow<AutoShrinkSettings> = dataStore.data.map {
+        AutoShrinkSettings(
+            enabled = it[Keys.AUTO_SHRINK_ENABLED] ?: false,
+            kinds = AutoShrinkKinds.fromKey(it[Keys.AUTO_SHRINK_KINDS]),
+            olderThan = AutoShrinkAge.fromKey(it[Keys.AUTO_SHRINK_AGE]),
+        )
+    }
+
+    suspend fun setAutoShrinkSettings(settings: AutoShrinkSettings) {
+        dataStore.edit {
+            it[Keys.AUTO_SHRINK_ENABLED] = settings.enabled
+            it[Keys.AUTO_SHRINK_KINDS] = settings.kinds.key
+            it[Keys.AUTO_SHRINK_AGE] = settings.olderThan.key
+        }
+    }
+
     // --- Goal -------------------------------------------------------------------------------------------
 
     val goal: Flow<Goal?> = dataStore.data.map { prefs ->
@@ -309,6 +331,9 @@ class UserPreferencesRepository @Inject constructor(
         val COMPRESS_PHOTO_MAX = stringPreferencesKey("compress_photo_max_dimension")
         val COMPRESS_ORIGINALS = stringPreferencesKey("compress_originals")
         val COMPRESS_QUEUE_MODE = stringPreferencesKey("compress_queue_mode")
+        val AUTO_SHRINK_ENABLED = booleanPreferencesKey("auto_shrink_enabled")
+        val AUTO_SHRINK_KINDS = stringPreferencesKey("auto_shrink_kinds")
+        val AUTO_SHRINK_AGE = stringPreferencesKey("auto_shrink_age")
         val SWIPES = longPreferencesKey("lifetime_swipes")
         val GOAL_TARGET = longPreferencesKey("goal_target_bytes")
         val GOAL_SET_AT = longPreferencesKey("goal_set_at_millis")

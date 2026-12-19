@@ -21,7 +21,7 @@ object SmartQueries {
     fun analysisTargets(): SqlQuery = SqlQuery(
         "SELECT m.id AS id, m.media_type AS media_type, m.uri AS uri, m.size_bytes AS size_bytes, " +
             "m.date_modified_seconds AS date_modified_seconds, ${MediaSql.EFFECTIVE_DATE} AS effective_date, " +
-            "$IS_PHOTO AS is_photo FROM media_item m WHERE m.media_type IN ('IMAGE', 'VIDEO', 'AUDIO') " +
+            "$IS_PHOTO AS is_photo, m.mime_type AS mime_type FROM media_item m WHERE m.media_type IN ('IMAGE', 'VIDEO', 'AUDIO') " +
             "ORDER BY effective_date DESC, m.id DESC",
         emptyList(),
     )
@@ -39,7 +39,7 @@ object SmartQueries {
             "${DeckQueryBuilder.kindClause(MediaKind.SCREEN_RECORDING)} AS is_recording, " +
             "EXISTS (SELECT 1 FROM keep_decision k WHERE k.media_id = m.id) AS is_kept, " +
             "EXISTS (SELECT 1 FROM staged_deletion s WHERE s.media_id = m.id) AS is_staged, " +
-            "${MediaSql.IS_PROTECTED} AS is_protected " +
+            "a.motion_state AS motion_state, a.motion_video_bytes AS motion_video_bytes, ${MediaSql.IS_PROTECTED} AS is_protected " +
             "FROM media_item m LEFT JOIN media_analysis a ON a.media_id = m.id " +
             "AND a.size_bytes = m.size_bytes AND a.date_modified_seconds = m.date_modified_seconds " +
             "WHERE ${MediaSql.IS_VISUAL}",

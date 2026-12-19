@@ -8,6 +8,9 @@ import android.provider.MediaStore
 import android.util.Size
 import androidx.core.graphics.scale
 import androidx.core.net.toUri
+import app.slidetodelete.data.compress.ChannelBytes
+import app.slidetodelete.data.compress.MotionPhoto
+import app.slidetodelete.data.compress.MotionScan
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.FileInputStream
 import java.io.IOException
@@ -116,6 +119,38 @@ class MediaContentReader @Inject constructor(
             current = scaled
         }
         return current
+    }
+
+    /**
+     * Checks a photo for an embedded motion-photo clip. Reads the original bytes when allowed (location redaction could
+     * otherwise blank parts of the XMP), else the normal view, whose byte layout is the same. Only the segment headers,
+     * the XMP and the end of the file are read, plus the scan data of photos that are motion photos. Null when the file
+     * cannot be read.
+     */
+    fun motionScan(uri: String, original: Boolean): MotionScan? {
+        val parsed = uri.toUri()
+        val target = if (original) {
+            try {
+                MediaStore.setRequireOriginal(parsed)
+            } catch (_: IllegalArgumentException) {
+                parsed
+            }
+        } else {
+            parsed
+        }
+        return try {
+            resolver.openFileDescriptor(target, "r")?.use { pfd ->
+                FileInputStream(pfd.fileDescriptor).use { stream -> MotionPhoto.scan(ChannelBytes(stream.channel)) }
+            }
+        } catch (_: IOException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        } catch (_: UnsupportedOperationException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        }
     }
 
     /** Opens [uri] read-only. IO failures give null; SecurityException and UnsupportedOperationException propagate. */

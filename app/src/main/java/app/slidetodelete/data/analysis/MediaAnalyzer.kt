@@ -6,7 +6,10 @@ import app.slidetodelete.data.access.AccessRepository
 import app.slidetodelete.data.db.AnalysisDao
 import app.slidetodelete.data.db.AnalysisTargetRow
 import app.slidetodelete.data.db.MediaAnalysisEntity
+import app.slidetodelete.data.db.MotionState
 import app.slidetodelete.data.db.VisualState
+import app.slidetodelete.data.compress.MotionScan
+import app.slidetodelete.data.media.MediaType
 import app.slidetodelete.data.smart.SmartQueries
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
@@ -19,7 +22,7 @@ import javax.inject.Singleton
 
 /** Progress of one analysis run. [total] is the number of items the current phase has to process. */
 data class AnalysisProgress(val phase: Phase, val processed: Int, val total: Int) {
-    enum class Phase { PREPARING, VISUAL, PARTIAL_HASH, FULL_HASH }
+    enum class Phase { PREPARING, VISUAL, MOTION, PARTIAL_HASH, FULL_HASH }
 }
 
 sealed interface AnalysisResult {
@@ -33,7 +36,8 @@ sealed interface AnalysisResult {
  * run picks up where it left off. Read-only towards user files.
  *
  * Order: prune and invalidate the cache, visual signals for photos (newest first, so recent shots show up
- * first), partial hashes for size collisions, full hashes for partial collisions.
+ * first), motion-photo checks of JPEG/HEIC photos, partial hashes for size collisions, full hashes for partial
+ * collisions.
  */
 @Singleton
 class MediaAnalyzer @Inject constructor(
@@ -89,9 +93,22 @@ class MediaAnalyzer @Inject constructor(
             onProgress(AnalysisProgress(AnalysisProgress.Phase.VISUAL, visualDone, visualTargets.size))
         }
 
+        // --- Motion photos: the size of each embedded clip --------------------------------------------
+        val originalAvailable = access.hasOriginalMediaAccess()
+        val motionTargets = targets.filter { it.mediaType == MediaType.IMAGE && AnalysisCachePlanner.needsMotion(it.mimeType, rows[it.id]) }
+        var motionDone = 0
+        for (batch in motionTargets.chunked(BATCH)) {
+            val updated = batch.map { t ->
+                currentCoroutineContext().ensureActive()
+                row(rows, stamps.getValue(t.id)).withMotion(reader.motionScan(t.uri, originalAvailable))
+            }
+            save(rows, updated)
+            motionDone += batch.size
+            onProgress(AnalysisProgress(AnalysisProgress.Phase.MOTION, motionDone, motionTargets.size))
+        }
+
         // --- Original-bytes rule ------------------------------------------------------------------------
         // Hashes are only read from original bytes. Items marked "withheld" are retried once that access exists.
-        val originalAvailable = access.hasOriginalMediaAccess()
         val retry = rows.values.filter { DuplicateEligibility.needsRetry(it.hashSource, originalAvailable) }
         if (retry.isNotEmpty()) {
             save(rows, retry.map { it.copy(partialHash = null, fullHash = null, hashFailed = false, hashSource = HashSource.NONE) })
@@ -128,6 +145,19 @@ class MediaAnalyzer @Inject constructor(
         }
 
         AnalysisResult.Done(visualTargets.size, partialIds.size, fullIds.size, plan.dropIds.size)
+    }
+
+    /** Records a motion-photo check; the clip size is kept for unsupported ones too (shown as a count only). */
+    private fun MediaAnalysisEntity.withMotion(scan: MotionScan?): MediaAnalysisEntity {
+        val now = clock.millis()
+        return when (scan) {
+            null -> copy(motionState = MotionState.FAILED, motionVideoBytes = null, motionUnsupported = null, updatedAtMillis = now)
+            MotionScan.NotMotion -> copy(motionState = MotionState.NONE, motionVideoBytes = null, motionUnsupported = null, updatedAtMillis = now)
+            is MotionScan.Convertible ->
+                copy(motionState = MotionState.CONVERTIBLE, motionVideoBytes = scan.layout.videoBytes, motionUnsupported = null, updatedAtMillis = now)
+            is MotionScan.Unsupported ->
+                copy(motionState = MotionState.UNSUPPORTED, motionVideoBytes = scan.videoBytes, motionUnsupported = scan.reason.name, updatedAtMillis = now)
+        }
     }
 
     /** Applies a hash read: a hash of original bytes, a withheld original (hashes cleared), or a failure. */

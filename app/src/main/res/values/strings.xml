@@ -1102,4 +1102,96 @@
     <string name="settings_section_audio">Audio</string>
     <string name="settings_autoplay_audio">Autoplay audio</string>
     <string name="settings_autoplay_audio_body">Start playing each card of the audio swipe deck by itself. When off, audio plays only when you tap play.</string>
+
+    <!-- Phase D: shrink without deleting -->
+    <string name="smart_motion_photos_title">Motion photos</string>
+    <string name="smart_motion_photos_body">Photos with a short video clip attached. Keep just the photo and get the clip\'s space back.</string>
+    <string name="smart_motion_hint">Makes a copy of each photo without its clip. The picture is not re-encoded: every pixel, the date and the location stay exactly the same. The original, clip included, goes to the system trash only after the copy has been checked.</string>
+    <plurals name="smart_motion_unsupported">
+        <item quantity="one">%1$s motion photo is in a format this app does not convert (Samsung or HEIC motion photos) and is not listed.</item>
+        <item quantity="other">%1$s motion photos are in a format this app does not convert (Samsung or HEIC motion photos) and are not listed.</item>
+    </plurals>
+    <string name="smart_motion_saves">saves %1$s</string>
+    <string name="smart_motion_make_all">Keep only the photos (%1$s, saves about %2$s)</string>
+    <string name="smart_motion_make_selected">Keep only the photos of %1$s (saves about %2$s)</string>
+    <string name="smart_motion_preview">Preview the clip</string>
+    <string name="smart_motion_preview_caption">This clip (%1$s) is removed; the photo stays.</string>
+    <string name="smart_motion_preview_caption_unknown">This clip is removed; the photo stays.</string>
+    <string name="smart_trim_selected">Trim the selected video</string>
+    <string name="smart_trim_select_one">Select one video to trim it.</string>
+
+    <string name="trim_title">Trim video</string>
+    <string name="viewer_trim">Trim this video</string>
+    <string name="browse_action_trim">Trim</string>
+    <string name="trim_start">Start</string>
+    <string name="trim_end">End</string>
+    <string name="trim_start_handle">Start of the part to keep</string>
+    <string name="trim_end_handle">End of the part to keep</string>
+    <string name="trim_nudge_earlier">%1$s, 0.1 second earlier</string>
+    <string name="trim_nudge_later">%1$s, 0.1 second later</string>
+    <string name="trim_selection">Keeping %1$s of %2$s</string>
+    <string name="trim_saves">Saves about %1$s</string>
+    <string name="trim_play_selection">Play selection</string>
+    <string name="trim_pause">Pause</string>
+    <string name="trim_save">Save trimmed copy</string>
+    <string name="trim_quality_note">The kept part keeps its original quality: at most the moment up to the next key frame is re-encoded. If this phone cannot join the parts, the whole clip is re-encoded at its original resolution and bitrate.</string>
+    <string name="trim_whole">Move a handle to cut something. At least 1 second is kept.</string>
+    <string name="trim_queued">Waiting in the compression queue…</string>
+    <string name="trim_running">Saving the trimmed copy…</string>
+    <string name="trim_done_title">Trimmed copy saved</string>
+    <string name="trim_decision_body">%1$s was saved next to the original. Move the original to the system trash? The parts you cut will be gone with it. It can be restored from the system trash while it is there.</string>
+    <string name="trim_decision_trash">Move original to trash</string>
+    <string name="trim_decision_keep">Keep both</string>
+    <string name="trim_failed">The trimmed copy was not saved (%1$s). The original was not changed.</string>
+    <string name="trim_reencoded_note">This phone had to re-encode the whole clip, at the original resolution and bitrate.</string>
+    <string name="trim_busy">This video is already queued or waiting for a decision on the Compress screen.</string>
+    <string name="trim_unavailable">This video is no longer in the library.</string>
+    <string name="trim_original_kept">Both files are kept.</string>
+    <string name="trim_open_compress">Open Compress</string>
+    <string name="trim_loading">Loading the video…</string>
+
+    <string name="compress_auto_label">Auto</string>
+    <string name="compress_kind_still">still</string>
+    <string name="compress_kind_trim">trimmed</string>
+    <plurals name="compress_queue_auto_waiting">
+        <item quantity="one">%1$s automatic item runs only while charging.</item>
+        <item quantity="other">%1$s automatic items run only while charging.</item>
+    </plurals>
+    <string name="compress_decision_title">Trimmed copies: what about the originals?</string>
+    <string name="compress_decision_body">Moving an original to the trash also removes the parts you cut from it.</string>
+    <string name="compress_result_reencoded">re-encoded</string>
+    <string name="compress_original_deciding">original waiting for your answer</string>
+    <string name="compress_skip_not_motion">no longer a motion photo</string>
+    <string name="compress_skip_motion_unsupported">a motion photo format this app does not convert (Samsung or HEIC)</string>
+    <string name="compress_skip_trim_range">the part to keep no longer fits the video</string>
+
+    <string name="settings_section_auto_shrink">Auto-shrink</string>
+    <string name="settings_auto_shrink">Shrink old photos and videos automatically</string>
+    <string name="settings_auto_shrink_body">Off by default. Once a night, only while charging and idle, it makes smaller copies of old items with the same checks as Compress: at most 50 items or 3 GB of originals per night. Favourites, protected albums and items already compressed are left alone. Nothing is ever deleted permanently.</string>
+    <string name="settings_auto_shrink_what">What to shrink</string>
+    <string name="settings_auto_shrink_photos">Photos</string>
+    <string name="settings_auto_shrink_videos">Videos</string>
+    <string name="settings_auto_shrink_both">Both</string>
+    <string name="settings_auto_shrink_what_body">Photos use \"Looks identical\" (a copy is kept only if it matches the original); videos use \"Balanced\".</string>
+    <string name="settings_auto_shrink_age">Older than</string>
+    <string name="settings_auto_shrink_6_months">6 months</string>
+    <string name="settings_auto_shrink_1_year">1 year</string>
+    <string name="settings_auto_shrink_2_years">2 years</string>
+    <string name="settings_auto_shrink_originals_review">Originals wait until you confirm: a notification says how much can be reclaimed and opens Compress, where one tap moves them to the system trash.</string>
+    <string name="settings_auto_shrink_originals_manage">Originals move to the system trash when you tap the summary notification, without a dialog, because media management is allowed. Android does not let apps do this unseen in the background.</string>
+    <string name="settings_auto_shrink_originals_keep">Originals are kept, as set under Compression.</string>
+    <string name="auto_shrink_summary_title">Auto-shrink</string>
+    <plurals name="auto_shrink_summary_kept">
+        <item quantity="one">%1$s item shrunk, %2$s saved. The original was kept.</item>
+        <item quantity="other">%1$s items shrunk, %2$s saved. The originals were kept.</item>
+    </plurals>
+    <plurals name="auto_shrink_summary_review">
+        <item quantity="one">%1$s item shrunk, %2$s to reclaim. Tap to review.</item>
+        <item quantity="other">%1$s items shrunk, %2$s to reclaim. Tap to review.</item>
+    </plurals>
+    <plurals name="auto_shrink_summary_tap_trash">
+        <item quantity="one">%1$s item shrunk, %2$s to reclaim. Tap to move the original to the trash.</item>
+        <item quantity="other">%1$s items shrunk, %2$s to reclaim. Tap to move the originals to the trash.</item>
+    </plurals>
+    <string name="stats_source_auto_shrink">Auto-shrink</string>
 </resources>

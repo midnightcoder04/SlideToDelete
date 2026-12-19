@@ -126,19 +126,27 @@ class DeletionEngine @Inject constructor(
     suspend fun prepareReplaced(ids: List<Long>): DeletionPlan = DeletionPlanner.plan(ids, queryPresent(ids))
 
     /**
-     * Like [settle] for originals replaced by compressed copies: the lifetime total grows by what the copies saved
-     * ([savedBytes] per original id), not by the originals' full size, and no item count is added (the photo or
-     * video is still in the library, just smaller).
+     * Like [settle] for originals replaced by compressed copies, stills or trimmed copies: the lifetime total grows by
+     * what the copies saved ([savedBytes] per original id), not by the originals' full size, and no item count is added
+     * (the photo or video is still in the library, just smaller). [sources] attributes items (auto-shrink); the rest
+     * count as compression.
      */
-    suspend fun settleReplaced(batch: List<DeletionTarget>, savedBytes: Map<Long, Long>): BatchOutcome {
+    suspend fun settleReplaced(
+        batch: List<DeletionTarget>,
+        savedBytes: Map<Long, Long>,
+        sources: Map<Long, FreedSource> = emptyMap(),
+    ): BatchOutcome {
         val stillPresent = queryPresent(batch.map { it.mediaId }).keys
         val outcome = DeletionPlanner.settle(batch, stillPresent)
         if (outcome.removedIds.isNotEmpty()) {
             swipeRepository.forgetRemoved(outcome.removedIds)
-            stats.recordFreed(FreedSource.COMPRESSION, outcome.removedIds.sumOf { (savedBytes[it] ?: 0L).coerceAtLeast(0L) }, 0)
+            fun source(id: Long) = sources[id] ?: FreedSource.COMPRESSION
+            outcome.removedIds.groupBy(::source).forEach { (source, ids) ->
+                stats.recordFreed(source, ids.sumOf { (savedBytes[it] ?: 0L).coerceAtLeast(0L) }, 0)
+            }
             // Restoring an original undoes only what its copy saved.
             stats.rememberTrashed(
-                outcome.removedIds.associateWith { FreedSource.COMPRESSION to FreedAmount((savedBytes[it] ?: 0L).coerceAtLeast(0L), 0) },
+                outcome.removedIds.associateWith { source(it) to FreedAmount((savedBytes[it] ?: 0L).coerceAtLeast(0L), 0) },
             )
         }
         return outcome

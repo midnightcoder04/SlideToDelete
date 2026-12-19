@@ -72,6 +72,8 @@ import app.slidetodelete.data.smart.SimilarGroup
 import app.slidetodelete.data.smart.SmartCard
 import app.slidetodelete.navigation.AppRoute
 import app.slidetodelete.ui.components.AppInsets
+import app.slidetodelete.ui.components.BottomActionBar
+import app.slidetodelete.ui.components.SelectionTone
 import app.slidetodelete.ui.components.AppTopBar
 import app.slidetodelete.ui.components.CenteredMessage
 import app.slidetodelete.ui.components.ChipRow
@@ -131,6 +133,7 @@ private fun SmartResultScreen(
     vm: SmartResultViewModel,
 ) {
     var compareKey by rememberSaveable { mutableStateOf<Long?>(null) }
+    var previewId by rememberSaveable { mutableStateOf<Long?>(null) }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         contentWindowInsets = AppInsets.content,
@@ -154,15 +157,19 @@ private fun SmartResultScreen(
                 enter = slideInVertically { it },
                 exit = slideOutVertically { it },
             ) {
-                SmartActionBar(
-                    selectedCount = state.selected.size,
-                    selectedBytes = state.selectedBytes,
-                    busy = state.busy,
-                    onStage = vm::stageSelected,
-                    onKeep = vm::keepSelected,
-                    onBrowse = vm::openInBrowse,
-                    onSwipe = vm::swipeThese,
-                )
+                if (state.card == SmartCard.MOTION_PHOTOS) {
+                    MotionActionBar(state, vm)
+                } else {
+                    SmartActionBar(
+                        selectedCount = state.selected.size,
+                        selectedBytes = state.selectedBytes,
+                        busy = state.busy,
+                        onStage = vm::stageSelected,
+                        onKeep = vm::keepSelected,
+                        onBrowse = vm::openInBrowse,
+                        onSwipe = vm::swipeThese,
+                    )
+                }
             }
         },
     ) { padding ->
@@ -191,18 +198,26 @@ private fun SmartResultScreen(
                     SmartCard.SIMILAR -> state.similar.forEach { group -> similarGroup(group, state, vm, onCompare = { compareKey = group.key }) }
                     else -> items(state.items, key = { it.item.id }) { listed ->
                         val item = listed.item
+                        val motion = state.card == SmartCard.MOTION_PHOTOS
                         MediaTile(
                             item = item.item,
                             selected = item.id in state.selected,
                             onClick = { vm.toggle(item.id) },
                             enabled = !state.busy,
                             caption = caption(state.card, listed),
+                            // Selecting a motion photo means "keep only the photo", not "delete".
+                            tone = if (motion) SelectionTone.NEUTRAL else SelectionTone.DESTRUCTIVE,
+                            onPreview = if (motion) ({ previewId = item.id }) else null,
                             modifier = Modifier.animateItem(),
                         )
                     }
                 }
             }
         }
+    }
+    val previewed = previewId?.let { id -> state.items.firstOrNull { it.item.id == id } }
+    if (previewed != null) {
+        MotionClipDialog(previewed.item.item, previewed.score?.toLong() ?: 0L, onDismiss = { previewId = null })
     }
     val compared = compareKey?.let { key -> state.similar.firstOrNull { it.key == key } }
     if (compared != null) {
@@ -224,6 +239,7 @@ private fun caption(card: SmartCard, listed: ListedItem): String? {
     return when {
         card == SmartCard.BLURRY && score != null -> stringResource(R.string.smart_sharpness, score.roundToInt().toString())
         card == SmartCard.LONG_VIDEOS -> listed.item.item.durationMillis?.let { DurationFormat.format(it) + " · " + formatSize(listed.item.item.sizeBytes) }
+        card == SmartCard.MOTION_PHOTOS && score != null -> stringResource(R.string.smart_motion_saves, formatSize(score.toLong()))
         else -> null
     }
 }
@@ -313,7 +329,30 @@ private fun Controls(state: SmartResultUiState, vm: SmartResultViewModel) {
                 ResultTotal(state)
             }
             SmartCard.CHAT_MEDIA -> ChatControls(state, vm)
+            SmartCard.MOTION_PHOTOS -> {
+                Hint(stringResource(R.string.smart_motion_hint))
+                if (state.motionUnsupported > 0) {
+                    Hint(pluralStringResource(R.plurals.smart_motion_unsupported, state.motionUnsupported, formatItemCount(state.motionUnsupported)))
+                }
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        formatSize(state.clipBytes),
+                        style = MaterialTheme.typography.numberMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.width(Spacing.s))
+                    Text(
+                        formatItemCount(state.items.size),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             SmartCard.LARGE_VIDEOS, SmartCard.LONG_VIDEOS -> {
+                OutlinedButton(onClick = vm::trimSelected, enabled = !state.busy && state.selected.size == 1, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.smart_trim_selected), textAlign = TextAlign.Center)
+                }
+                if (state.selected.size != 1) Hint(stringResource(R.string.smart_trim_select_one))
                 Hint(stringResource(R.string.smart_compress_hint))
                 OutlinedButton(onClick = vm::compressSelectedOrAll, enabled = !state.busy && state.items.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
                     Text(
@@ -328,7 +367,27 @@ private fun Controls(state: SmartResultUiState, vm: SmartResultViewModel) {
             }
             SmartCard.DOWNLOADS, SmartCard.EMPTY_FOLDERS -> Unit
         }
-        Hint(stringResource(R.string.smart_review_hint))
+        if (state.card != SmartCard.MOTION_PHOTOS) Hint(stringResource(R.string.smart_review_hint))
+    }
+}
+
+/** Motion photos: one primary action, making stills of the selection (or everything shown). */
+@Composable
+private fun MotionActionBar(state: SmartResultUiState, vm: SmartResultViewModel) {
+    BottomActionBar {
+        Button(onClick = vm::makeStills, enabled = !state.busy && state.items.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+            Text(
+                if (state.selected.isEmpty()) {
+                    stringResource(R.string.smart_motion_make_all, formatItemCount(state.items.size), formatSize(state.clipBytes))
+                } else {
+                    stringResource(R.string.smart_motion_make_selected, formatItemCount(state.selected.size), formatSize(state.selectedBytes))
+                },
+                textAlign = TextAlign.Center,
+            )
+        }
+        TextButton(onClick = vm::openInBrowse, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.smart_open_browse))
+        }
     }
 }
 

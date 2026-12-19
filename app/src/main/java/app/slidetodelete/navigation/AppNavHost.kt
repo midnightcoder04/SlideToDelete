@@ -27,6 +27,7 @@ import app.slidetodelete.feature.audio.AudioRoute
 import app.slidetodelete.feature.browse.BrowseRoute
 import app.slidetodelete.feature.browse.FoldersRoute
 import app.slidetodelete.feature.compress.CompressRoute
+import app.slidetodelete.feature.trim.TrimRoute
 import app.slidetodelete.feature.home.HomeRoute
 import app.slidetodelete.feature.home.IntroPager
 import app.slidetodelete.feature.home.OnboardingRoute
@@ -122,13 +123,14 @@ private fun AppNavGraph(navController: NavHostController, startDestination: AppR
                     onReview = { navController.navigate(AppRoute.Review) },
                     onFolders = { navController.navigate(AppRoute.Folders) },
                     onCompress = { set -> navController.navigate(AppRoute.Compress(selectionSet = set)) },
+                    onTrim = { id -> navController.navigate(AppRoute.Trim(id)) },
                 )
             }
             if (isTab) TopLevelContent(browse) else browse()
         }
 
         composable<AppRoute.SwipeDeck> {
-            SwipeRoute(onBack = back, onReview = { navController.navigate(AppRoute.Review) })
+            SwipeRoute(onBack = back, onReview = { navController.navigate(AppRoute.Review) }, onTrim = { id -> navController.navigate(AppRoute.Trim(id)) })
         }
         composable<AppRoute.Review> {
             ReviewRoute(
@@ -151,6 +153,7 @@ private fun AppNavGraph(navController: NavHostController, startDestination: AppR
         with(FlavorUi) { flavorDestinations(navController) }
 
         composable<AppRoute.Compress> { CompressRoute(onBack = back) }
+        composable<AppRoute.Trim> { TrimRoute(onBack = back, onNavigate = navigate) }
         composable<AppRoute.UnusedApps> { AppsRoute(onBack = back) }
         composable<AppRoute.Stats> { StatsRoute(onBack = back) }
         composable<AppRoute.Licenses> { LicensesRoute(onBack = back) }

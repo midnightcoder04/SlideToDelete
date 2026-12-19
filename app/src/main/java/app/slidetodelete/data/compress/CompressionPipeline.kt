@@ -19,11 +19,37 @@ data class SourceInfo(
     val volumeName: String? = null,
 )
 
+/** A motion photo's still: the original's bytes up to the clip, with the XMP rewritten (see [MotionPhoto]). */
+data class StillPlan(val layout: MotionLayout)
+
+/**
+ * A trim to `[startMillis, endMillis)` of the source. [videoBitrate] is the source's, for the parts that must be
+ * re-encoded (the first group of pictures, or the whole clip when the device cannot keep the original frames).
+ */
+data class TrimPlan(val startMillis: Long, val endMillis: Long, val videoBitrate: Int?, val hdr: HdrHandling, val estimatedBytes: Long) {
+    val lengthMillis: Long get() = endMillis - startMillis
+}
+
+/** How much smaller an output must be to be kept. */
+enum class KeepRule {
+    /** Compression: at least [CompressionPolicy.RESULT_MIN_SAVING_FRACTION] smaller. */
+    MEANINGFULLY_SMALLER,
+
+    /** Stills: any saving (nothing is re-encoded, so a small saving costs nothing). */
+    SMALLER,
+
+    /** Trims: the user chose the content; kept whatever its size. */
+    ANY,
+}
+
 /** A plan ready to encode, with what its output must look like. */
 data class PreparedPlan(
     val video: VideoPlan? = null,
     val photo: PhotoPlan? = null,
+    val still: StillPlan? = null,
+    val trim: TrimPlan? = null,
     val expectation: OutputExpectation,
+    val keepRule: KeepRule = KeepRule.MEANINGFULLY_SMALLER,
     /** Output file extension and MIME type. */
     val extension: String,
     val mimeType: String,
@@ -53,7 +79,7 @@ sealed interface EncodeResult {
      * [expectation] replaces the plan's when encoding legitimately changed it (an encoder falling back from keeping
      * HDR to tone-mapping, or a photo decoder reporting the exact size it produced).
      */
-    data class Ok(val expectation: OutputExpectation? = null) : EncodeResult
+    data class Ok(val expectation: OutputExpectation? = null, val reencoded: Boolean = false) : EncodeResult
     data class Skipped(val reason: SkipReason) : EncodeResult
     data class Failed(val reason: FailReason) : EncodeResult
 }
@@ -77,6 +103,16 @@ interface CompressionBackend {
      */
     suspend fun compareWithOriginal(source: SourceInfo, plan: PreparedPlan, scratch: ScratchRef, onProgress: (Float) -> Unit): SimilarityVerdict
 
+    /**
+     * Checks the content of a scratch output against the original beyond what [OutputVerifier] covers. Stills: every
+     * byte outside the rewritten XMP equals the original's and the file is no longer a motion photo. True for plans
+     * without such a check.
+     */
+    suspend fun verifyScratchContent(source: SourceInfo, plan: PreparedPlan, scratch: ScratchRef): Boolean
+
+    /** The same check on the copy written into the library, before it is published. */
+    suspend fun verifyOutputContent(source: SourceInfo, plan: PreparedPlan, output: OutputRef): Boolean
+
     /** Inserts a new, pending media item for the output; null when the folder does not accept one. */
     suspend fun createOutput(source: SourceInfo, plan: PreparedPlan): OutputRef?
 
@@ -95,8 +131,10 @@ interface CompressionBackend {
 /**
  * Processes one queued item. Order of operations, each step only after the previous one succeeded:
  * re-check the original is unchanged, plan, encode to a private scratch file, verify the scratch output, check it
- * is really smaller, (photos checked against the original:) pass the similarity gate, create the pending media item
- * (recorded via [onOutputCreated] before writing), copy, verify the copy, publish. A failure or cancellation at any
+ * is really smaller ([PreparedPlan.keepRule]), check its content where the plan has such a check (stills), (photos
+ * checked against the original:) pass the similarity gate, create the pending media item (recorded via
+ * [onOutputCreated] before writing), copy, verify the copy (and its content), publish. Every job kind (compression,
+ * motion photo to still, trim) takes this same path. A failure or cancellation at any
  * step removes what this run created (scratch file, pending item) and leaves the original exactly as it was.
  *
  * Photo plans with a quality ladder encode again at the next quality when the gate says the copy does not match,
@@ -141,9 +179,10 @@ class CompressionPipeline(
                 if (written.sizeBytes != probe.sizeBytes || OutputVerifier.verify(expectation, written).isNotEmpty()) {
                     return JobOutcome.Failed(FailReason.VERIFICATION_FAILED)
                 }
+                if (!backend.verifyOutputContent(source, plan, output)) return JobOutcome.Failed(FailReason.VERIFICATION_FAILED)
                 backend.publishOutput(output, source)
                 published = true
-                return JobOutcome.Done(output.uri, written.sizeBytes)
+                return JobOutcome.Done(output.uri, written.sizeBytes, accepted.reencoded)
             } catch (_: IOException) {
                 return JobOutcome.Failed(FailReason.WRITE_FAILED)
             } finally {
@@ -155,7 +194,7 @@ class CompressionPipeline(
     }
 
     private sealed interface Attempt {
-        data class Accepted(val plan: PreparedPlan, val expectation: OutputExpectation, val probe: OutputProbe) : Attempt
+        data class Accepted(val plan: PreparedPlan, val expectation: OutputExpectation, val probe: OutputProbe, val reencoded: Boolean = false) : Attempt
         data class Stop(val outcome: JobOutcome) : Attempt
     }
 
@@ -163,15 +202,19 @@ class CompressionPipeline(
     private suspend fun encodeAndCheck(source: SourceInfo, prepared: PreparedPlan, scratch: ScratchRef, onProgress: (Float) -> Unit): Attempt {
         val attempts = prepared.attempts()
         for ((index, plan) in attempts.withIndex()) {
-            val expectation = when (val encoded = backend.encode(source, plan, scratch, onProgress)) {
-                is EncodeResult.Skipped -> return Attempt.Stop(JobOutcome.Skipped(encoded.reason))
-                is EncodeResult.Failed -> return Attempt.Stop(JobOutcome.Failed(encoded.reason))
-                is EncodeResult.Ok -> encoded.expectation ?: plan.expectation
+            val encoded = when (val e = backend.encode(source, plan, scratch, onProgress)) {
+                is EncodeResult.Skipped -> return Attempt.Stop(JobOutcome.Skipped(e.reason))
+                is EncodeResult.Failed -> return Attempt.Stop(JobOutcome.Failed(e.reason))
+                is EncodeResult.Ok -> e
             }
+            val expectation = encoded.expectation ?: plan.expectation
             val probe = backend.probeScratch(scratch, plan)
             if (OutputVerifier.verify(expectation, probe).isNotEmpty()) return Attempt.Stop(JobOutcome.Failed(FailReason.VERIFICATION_FAILED))
-            if (!CompressionPolicy.keepResult(source.sizeBytes, probe.sizeBytes)) return Attempt.Stop(JobOutcome.Skipped(SkipReason.RESULT_NOT_SMALLER))
-            if (plan.photo?.checkedAgainstOriginal != true) return Attempt.Accepted(plan, expectation, probe)
+            if (!CompressionPolicy.keepResult(source.sizeBytes, probe.sizeBytes, plan.keepRule)) {
+                return Attempt.Stop(JobOutcome.Skipped(SkipReason.RESULT_NOT_SMALLER))
+            }
+            if (!backend.verifyScratchContent(source, plan, scratch)) return Attempt.Stop(JobOutcome.Failed(FailReason.VERIFICATION_FAILED))
+            if (plan.photo?.checkedAgainstOriginal != true) return Attempt.Accepted(plan, expectation, probe, encoded.reencoded)
             when (backend.compareWithOriginal(source, plan, scratch, onProgress)) {
                 is SimilarityVerdict.Match -> return Attempt.Accepted(plan, expectation, probe)
                 SimilarityVerdict.Unavailable -> return Attempt.Stop(JobOutcome.Failed(FailReason.VERIFICATION_FAILED))

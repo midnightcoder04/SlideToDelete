@@ -15,6 +15,9 @@ enum class SmartCard(val key: String, val usesAnalysis: Boolean = false, val non
     CHAT_MEDIA("chat"),
     LARGE_VIDEOS("large_videos"),
     LONG_VIDEOS("long_videos"),
+
+    /** Motion photos whose clip can be dropped (a still is made, not a re-encode). Found by the analysis. */
+    MOTION_PHOTOS("motion_photos", usesAnalysis = true),
     DOWNLOADS("downloads", nonMedia = true),
     EMPTY_FOLDERS("empty_folders", nonMedia = true),
     ;
@@ -145,6 +148,10 @@ data class SmartSnapshot(
     val largeVideos: List<SmartItem>,
     /** Longest first, up to [SmartAnalysis.TOP_N]. */
     val longVideos: List<SmartItem>,
+    /** Convertible motion photos, largest clip first; [ScoredItem.score] is the clip's size in bytes. */
+    val motionPhotos: List<ScoredItem> = emptyList(),
+    /** Motion photos in a format this app does not convert (Samsung trailer, HEIC, extended XMP, ...). */
+    val motionUnsupported: Int = 0,
 ) {
     val analysisComplete: Boolean get() = photosAnalyzed >= photoCount
 }

@@ -1,6 +1,7 @@
 package app.slidetodelete.data.analysis
 
 import app.slidetodelete.data.db.MediaAnalysisEntity
+import app.slidetodelete.data.db.MotionState
 import app.slidetodelete.data.db.VisualState
 
 /** The change stamp of an indexed item: an analysis row is reused only while both values are unchanged. */
@@ -31,6 +32,13 @@ object AnalysisCachePlanner {
     /** True when a photo has no visual signals for its current stamp. Failures are not retried until it changes. */
     fun needsVisual(isPhoto: Boolean, row: MediaAnalysisEntity?): Boolean =
         isPhoto && (row == null || row.visualState == VisualState.PENDING)
+
+    /** Photo formats a motion photo can come in: JPEG (converted) and HEIC/HEIF (detected, not converted). */
+    val MOTION_MIME_TYPES = setOf("image/jpeg", "image/heic", "image/heif")
+
+    /** True when a JPEG or HEIC photo has not been checked for an embedded clip under its current stamp. */
+    fun needsMotion(mimeType: String?, row: MediaAnalysisEntity?): Boolean =
+        mimeType?.lowercase() in MOTION_MIME_TYPES && (row == null || row.motionState == MotionState.PENDING)
 
     /** An empty row for [stamp], to be filled in by the analyzer. */
     fun freshRow(stamp: ChangeStamp, nowMillis: Long) =

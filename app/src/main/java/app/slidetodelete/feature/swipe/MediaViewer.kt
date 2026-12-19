@@ -106,14 +106,15 @@ fun LoopingVideo(uri: String, muted: Boolean, modifier: Modifier = Modifier, pla
 
 /**
  * Full-screen view of one item: pinch-zoom and pan for photos (double-tap toggles zoom), sound on for videos.
- * With [showDetails] an info button toggles a panel with the file's name, size, date, resolution and folder.
+ * With [showDetails] an info button toggles a panel with the file's name, size, date, resolution and folder; with
+ * [onTrim] videos get a trim button.
  *
  * The predictive back gesture shrinks and rounds the viewer as the user drags, then closes it; cancelling the
  * gesture springs it back. The handler is registered on the dialog's own back dispatcher (a Compose Dialog is a
  * ComponentDialog), after the dialog's default back callback, so it takes precedence.
  */
 @Composable
-fun FullScreenViewer(item: MediaItem, onDismiss: () -> Unit, showDetails: Boolean = false) {
+fun FullScreenViewer(item: MediaItem, onDismiss: () -> Unit, showDetails: Boolean = false, onTrim: ((MediaItem) -> Unit)? = null) {
     var detailsOpen by rememberSaveable(item.id) { mutableStateOf(showDetails) }
     Dialog(
         onDismissRequest = onDismiss,
@@ -150,6 +151,12 @@ fun FullScreenViewer(item: MediaItem, onDismiss: () -> Unit, showDetails: Boolea
                 MediaType.AUDIO -> AudioViewer(item, Modifier.fillMaxSize().safeDrawingPadding())
             }
             Row(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(12.dp)) {
+                if (onTrim != null && item.type == MediaType.VIDEO) {
+                    FilledTonalIconButton(onClick = { onTrim(item) }) {
+                        Icon(painterResource(R.drawable.ic_content_cut), contentDescription = stringResource(R.string.viewer_trim))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
                 if (showDetails) {
                     FilledTonalIconButton(onClick = { detailsOpen = !detailsOpen }) {
                         Icon(painterResource(R.drawable.ic_info), contentDescription = stringResource(R.string.viewer_details))

@@ -295,9 +295,12 @@ object CompressionPolicy {
         return saving >= minSavingBytes && saving >= originalBytes * minFraction
     }
 
-    /** True when a finished output is small enough to keep; otherwise it is discarded and the original kept. */
-    fun keepResult(originalBytes: Long, outputBytes: Long): Boolean =
-        outputBytes > 0 && outputBytes <= originalBytes * (1 - RESULT_MIN_SAVING_FRACTION)
+    /** True when a finished output is small enough to keep under [rule]; otherwise it is discarded and the original kept. */
+    fun keepResult(originalBytes: Long, outputBytes: Long, rule: KeepRule = KeepRule.MEANINGFULLY_SMALLER): Boolean = when (rule) {
+        KeepRule.MEANINGFULLY_SMALLER -> outputBytes > 0 && outputBytes <= originalBytes * (1 - RESULT_MIN_SAVING_FRACTION)
+        KeepRule.SMALLER -> outputBytes in 1 until originalBytes
+        KeepRule.ANY -> outputBytes > 0
+    }
 
     /**
      * Free space needed to process one item: the scratch output and its copy into the library exist at the same

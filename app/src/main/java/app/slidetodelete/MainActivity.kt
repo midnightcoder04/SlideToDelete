@@ -102,6 +102,9 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_REMINDER = "app.slidetodelete.REMINDER"
         const val EXTRA_DECK = "app.slidetodelete.DECK"
         const val OPEN_COMPRESS = "compress"
+
+        /** The auto-shrink summary: the Compress screen, which may finish moving the automatic originals to the trash. */
+        const val OPEN_COMPRESS_AUTO = "compress_auto"
         const val OPEN_SWIPE = "swipe"
         const val OPEN_SMART = "smart"
         const val OPEN_DECK = "deck"
@@ -109,6 +112,7 @@ class MainActivity : ComponentActivity() {
         /** Maps an [EXTRA_OPEN] value to a screen. Deck keys are validated so a stale key cannot open a broken deck. */
         fun routeFor(open: String, deckKey: String?): AppRoute? = when (open) {
             OPEN_COMPRESS -> AppRoute.Compress()
+            OPEN_COMPRESS_AUTO -> AppRoute.Compress(autoTrash = true)
             OPEN_SWIPE -> AppRoute.Swipe
             OPEN_SMART -> AppRoute.SmartCleanup
             OPEN_DECK -> deckKey?.takeIf { DeckId.parse(it) != null }?.let { AppRoute.SwipeDeck(it) } ?: AppRoute.Swipe

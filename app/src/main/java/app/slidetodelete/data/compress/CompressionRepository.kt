@@ -72,28 +72,42 @@ class CompressionRepository @Inject constructor(
     suspend fun selection(setKey: String): List<MediaItem> = dao.setMembers(setKey).map { it.toModel() }
 
     /**
-     * Queues [items] with [settings] (preset per type, estimate from the index) and starts the worker. Items already
-     * queued, running, or compressed with their copy still present are not queued twice. Returns how many were added.
+     * Queues [items] with [settings] (preset per type, estimate from the index) and, with [start], starts the worker.
+     * Items already queued, running, or compressed with their copy still present are not queued twice. [automatic]
+     * marks auto-shrink jobs. Returns how many were added.
      */
-    suspend fun enqueue(items: List<MediaItem>, settings: CompressionSettings): Int {
+    suspend fun enqueue(items: List<MediaItem>, settings: CompressionSettings, automatic: Boolean = false, start: Boolean = true): Int {
         val busy = dao.observeBusyMediaIds().first().toSet()
         val now = clock.millis()
         // Only photos and videos are ever compressed.
         val jobs = items.distinctBy { it.id }.filter { it.id !in busy && it.type != MediaType.AUDIO }.map { item ->
             val estimate = CandidateEstimator.estimate(item, settings, hevcAvailable)?.estimatedBytes ?: item.sizeBytes
-            CompressJobEntity(
-                mediaId = item.id,
-                mediaType = item.type,
-                uri = item.uri,
-                displayName = item.displayName,
-                originalSizeBytes = item.sizeBytes,
-                originalModifiedSeconds = item.dateModifiedSeconds,
+            newJob(item, now).copy(
                 preset = if (item.type == MediaType.VIDEO) settings.videoPreset.key else settings.photoPreset.key,
                 maxDimension = settings.photoMaxDimension.key,
-                state = JobState.QUEUED,
                 estimatedBytes = estimate,
-                createdAtMillis = now,
-                updatedAtMillis = now,
+                automatic = automatic,
+            )
+        }
+        if (jobs.isNotEmpty()) {
+            dao.insert(jobs)
+            if (start) scheduler.start()
+        }
+        return jobs.size
+    }
+
+    /**
+     * Queues "motion photo to still" for [items] ([clipBytes]: each item's embedded clip, from the analysis, for the
+     * estimate only; the pipeline reads the layout again from the file). Returns how many were added.
+     */
+    suspend fun enqueueStills(items: List<MediaItem>, clipBytes: Map<Long, Long>): Int {
+        val busy = dao.observeBusyMediaIds().first().toSet()
+        val now = clock.millis()
+        val jobs = items.distinctBy { it.id }.filter { it.id !in busy && it.type == MediaType.IMAGE }.map { item ->
+            newJob(item, now).copy(
+                kind = JobKind.MOTION_STILL,
+                preset = STILL_PRESET,
+                estimatedBytes = (item.sizeBytes - (clipBytes[item.id] ?: 0L)).coerceAtLeast(0L),
             )
         }
         if (jobs.isNotEmpty()) {
@@ -101,6 +115,50 @@ class CompressionRepository @Inject constructor(
             scheduler.start()
         }
         return jobs.size
+    }
+
+    /** Queues a trim of [item] to [selection]; the job id, or null when the item is already busy. */
+    suspend fun enqueueTrim(item: MediaItem, selection: TrimSelection): Long? {
+        if (item.type != MediaType.VIDEO) return null
+        if (item.id in dao.observeBusyMediaIds().first()) return null
+        val job = newJob(item, clock.millis()).copy(
+            kind = JobKind.TRIM,
+            preset = TRIM_PRESET,
+            trimStartMillis = selection.startMillis,
+            trimEndMillis = selection.endMillis,
+            estimatedBytes = TrimMath.estimateBytes(item.sizeBytes, item.durationMillis ?: 0L, selection),
+        )
+        val id = dao.insert(listOf(job)).first()
+        scheduler.start()
+        return id
+    }
+
+    private fun newJob(item: MediaItem, now: Long) = CompressJobEntity(
+        mediaId = item.id,
+        mediaType = item.type,
+        uri = item.uri,
+        displayName = item.displayName,
+        originalSizeBytes = item.sizeBytes,
+        originalModifiedSeconds = item.dateModifiedSeconds,
+        preset = "",
+        maxDimension = PhotoMaxDimension.ORIGINAL.key,
+        state = JobState.QUEUED,
+        estimatedBytes = item.sizeBytes,
+        createdAtMillis = now,
+        updatedAtMillis = now,
+    )
+
+    /** The indexed photo or video [id], or null when it left the index. */
+    suspend fun mediaItem(id: Long): MediaItem? = dao.media(listOf(id)).firstOrNull()?.toModel()?.takeIf { it.type != MediaType.AUDIO }
+
+    fun observeJob(id: Long): Flow<CompressJobEntity?> = dao.observeAll().map { jobs -> jobs.firstOrNull { it.id == id } }
+
+    /** The answer to a trim's question: [trash] moves the original to "waiting for the trash request", else it is kept. */
+    suspend fun decide(jobId: Long, trash: Boolean) {
+        val job = dao.get(jobId) ?: return
+        if (job.state == JobState.DONE && job.originalState == OriginalState.AWAITING_DECISION) {
+            dao.update(CompressQueue.decided(job, trash, clock.millis()))
+        }
     }
 
     suspend fun pause() = scheduler.pause()
@@ -118,12 +176,13 @@ class CompressionRepository @Inject constructor(
     suspend fun clearFinished() = dao.clearFinished()
 
     /**
-     * Done items whose original waits for the trash request, after re-checking that each copy is still in the library
-     * with the size that was verified. Items whose copy vanished are switched to "keep the original" instead.
+     * Done items whose original waits for the trash request (and match [include]), after re-checking that each copy is
+     * still in the library with the size that was verified. Items whose copy vanished are switched to "keep the
+     * original" instead.
      */
-    suspend fun originalsReadyForTrash(): List<CompressJobEntity> = withContext(Dispatchers.IO) {
+    suspend fun originalsReadyForTrash(include: (CompressJobEntity) -> Boolean = { true }): List<CompressJobEntity> = withContext(Dispatchers.IO) {
         val now = clock.millis()
-        dao.withState(JobState.DONE).filter { it.originalState == OriginalState.AWAITING_TRASH }.mapNotNull { job ->
+        dao.withState(JobState.DONE).filter { it.originalState == OriginalState.AWAITING_TRASH && include(it) }.mapNotNull { job ->
             if (copyIntact(job)) {
                 job
             } else {
@@ -162,5 +221,9 @@ class CompressionRepository @Inject constructor(
         /** smart_set_member key for selections handed to the Compress screen. */
         const val SELECTION_SET = "compress:selection"
         const val CANDIDATE_LIMIT = 2_000
+
+        /** `compress_job.preset` of jobs without a preset (stills, trims). */
+        const val STILL_PRESET = "still"
+        const val TRIM_PRESET = "trim"
     }
 }

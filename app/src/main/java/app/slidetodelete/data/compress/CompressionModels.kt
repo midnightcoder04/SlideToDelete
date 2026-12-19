@@ -157,6 +157,15 @@ enum class SkipReason {
 
     /** "Looks identical": wide-gamut, non-sRGB or high-bit-depth photo, whose colours could not be shown to survive. */
     COLOR_PROFILE,
+
+    /** Motion photo to still: the file is no longer a motion photo (edited since it was listed). */
+    NOT_MOTION_PHOTO,
+
+    /** Motion photo to still: a format this app does not convert (Samsung trailer, HEIC, extended XMP, odd layout). */
+    MOTION_UNSUPPORTED,
+
+    /** Trim: the kept range no longer fits the video, or is shorter than the minimum. */
+    TRIM_RANGE,
 }
 
 /** Why a compression failed. Stored by name in `compress_job.reason`; never rename. */

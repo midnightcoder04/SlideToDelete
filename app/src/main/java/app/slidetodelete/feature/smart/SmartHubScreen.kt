@@ -125,7 +125,7 @@ private fun AnalysisStatus(state: SmartHubUiState, onPause: () -> Unit, onResume
         ) {
             val title = when {
                 analysis.running -> when (analysis.phase) {
-                    AnalysisProgress.Phase.VISUAL -> stringResource(R.string.smart_analysis_running)
+                    AnalysisProgress.Phase.VISUAL, AnalysisProgress.Phase.MOTION -> stringResource(R.string.smart_analysis_running)
                     AnalysisProgress.Phase.PARTIAL_HASH, AnalysisProgress.Phase.FULL_HASH -> stringResource(R.string.smart_analysis_hashing)
                     AnalysisProgress.Phase.PREPARING, null -> stringResource(R.string.smart_analysis_preparing)
                 }

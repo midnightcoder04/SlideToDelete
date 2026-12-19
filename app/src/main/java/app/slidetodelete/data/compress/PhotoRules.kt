@@ -118,6 +118,12 @@ object ExifCopy {
 object OutputNaming {
     const val SUFFIX = "_compressed"
 
+    /** Motion photo turned into a still (schema v9). */
+    const val STILL_SUFFIX = "_still"
+
+    /** Trimmed video (schema v9). */
+    const val TRIM_SUFFIX = "_trimmed"
+
     /** Top-level folders MediaStore accepts new images / videos in (Android 11+). */
     private val IMAGE_ROOTS = setOf("DCIM", "Pictures")
     private val VIDEO_ROOTS = setOf("DCIM", "Movies", "Pictures")
@@ -134,20 +140,20 @@ object OutputNaming {
         return if (allowed.any { it.equals(root, ignoreCase = true) }) normalised else null
     }
 
-    /** "IMG_1.jpg" -> "IMG_1_compressed.jpg"; the extension follows the output format. */
-    fun displayName(originalName: String, extension: String): String {
+    /** "IMG_1.jpg" -> "IMG_1_compressed.jpg" ([suffix] "_still" -> "IMG_1_still.jpg"); the extension follows the output. */
+    fun displayName(originalName: String, extension: String, suffix: String = SUFFIX): String {
         val base = originalName.substringBeforeLast('.', originalName).ifBlank { "media" }
-        return "$base$SUFFIX.$extension"
+        return "$base$suffix.$extension"
     }
 
     /**
-     * For a compressed copy's [displayName] in [relativePath], the key of the original it was made from (same folder,
-     * same base name, any extension); null for anything else. Compare with [originalKey].
+     * For a copy's [displayName] in [relativePath] (named with [suffix]), the key of the original it was made from
+     * (same folder, same base name, any extension); null for anything else. Compare with [originalKey].
      */
-    fun copyKey(relativePath: String?, displayName: String): String? {
+    fun copyKey(relativePath: String?, displayName: String, suffix: String = SUFFIX): String? {
         val base = displayName.substringBeforeLast('.').replace(COUNTER, "")
-        if (!base.endsWith(SUFFIX)) return null
-        return key(relativePath, base.removeSuffix(SUFFIX))
+        if (!base.endsWith(suffix)) return null
+        return key(relativePath, base.removeSuffix(suffix))
     }
 
     /** The key under which a copy of [displayName] in [relativePath] would be found by [copyKey]. */

@@ -46,8 +46,12 @@ sealed interface AppRoute {
     /**
      * Compression: candidates ranked by estimated savings, the queue and finished results. [selectionSet] is a
      * `smart_set_member` key of items handed over from Browse or a smart cleanup view, shown pre-selected.
+     * [autoTrash]: opened from the auto-shrink summary notification (see AutoShrinkPlanner.originalAction).
      */
-    @Serializable data class Compress(val selectionSet: String? = null) : AppRoute
+    @Serializable data class Compress(val selectionSet: String? = null, val autoTrash: Boolean = false) : AppRoute
+
+    /** Trim one video ([mediaId] is the media_item id). */
+    @Serializable data class Trim(val mediaId: Long) : AppRoute
 
     /** Installed apps by size and last use (needs usage access). */
     @Serializable data object UnusedApps : AppRoute

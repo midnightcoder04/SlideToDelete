@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import app.slidetodelete.data.access.AccessRepository
+import app.slidetodelete.data.compress.AutoOriginalAction
+import app.slidetodelete.data.compress.AutoShrinkPlanner
 import app.slidetodelete.data.compress.Candidate
 import app.slidetodelete.data.compress.CandidateEstimator
 import app.slidetodelete.data.compress.CompressionProgress
@@ -19,10 +21,7 @@ import app.slidetodelete.data.compress.PhotoPreset
 import app.slidetodelete.data.compress.QueueMode
 import app.slidetodelete.data.compress.VideoPreset
 import app.slidetodelete.data.db.CompressJobEntity
-import app.slidetodelete.data.delete.BatchOutcome
 import app.slidetodelete.data.delete.DeletionEngine
-import app.slidetodelete.data.delete.DeletionTarget
-import app.slidetodelete.data.delete.RemovalMode
 import app.slidetodelete.data.media.MediaItem
 import app.slidetodelete.data.media.MediaType
 import app.slidetodelete.navigation.AppRoute
@@ -78,7 +77,13 @@ data class CompressUiState(
     val queueActive: Boolean get() = queued > 0 || running != null
     val finished: List<CompressJobEntity> get() = jobs.filter { it.state.finished }
     val awaitingTrash: List<CompressJobEntity> get() = jobs.filter { it.state == JobState.DONE && it.originalState == OriginalState.AWAITING_TRASH }
-    val savedTotal: Long get() = jobs.filter { it.state == JobState.DONE }.sumOf { it.savedBytes ?: 0L }
+
+    /** Trimmed copies whose original waits for the user's answer (trash or keep). */
+    val awaitingDecision: List<CompressJobEntity> get() = jobs.filter { it.state == JobState.DONE && it.originalState == OriginalState.AWAITING_DECISION }
+
+    /** Queued auto-shrink items (they run only while charging). */
+    val queuedAutomatic: Int get() = jobs.count { it.state == JobState.QUEUED && it.automatic }
+    val savedTotal: Long get() = jobs.filter { it.state == JobState.DONE }.sumOf { (it.savedBytes ?: 0L).coerceAtLeast(0L) }
 }
 
 @HiltViewModel
@@ -90,15 +95,16 @@ class CompressViewModel @Inject constructor(
     private val access: AccessRepository,
 ) : ViewModel() {
 
-    private val selectionSet = savedStateHandle.toRoute<AppRoute.Compress>().selectionSet
+    private val route = savedStateHandle.toRoute<AppRoute.Compress>()
+    private val selectionSet = route.selectionSet
+
+    private val trash = OriginalsTrashFlow(repository, engine, viewModelScope)
 
     private data class Local(
         val settings: CompressionSettings? = null,
         val tab: CompressTab = CompressTab.VIDEOS,
         val selected: Set<Long> = emptySet(),
         val preselected: Boolean = false,
-        val trashRequest: PendingIntent? = null,
-        val trashing: Boolean = false,
         val message: CompressMessage? = null,
     )
 
@@ -121,8 +127,8 @@ class CompressViewModel @Inject constructor(
         repository.observeJobs(),
         repository.queueMode,
         scheduler.progress,
-        local,
-    ) { (src, busy, copied, defaults), jobs, mode, progress, l ->
+        combine(local, trash.state) { l, t -> l to t },
+    ) { (src, busy, copied, defaults), jobs, mode, progress, (l, t) ->
         val settings = l.settings ?: defaults
         val (items, handedOver) = src
         val ranked = CandidateEstimator.rank(items, settings, repository.hevcAvailable, exclude = busy, copied = copied)
@@ -152,11 +158,25 @@ class CompressViewModel @Inject constructor(
             queueMode = mode,
             progress = progress,
             needsOriginalAccess = !access.hasOriginalMediaAccess(),
-            trashRequest = l.trashRequest,
-            trashing = l.trashing,
-            message = l.message,
+            trashRequest = t.request,
+            trashing = t.trashing,
+            message = l.message ?: t.message,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CompressUiState())
+
+    init {
+        // Opened from the auto-shrink summary with MANAGE_MEDIA held and "move originals to trash" set: the request
+        // for the automatic jobs' originals runs at once; with MANAGE_MEDIA the system completes it without a dialog.
+        // This needs the screen (an activity launches the request), which is why it is not done in the background.
+        if (route.autoTrash) {
+            viewModelScope.launch {
+                val handling = repository.settings.first().originals
+                if (AutoShrinkPlanner.originalAction(handling, access.canManageMedia()) == AutoOriginalAction.TRASH_ON_OPEN) {
+                    trash.start { it.automatic }
+                }
+            }
+        }
+    }
 
     fun needsOriginalAccess(): Boolean = access.hasMediaAccess() && !access.hasOriginalMediaAccess()
 
@@ -205,90 +225,25 @@ class CompressViewModel @Inject constructor(
         viewModelScope.launch { repository.clearFinished() }
     }
 
-    fun onMessageShown() = local.update { it.copy(message = null) }
+    fun onMessageShown() {
+        local.update { it.copy(message = null) }
+        trash.onMessageShown()
+    }
 
     // --- Originals: moved to the system trash through DeletionEngine, never before a verified copy exists ----
 
-    private var trashJobs: List<CompressJobEntity> = emptyList()
-    private val pendingBatches = ArrayDeque<List<DeletionTarget>>()
-    private var currentBatch: List<DeletionTarget>? = null
-    private var trashedCount = 0
-    private var trashedSaved = 0L
+    fun moveOriginalsToTrash() = trash.start()
 
-    fun moveOriginalsToTrash() {
-        if (local.value.trashing) return
-        local.update { it.copy(trashing = true) }
+    fun onTrashRequestLaunched() = trash.onRequestLaunched()
+
+    fun onTrashResult(confirmed: Boolean) = trash.onResult(confirmed)
+
+    /** A trimmed copy's original: [moveToTrash] sends just that original to the trash request, else it is kept. */
+    fun decide(job: CompressJobEntity, moveToTrash: Boolean) {
         viewModelScope.launch {
-            trashJobs = repository.originalsReadyForTrash()
-            if (trashJobs.isEmpty()) {
-                finishTrash(CompressMessage.NothingToTrash)
-                return@launch
-            }
-            val plan = engine.prepareReplaced(trashJobs.map { it.mediaId })
-            // Originals already gone elsewhere: nothing to trash, just record it.
-            if (plan.vanishedIds.isNotEmpty()) {
-                repository.onOriginalsSettled(trashJobs, BatchOutcome(plan.vanishedIds, 0L, emptyList()))
-            }
-            trashedCount = 0
-            trashedSaved = 0L
-            pendingBatches.clear()
-            pendingBatches.addAll(plan.batches)
-            nextBatch()
+            repository.decide(job.id, moveToTrash)
+            if (moveToTrash) trash.start { it.id == job.id }
         }
-    }
-
-    fun onTrashRequestLaunched() = local.update { it.copy(trashRequest = null) }
-
-    fun onTrashResult(confirmed: Boolean) {
-        viewModelScope.launch {
-            val batch = currentBatch
-            if (batch == null) {
-                // The process was recreated while the dialog was open: re-check everything that was waiting.
-                val waiting = repository.originalsReadyForTrash()
-                val plan = engine.prepareReplaced(waiting.map { it.mediaId })
-                val present = plan.batches.flatten().map { it.mediaId }.toSet()
-                val gone = waiting.map { it.mediaId }.filter { it !in present }
-                if (gone.isNotEmpty()) repository.onOriginalsSettled(waiting, BatchOutcome(gone, 0L, emptyList()))
-                finishTrash(null)
-                return@launch
-            }
-            currentBatch = null
-            val saved = trashJobs.associate { it.mediaId to (it.savedBytes ?: 0L) }
-            val outcome = engine.settleReplaced(batch, saved)
-            repository.onOriginalsSettled(trashJobs, outcome)
-            trashedCount += outcome.removedCount
-            trashedSaved += outcome.removedIds.sumOf { saved[it] ?: 0L }
-            when {
-                !confirmed -> finishTrash(if (trashedCount > 0) CompressMessage.OriginalsTrashed(trashedCount, trashedSaved) else CompressMessage.TrashCancelled)
-                pendingBatches.isNotEmpty() -> nextBatch()
-                else -> finishTrash(CompressMessage.OriginalsTrashed(trashedCount, trashedSaved))
-            }
-        }
-    }
-
-    private suspend fun nextBatch() {
-        val batch = pendingBatches.removeFirstOrNull()
-        if (batch == null) {
-            finishTrash(CompressMessage.OriginalsTrashed(trashedCount, trashedSaved))
-            return
-        }
-        currentBatch = batch
-        try {
-            local.update { it.copy(trashRequest = engine.requestFor(batch, RemovalMode.TRASH)) }
-        } catch (_: SecurityException) {
-            currentBatch = null
-            finishTrash(CompressMessage.TrashCancelled)
-        } catch (_: IllegalArgumentException) {
-            engine.settleReplaced(batch, emptyMap())
-            currentBatch = null
-            finishTrash(CompressMessage.TrashCancelled)
-        }
-    }
-
-    private fun finishTrash(message: CompressMessage?) {
-        pendingBatches.clear()
-        if (trashedCount > 0) engine.finish()
-        local.update { it.copy(trashing = false, trashRequest = null, message = message) }
     }
 
     /** Defaults from Settings, for the "originals" line. */

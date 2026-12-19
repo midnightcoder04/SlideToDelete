@@ -33,7 +33,30 @@ data class MediaAnalysisEntity(
     /** Mean luminance, 0..255. */
     val luminance: Double? = null,
     @ColumnInfo(name = "updated_at_millis") val updatedAtMillis: Long,
+    /** One of [MotionState] (schema v9); only JPEG and HEIC photos are checked. */
+    @ColumnInfo(name = "motion_state", defaultValue = "0") val motionState: Int = MotionState.PENDING,
+    /** Bytes of the embedded clip of a motion photo: what turning it into a still saves. */
+    @ColumnInfo(name = "motion_video_bytes") val motionVideoBytes: Long? = null,
+    /** For [MotionState.UNSUPPORTED]: the `MotionUnsupported` name. */
+    @ColumnInfo(name = "motion_unsupported") val motionUnsupported: String? = null,
 )
+
+/** Motion-photo check of one photo (schema v9). */
+object MotionState {
+    const val PENDING = 0
+
+    /** Not a motion photo (or not a JPEG/HEIC photo). */
+    const val NONE = 1
+
+    /** A motion photo that can be turned into a still. */
+    const val CONVERTIBLE = 2
+
+    /** A motion photo in a format the app does not convert. */
+    const val UNSUPPORTED = 3
+
+    /** The file could not be read; not retried until it changes. */
+    const val FAILED = 4
+}
 
 object VisualState {
     const val PENDING = 0

@@ -196,18 +196,32 @@ class CompressionPipelineTest {
             return encodeResult
         }
         private fun currentSize() = lastQuality?.let { sizeByQuality[it] } ?: scratchSize
-        override suspend fun probeScratch(scratch: ScratchRef, plan: PreparedPlan) = probe(currentSize())
+        var probeDurationMillis = 10_000L
+        override suspend fun probeScratch(scratch: ScratchRef, plan: PreparedPlan) = probe(currentSize()).copy(durationMillis = probeDurationMillis)
         override suspend fun compareWithOriginal(source: SourceInfo, plan: PreparedPlan, scratch: ScratchRef, onProgress: (Float) -> Unit): SimilarityVerdict {
             calls += "compare"
             onProgress(0.9f)
             return verdicts[minOf(compares++, verdicts.lastIndex)]
+        }
+        /** Content checks (stills): results for the scratch file and the written copy. */
+        var scratchContentOk = true
+        var outputContentOk = true
+        override suspend fun verifyScratchContent(source: SourceInfo, plan: PreparedPlan, scratch: ScratchRef): Boolean {
+            if (plan.still == null) return true
+            calls += "checkScratch"
+            return scratchContentOk
+        }
+        override suspend fun verifyOutputContent(source: SourceInfo, plan: PreparedPlan, output: OutputRef): Boolean {
+            if (plan.still == null) return true
+            calls += "checkOutput"
+            return outputContentOk
         }
         override suspend fun createOutput(source: SourceInfo, plan: PreparedPlan) = if (folderRefuses) null else OutputRef("content://out/99").also { calls += "create" }
         override suspend fun writeOutput(output: OutputRef, scratch: ScratchRef) {
             calls += "write"
             if (writeFails) throw IOException("disk full")
         }
-        override suspend fun probeOutput(output: OutputRef, plan: PreparedPlan) = probe(writtenSize ?: currentSize())
+        override suspend fun probeOutput(output: OutputRef, plan: PreparedPlan) = probe(writtenSize ?: currentSize()).copy(durationMillis = probeDurationMillis)
         override suspend fun publishOutput(output: OutputRef, source: SourceInfo) { calls += "publish" }
         override suspend fun discardOutput(output: OutputRef) { calls += "discard" }
         override fun deleteScratch(scratch: ScratchRef) { calls += "deleteScratch" }
@@ -373,6 +387,79 @@ class CompressionPipelineTest {
         val seen = mutableListOf<Float>()
         pipeline(fake).run(job) { seen += it }
         assertEquals(listOf(0.3f, 0.9f), seen)
+    }
+
+    // --- Job kinds: motion photo to still, trim ------------------------------------------------------------------
+
+    private val stillLayout = MotionLayout(MotionFormat.MOTION_PHOTO_V1, 1_000, 960, 960, 10, ByteArray(20), emptyList())
+
+    private fun stillFake() = Fake().apply {
+        plan = Plan.Go(
+            PreparedPlan(
+                still = StillPlan(stillLayout),
+                expectation = photoExpectation,
+                keepRule = KeepRule.SMALLER,
+                extension = "jpg",
+                mimeType = "image/jpeg",
+                relativePath = "DCIM/Camera/",
+                displayName = "p_still.jpg",
+            ),
+        )
+        scratchSize = 960
+    }
+
+    @Test fun aStillIsKeptForAnySavingAndCheckedByteForByteBeforeAndAfterCopying() = runTest {
+        val fake = stillFake()
+        // Only 4% smaller: a compression would be dropped, a still (nothing re-encoded) is kept.
+        assertEquals(JobOutcome.Done("content://out/99", 960), pipeline(fake).run(job))
+        assertEquals(listOf("prepare", "scratch", "encode", "checkScratch", "create", "write", "checkOutput", "publish", "deleteScratch"), fake.calls)
+        assertFalse("compare" in fake.calls) // no similarity gate: the pixels are not re-encoded
+    }
+
+    @Test fun aStillWhoseBytesDifferIsNeverPublished() = runTest {
+        val scratch = stillFake().apply { scratchContentOk = false }
+        assertEquals(JobOutcome.Failed(FailReason.VERIFICATION_FAILED), pipeline(scratch).run(job))
+        assertFalse("create" in scratch.calls)
+        val copy = stillFake().apply { outputContentOk = false }
+        assertEquals(JobOutcome.Failed(FailReason.VERIFICATION_FAILED), pipeline(copy).run(job))
+        assertTrue("discard" in copy.calls)
+        assertFalse("publish" in copy.calls)
+        // Not smaller at all: dropped before any media item exists.
+        val same = stillFake().apply { scratchSize = 1_000 }
+        assertEquals(JobOutcome.Skipped(SkipReason.RESULT_NOT_SMALLER), pipeline(same).run(job))
+        assertFalse("create" in same.calls)
+    }
+
+    private fun trimFake(reencoded: Boolean = false) = Fake().apply {
+        val trimExpectation = expectation.copy(durationMillis = 4_000)
+        plan = Plan.Go(
+            PreparedPlan(
+                trim = TrimPlan(2_000, 6_000, 8_000_000, HdrHandling.NONE, 400),
+                expectation = trimExpectation,
+                keepRule = KeepRule.ANY,
+                extension = "mp4",
+                mimeType = "video/mp4",
+                relativePath = "DCIM/Camera/",
+                displayName = "v_trimmed.mp4",
+            ),
+        )
+        encodeResult = EncodeResult.Ok(trimExpectation, reencoded = reencoded)
+        probeDurationMillis = 4_050
+    }
+
+    @Test fun aTrimIsKeptWhateverItsSizeAndReportsAReEncode() = runTest {
+        // A trim is a content change the user chose: kept even when barely smaller.
+        val barely = trimFake().apply { scratchSize = 990 }
+        assertEquals(JobOutcome.Done("content://out/99", 990), pipeline(barely).run(job))
+        val reencoded = trimFake(reencoded = true)
+        assertEquals(JobOutcome.Done("content://out/99", 400, reencoded = true), pipeline(reencoded).run(job))
+    }
+
+    @Test fun aTrimWithTheWrongDurationFails() = runTest {
+        // The probe reports the full 10 s: the cut did not happen.
+        val fake = trimFake().apply { probeDurationMillis = 10_000 }
+        assertEquals(JobOutcome.Failed(FailReason.VERIFICATION_FAILED), pipeline(fake).run(job))
+        assertFalse("create" in fake.calls)
     }
 
     @Test fun attemptsFollowTheLadder() {

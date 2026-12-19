@@ -30,6 +30,7 @@ object ResetScope {
         "trash_credit",
         "protected_bucket",
         "protection_setting",
+        "auto_shrink_attempt",
     )
 
     val TABLES_KEPT: Set<String> = setOf("file_trash")

@@ -68,6 +68,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.slidetodelete.R
 import app.slidetodelete.data.compress.Candidate
 import app.slidetodelete.data.compress.FailReason
+import app.slidetodelete.data.compress.JobKind
 import app.slidetodelete.data.compress.JobState
 import app.slidetodelete.data.compress.OriginalHandling
 import app.slidetodelete.data.compress.OriginalState
@@ -199,6 +200,7 @@ private fun CompressScreen(
                 if (state.queueActive || state.queueMode == QueueMode.PAUSED || state.queueMode == QueueMode.LOW_SPACE) {
                     item(key = "queue") { QueueCard(state, vm, Modifier.animateItem()) }
                 }
+                if (state.awaitingDecision.isNotEmpty()) item(key = "decisions") { DecisionCard(state, vm, Modifier.animateItem()) }
                 if (state.awaitingTrash.isNotEmpty()) item(key = "originals") { OriginalsCard(state, vm, Modifier.animateItem()) }
                 if (state.finished.isNotEmpty()) results(state, vm)
                 item(key = "presets") { PresetsCard(state, vm, Modifier.animateItem()) }
@@ -259,6 +261,13 @@ private fun QueueCard(state: CompressUiState, vm: CompressViewModel, modifier: M
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        if (state.queuedAutomatic > 0) {
+            Text(
+                pluralStringResource(R.plurals.compress_queue_auto_waiting, state.queuedAutomatic, NumberFormat.getIntegerInstance().format(state.queuedAutomatic)),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Text(
             stringResource(R.string.compress_queue_safety),
             style = MaterialTheme.typography.bodySmall,
@@ -310,6 +319,53 @@ private fun OriginalsCard(state: CompressUiState, vm: CompressViewModel, modifie
     }
 }
 
+/**
+ * Trimmed copies: whether the original goes to the trash is asked once per item, because the cut parts go with it.
+ * The emphasised answer follows the "originals" setting.
+ */
+@Composable
+private fun DecisionCard(state: CompressUiState, vm: CompressViewModel, modifier: Modifier = Modifier) {
+    AppCard(modifier) {
+        Text(stringResource(R.string.compress_decision_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+        Text(
+            stringResource(R.string.compress_decision_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = Spacing.xs),
+        )
+        state.awaitingDecision.forEach { job ->
+            Column(Modifier.fillMaxWidth().padding(top = Spacing.m)) {
+                Text(job.displayName, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    stringResource(R.string.compress_result_done, formatSize(job.originalSizeBytes), formatSize(job.outputSizeBytes ?: 0L), formatSize((job.savedBytes ?: 0L).coerceAtLeast(0L))),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TrimDecisionButtons(
+                    trashIsDefault = state.settings.originals == OriginalHandling.TRASH,
+                    enabled = !state.trashing,
+                    onTrash = { vm.decide(job, moveToTrash = true) },
+                    onKeep = { vm.decide(job, moveToTrash = false) },
+                )
+            }
+        }
+    }
+}
+
+/** "Move original to trash" / "Keep both", the default answer as the filled button. */
+@Composable
+fun TrimDecisionButtons(trashIsDefault: Boolean, enabled: Boolean, onTrash: () -> Unit, onKeep: () -> Unit, modifier: Modifier = Modifier) {
+    FlowRow(modifier.fillMaxWidth().padding(top = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End)) {
+        if (trashIsDefault) {
+            TextButton(onClick = onKeep, enabled = enabled) { Text(stringResource(R.string.trim_decision_keep)) }
+            FilledTonalButton(onClick = onTrash, enabled = enabled) { Text(stringResource(R.string.trim_decision_trash)) }
+        } else {
+            TextButton(onClick = onTrash, enabled = enabled) { Text(stringResource(R.string.trim_decision_trash)) }
+            FilledTonalButton(onClick = onKeep, enabled = enabled) { Text(stringResource(R.string.trim_decision_keep)) }
+        }
+    }
+}
+
 private fun LazyListScope.results(state: CompressUiState, vm: CompressViewModel) {
     if (state.savedTotal > 0) {
         item(key = "results-saved") {
@@ -336,23 +392,40 @@ private fun LazyListScope.results(state: CompressUiState, vm: CompressViewModel)
 private fun ResultRow(job: CompressJobEntity, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().padding(horizontal = Spacing.xs)) {
         Text(job.displayName, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        val tags = listOfNotNull(
+            if (job.automatic) stringResource(R.string.compress_auto_label) else null,
+            when (job.kind) {
+                JobKind.MOTION_STILL -> stringResource(R.string.compress_kind_still)
+                JobKind.TRIM -> stringResource(R.string.compress_kind_trim)
+                JobKind.COMPRESS -> null
+            },
+        )
+        if (tags.isNotEmpty()) {
+            Text(
+                tags.joinToString(" · "),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
         val detail = when (job.state) {
             JobState.DONE -> listOfNotNull(
                 stringResource(
                     R.string.compress_result_done,
                     formatSize(job.originalSizeBytes),
                     formatSize(job.outputSizeBytes ?: 0L),
-                    formatSize(job.savedBytes ?: 0L),
+                    formatSize((job.savedBytes ?: 0L).coerceAtLeast(0L)),
                 ),
                 // Only a copy that passed the similarity gate is ever published for this preset.
-                if (job.mediaType == MediaType.IMAGE && PhotoPreset.fromKey(job.preset).checkedAgainstOriginal) {
+                if (job.kind == JobKind.COMPRESS && job.mediaType == MediaType.IMAGE && PhotoPreset.fromKey(job.preset).checkedAgainstOriginal) {
                     stringResource(R.string.compress_result_checked)
                 } else {
                     null
                 },
+                if (job.kind == JobKind.TRIM && job.reason == CompressJobEntity.TRIM_REENCODED) stringResource(R.string.compress_result_reencoded) else null,
             ).joinToString(" · ") + " · " + stringResource(
                 when (job.originalState) {
                     OriginalState.AWAITING_TRASH -> R.string.compress_original_waiting
+                    OriginalState.AWAITING_DECISION -> R.string.compress_original_deciding
                     OriginalState.TRASHED -> R.string.compress_original_trashed
                     else -> R.string.compress_original_kept
                 },
@@ -515,7 +588,7 @@ fun photoMaxLabel(max: PhotoMaxDimension): String =
         ?: stringResource(R.string.compress_photo_max_original)
 
 @StringRes
-private fun skipLabel(reason: String?): Int = when (SkipReason.entries.firstOrNull { it.name == reason }) {
+fun skipLabel(reason: String?): Int = when (SkipReason.entries.firstOrNull { it.name == reason }) {
     SkipReason.GONE -> R.string.compress_skip_gone
     SkipReason.CHANGED -> R.string.compress_skip_changed
     SkipReason.UNSUPPORTED_FORMAT -> R.string.compress_skip_format
@@ -532,11 +605,14 @@ private fun skipLabel(reason: String?): Int = when (SkipReason.entries.firstOrNu
     SkipReason.NOT_IDENTICAL -> R.string.compress_skip_not_identical
     SkipReason.GAIN_MAP -> R.string.compress_skip_gain_map
     SkipReason.COLOR_PROFILE -> R.string.compress_skip_color_profile
+    SkipReason.NOT_MOTION_PHOTO -> R.string.compress_skip_not_motion
+    SkipReason.MOTION_UNSUPPORTED -> R.string.compress_skip_motion_unsupported
+    SkipReason.TRIM_RANGE -> R.string.compress_skip_trim_range
     null -> R.string.compress_fail_unexpected
 }
 
 @StringRes
-private fun failLabel(reason: String?): Int = when (FailReason.entries.firstOrNull { it.name == reason }) {
+fun failLabel(reason: String?): Int = when (FailReason.entries.firstOrNull { it.name == reason }) {
     FailReason.ENCODER_ERROR -> R.string.compress_fail_encoder
     FailReason.VERIFICATION_FAILED -> R.string.compress_fail_verify
     FailReason.WRITE_FAILED -> R.string.compress_fail_write

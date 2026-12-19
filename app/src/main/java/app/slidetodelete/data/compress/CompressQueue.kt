@@ -9,6 +9,18 @@ enum class JobState {
     val finished: Boolean get() = this == DONE || this == SKIPPED || this == FAILED || this == CANCELLED
 }
 
+/** What a queued item produces. Stored by name in `compress_job.kind` (schema v9); never rename. */
+enum class JobKind {
+    /** A re-encoded, smaller copy (`<name>_compressed.<ext>`). */
+    COMPRESS,
+
+    /** A motion photo's still without the embedded clip (`<name>_still.jpg`), not re-encoded. */
+    MOTION_STILL,
+
+    /** A video cut to the kept range (`<name>_trimmed.mp4`). */
+    TRIM,
+}
+
 /** What has happened to the original of an item. Stored by name; never rename. */
 enum class OriginalState {
     /** Nothing was done to the original (every state except DONE stays here). */
@@ -22,6 +34,12 @@ enum class OriginalState {
 
     /** Moved to the system trash through DeletionEngine. */
     TRASHED,
+
+    /**
+     * A trimmed copy exists and the user has not yet answered whether the original goes to the trash (trimming
+     * removes content, so it is asked once per item instead of following the setting silently).
+     */
+    AWAITING_DECISION,
 }
 
 /** The queue's control mode, persisted in preferences. Stored by name; never rename. */
@@ -41,7 +59,8 @@ enum class QueueMode {
 
 /** The result of processing one item. */
 sealed interface JobOutcome {
-    data class Done(val outputUri: String, val outputBytes: Long) : JobOutcome
+    /** [reencoded]: a trim had to re-encode the whole clip (it could not keep the original frames). */
+    data class Done(val outputUri: String, val outputBytes: Long, val reencoded: Boolean = false) : JobOutcome
     data class Skipped(val reason: SkipReason) : JobOutcome
     data class Failed(val reason: FailReason) : JobOutcome
 }
@@ -76,7 +95,12 @@ object CompressQueue {
                 state = JobState.DONE,
                 outputUri = outcome.outputUri,
                 outputSizeBytes = outcome.outputBytes,
-                originalState = if (handling == OriginalHandling.TRASH) OriginalState.AWAITING_TRASH else OriginalState.KEPT,
+                originalState = when {
+                    job.kind == JobKind.TRIM -> OriginalState.AWAITING_DECISION
+                    handling == OriginalHandling.TRASH -> OriginalState.AWAITING_TRASH
+                    else -> OriginalState.KEPT
+                },
+                reason = if (job.kind == JobKind.TRIM && outcome.reencoded) CompressJobEntity.TRIM_REENCODED else null,
                 updatedAtMillis = now,
             )
             // Any partial output was discarded by the pipeline; the record forgets it.
@@ -123,7 +147,17 @@ object CompressQueue {
 
     /** The copy disappeared before the original was trashed: the original must stay. */
     fun outputMissing(job: CompressJobEntity, now: Long): CompressJobEntity =
-        if (job.originalState == OriginalState.AWAITING_TRASH) job.copy(originalState = OriginalState.KEPT, updatedAtMillis = now) else job
+        if (job.originalState == OriginalState.AWAITING_TRASH || job.originalState == OriginalState.AWAITING_DECISION) {
+            job.copy(originalState = OriginalState.KEPT, updatedAtMillis = now)
+        } else {
+            job
+        }
+
+    /** The user answered the one question a trim asks: [trash] moves the original to "waiting for the trash request". */
+    fun decided(job: CompressJobEntity, trash: Boolean, now: Long): CompressJobEntity {
+        require(job.state == JobState.DONE && job.originalState == OriginalState.AWAITING_DECISION) { "nothing to decide" }
+        return job.copy(originalState = if (trash) OriginalState.AWAITING_TRASH else OriginalState.KEPT, updatedAtMillis = now)
+    }
 
     /** Decides before each item. [hasRoom] is the free-space check for the next item. */
     fun nextStep(mode: QueueMode, hasQueued: Boolean, hasRoom: Boolean): NextStep = when {

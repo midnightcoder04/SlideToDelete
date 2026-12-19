@@ -21,6 +21,7 @@ fun SmartCard.titleRes(): Int = when (this) {
     SmartCard.CHAT_MEDIA -> R.string.smart_chat_title
     SmartCard.LARGE_VIDEOS -> R.string.smart_large_videos_title
     SmartCard.LONG_VIDEOS -> R.string.smart_long_videos_title
+    SmartCard.MOTION_PHOTOS -> R.string.smart_motion_photos_title
     SmartCard.DOWNLOADS -> R.string.smart_downloads_title
     SmartCard.EMPTY_FOLDERS -> R.string.smart_empty_folders_title
 }
@@ -36,6 +37,7 @@ fun SmartCard.bodyRes(): Int = when (this) {
     SmartCard.CHAT_MEDIA -> R.string.smart_chat_body
     SmartCard.LARGE_VIDEOS -> R.string.smart_large_videos_body
     SmartCard.LONG_VIDEOS -> R.string.smart_long_videos_body
+    SmartCard.MOTION_PHOTOS -> R.string.smart_motion_photos_body
     SmartCard.DOWNLOADS -> R.string.smart_downloads_body
     SmartCard.EMPTY_FOLDERS -> R.string.smart_empty_folders_body
 }

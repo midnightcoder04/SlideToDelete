@@ -261,6 +261,7 @@ private fun FreedSource.label(): Int = when (this) {
     FreedSource.COMPRESSION -> R.string.stats_source_compression
     FreedSource.FILES -> R.string.stats_source_files
     FreedSource.AUDIO -> R.string.stats_source_audio
+    FreedSource.AUTO_SHRINK -> R.string.stats_source_auto_shrink
 }
 
 private fun formatDate(millis: Long): String =

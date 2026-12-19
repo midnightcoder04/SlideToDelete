@@ -18,4 +18,12 @@ object DurationFormat {
             append(s)
         }
     }
+
+    /** Trim positions with tenths of a second: "0:07.3", "12:34.0". */
+    fun formatPrecise(millis: Long): String {
+        val tenths = (millis.coerceAtLeast(0L) + 50) / 100
+        val totalSeconds = tenths / 10
+        val whole = format(totalSeconds * 1000)
+        return "$whole.${tenths % 10}"
+    }
 }

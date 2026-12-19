@@ -23,6 +23,8 @@ import androidx.sqlite.execSQL
  * - v8: media_item gains is_favorite and the audio columns (audio_kind, title, artist, album; audio rows use
  *   media_type AUDIO); adds protected_bucket and protection_setting, plus the trigger that refuses to stage protected
  *   items; see [Migration7To8].
+ * - v9 (shrink without deleting): compress_job gains kind, trim range and automatic; media_analysis gains the
+ *   motion-photo columns; adds auto_shrink_attempt; see [Migration8To9].
  */
 @Database(
     entities = [
@@ -41,8 +43,9 @@ import androidx.sqlite.execSQL
         TrashCreditEntity::class,
         ProtectedBucketEntity::class,
         ProtectionSettingEntity::class,
+        AutoShrinkAttemptEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
     autoMigrations = [AutoMigration(from = 1, to = 2)],
 )

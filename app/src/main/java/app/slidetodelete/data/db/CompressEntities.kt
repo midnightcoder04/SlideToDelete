@@ -4,6 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import app.slidetodelete.data.compress.JobKind
 import app.slidetodelete.data.compress.JobState
 import app.slidetodelete.data.compress.OriginalState
 import app.slidetodelete.data.media.MediaType
@@ -16,6 +17,9 @@ import app.slidetodelete.data.media.MediaType
  * [originalSizeBytes] and [originalModifiedSeconds] are the original's change stamp when queued; an item whose
  * original changed since is skipped. The original is only ever disposed of (through DeletionEngine, from the UI)
  * once [state] is DONE, which requires a verified, published output.
+ *
+ * For a DONE [JobKind.TRIM] job [reason] is [TRIM_REENCODED] when the whole clip had to be re-encoded (no other kind
+ * sets a reason on DONE).
  */
 @Entity(tableName = "compress_job", indices = [Index("state"), Index("media_id")])
 data class CompressJobEntity(
@@ -41,7 +45,31 @@ data class CompressJobEntity(
     val attempts: Int = 0,
     @ColumnInfo(name = "created_at_millis") val createdAtMillis: Long,
     @ColumnInfo(name = "updated_at_millis") val updatedAtMillis: Long,
+    /** What the job makes (schema v9): a compressed copy, a still from a motion photo, or a trimmed video. */
+    @ColumnInfo(defaultValue = "COMPRESS") val kind: JobKind = JobKind.COMPRESS,
+    /** [JobKind.TRIM]: the kept range of the source, in milliseconds (schema v9). */
+    @ColumnInfo(name = "trim_start_millis") val trimStartMillis: Long? = null,
+    @ColumnInfo(name = "trim_end_millis") val trimEndMillis: Long? = null,
+    /** Queued by auto-shrink rather than by the user (schema v9). */
+    @ColumnInfo(defaultValue = "0") val automatic: Boolean = false,
 ) {
     /** Bytes the copy saves over the original; null until DONE. */
     val savedBytes: Long? get() = outputSizeBytes?.let { originalSizeBytes - it }
+
+    companion object {
+        const val TRIM_REENCODED = "TRIM_REENCODED"
+    }
 }
+
+/**
+ * Items auto-shrink has queued once (schema v9), with the change stamp they had. An item is not queued automatically
+ * again while its stamp is unchanged, so a photo that was skipped or failed is not retried every night, also after
+ * the Compress screen's records were cleared.
+ */
+@Entity(tableName = "auto_shrink_attempt")
+data class AutoShrinkAttemptEntity(
+    @PrimaryKey @ColumnInfo(name = "media_id") val mediaId: Long,
+    @ColumnInfo(name = "size_bytes") val sizeBytes: Long,
+    @ColumnInfo(name = "date_modified_seconds") val dateModifiedSeconds: Long,
+    @ColumnInfo(name = "attempted_at_millis") val attemptedAtMillis: Long,
+)

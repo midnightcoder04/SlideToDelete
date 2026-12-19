@@ -5,6 +5,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.Upsert
 import app.slidetodelete.data.compress.JobState
 import kotlinx.coroutines.flow.Flow
 
@@ -30,9 +31,12 @@ interface CompressDao {
     @Query("SELECT * FROM compress_job WHERE state = :state ORDER BY id")
     suspend fun withState(state: JobState): List<CompressJobEntity>
 
-    /** The next queued item, oldest first. */
-    @Query("SELECT * FROM compress_job WHERE state = 'QUEUED' ORDER BY id LIMIT 1")
-    suspend fun nextQueued(): CompressJobEntity?
+    /**
+     * The next queued item: the user's own items first (oldest first), then auto-shrink items, which are only
+     * returned with [includeAutomatic] (while charging).
+     */
+    @Query(CompressSql.NEXT_QUEUED)
+    suspend fun nextQueued(includeAutomatic: Boolean): CompressJobEntity?
 
     @Query("SELECT COUNT(*) FROM compress_job WHERE state = 'QUEUED'")
     suspend fun queuedCount(): Int
@@ -63,9 +67,16 @@ interface CompressDao {
     @Query(CompressSql.COMPRESSED_COPIES)
     fun observeCompressedCopies(): Flow<List<CopyName>>
 
-    /** Forgets finished items, except done items whose original still waits for the trash request. */
+    /** Forgets finished items, except done items whose original still waits for the trash request or a decision. */
     @Query(CompressSql.CLEAR_FINISHED)
     suspend fun clearFinished()
+
+    /** Auto-shrink candidates (see [CompressSql.AUTO_CANDIDATES]). */
+    @Query(CompressSql.AUTO_CANDIDATES)
+    suspend fun autoCandidates(photos: Boolean, videos: Boolean, minPhotoBytes: Long, cutoffMillis: Long, limit: Int): List<MediaEntity>
+
+    @Upsert
+    suspend fun recordAutoAttempts(rows: List<AutoShrinkAttemptEntity>)
 }
 
 /** Folder and display name of an indexed media item. */
@@ -93,7 +104,27 @@ object CompressSql {
      * copies themselves ([COMPRESSED_COPIES]).
      */
     const val CLEAR_FINISHED =
-        "DELETE FROM compress_job WHERE state IN ('SKIPPED', 'FAILED', 'CANCELLED') OR (state = 'DONE' AND original_state != 'AWAITING_TRASH')"
+        "DELETE FROM compress_job WHERE state IN ('SKIPPED', 'FAILED', 'CANCELLED') OR " +
+            "(state = 'DONE' AND original_state NOT IN ('AWAITING_TRASH', 'AWAITING_DECISION'))"
+
+    /** [CompressDao.nextQueued]: binds includeAutomatic. */
+    const val NEXT_QUEUED =
+        "SELECT * FROM compress_job WHERE state = 'QUEUED' AND (automatic = 0 OR :includeAutomatic) ORDER BY automatic, id LIMIT 1"
+
+    /**
+     * [CompressDao.autoCandidates]: photos (JPEG/PNG of at least minPhotoBytes) and/or videos dated before cutoffMillis
+     * that are not staged, not protected, have no compression record at all (queued, running, done, skipped, failed:
+     * neither the user's nor an earlier night's) and were not already tried automatically with their current change
+     * stamp. Largest first. Binds photos, videos, minPhotoBytes, cutoffMillis, limit.
+     */
+    const val AUTO_CANDIDATES =
+        "SELECT m.* FROM media_item m WHERE ((:videos AND m.media_type = 'VIDEO') OR (:photos AND m.media_type = 'IMAGE' " +
+            "AND lower(m.mime_type) IN ('image/jpeg', 'image/png') AND m.size_bytes >= :minPhotoBytes)) " +
+            "AND ${MediaSql.EFFECTIVE_DATE} < :cutoffMillis " +
+            "AND m.id NOT IN (SELECT media_id FROM staged_deletion) AND m.id NOT IN (SELECT media_id FROM compress_job) " +
+            "AND NOT EXISTS (SELECT 1 FROM auto_shrink_attempt a WHERE a.media_id = m.id AND a.size_bytes = m.size_bytes " +
+            "AND a.date_modified_seconds = m.date_modified_seconds) AND ${MediaSql.NOT_PROTECTED} " +
+            "ORDER BY m.size_bytes DESC LIMIT :limit"
 
     /** Items whose name contains the copy suffix; OutputNaming.copyKey decides which really are copies. */
     const val COMPRESSED_COPIES =

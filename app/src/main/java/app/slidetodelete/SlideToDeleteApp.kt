@@ -3,6 +3,7 @@ package app.slidetodelete
 import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import app.slidetodelete.data.compress.AutoShrinkScheduler
 import app.slidetodelete.data.delete.FileTrashScheduler
 import app.slidetodelete.data.prefs.UserPreferencesRepository
 import app.slidetodelete.data.reminders.ReminderScheduler
@@ -28,6 +29,7 @@ class SlideToDeleteApp : Application(), Configuration.Provider, SingletonImageLo
     @Inject lateinit var fileTrashScheduler: FileTrashScheduler
     @Inject lateinit var reminderScheduler: ReminderScheduler
     @Inject lateinit var preferences: UserPreferencesRepository
+    @Inject lateinit var autoShrinkScheduler: AutoShrinkScheduler
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -38,6 +40,8 @@ class SlideToDeleteApp : Application(), Configuration.Provider, SingletonImageLo
         // Reminders (off by default): make WorkManager's schedule match the settings, e.g. after a restore.
         // WorkManager itself keeps periodic work across reboots and app updates.
         appScope.launch { reminderScheduler.sync(preferences.reminderSettings.first()) }
+        // Auto-shrink (off by default): the same, for the nightly run.
+        appScope.launch { autoShrinkScheduler.sync(preferences.autoShrinkSettings.first()) }
     }
 
     override val workManagerConfiguration: Configuration

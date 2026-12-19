@@ -1,6 +1,8 @@
 package app.slidetodelete.data.reset
 
 import app.slidetodelete.data.analysis.MediaAnalysisScheduler
+import app.slidetodelete.data.compress.AutoShrinkScheduler
+import app.slidetodelete.data.compress.AutoShrinkSettings
 import app.slidetodelete.data.compress.JobState
 import app.slidetodelete.data.db.AppDatabase
 import app.slidetodelete.data.files.FilesRepository
@@ -28,6 +30,7 @@ class AppDataResetter @Inject constructor(
     private val analysis: MediaAnalysisScheduler,
     private val index: MediaIndexScheduler,
     private val reminders: ReminderScheduler,
+    private val autoShrink: AutoShrinkScheduler,
     private val widgets: WidgetUpdater,
 ) {
     /**
@@ -48,6 +51,7 @@ class AppDataResetter @Inject constructor(
         }
         preferences.resetAll()
         reminders.sync(ReminderSettings())
+        autoShrink.sync(AutoShrinkSettings())
         storageMap.forget()
         files.invalidate()
         widgets.requestUpdate()

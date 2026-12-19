@@ -18,6 +18,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -35,6 +36,7 @@ class MediaCompressionBackend @Inject constructor(
     private val probe: MediaProbe,
     private val videos: VideoEncoder,
     private val photos: PhotoEncoder,
+    private val trimmer: VideoTrimmer,
     private val cleanup: CompressionCleanup,
 ) : CompressionBackend {
 
@@ -82,7 +84,96 @@ class MediaCompressionBackend @Inject constructor(
         val original = originalUri(source) ?: return Plan.Skip(SkipReason.NEEDS_LOCATION_ACCESS)
         val relativePath = OutputNaming.relativePath(source.relativePath, source.isVideo)
             ?: return Plan.Skip(SkipReason.FOLDER_NOT_WRITABLE)
-        return if (source.isVideo) prepareVideo(job, source, original, relativePath) else preparePhoto(job, source, original, relativePath)
+        return when (job.kind) {
+            JobKind.MOTION_STILL -> if (source.isVideo) Plan.Skip(SkipReason.NOT_MOTION_PHOTO) else prepareStill(source, original, relativePath)
+            JobKind.TRIM -> if (source.isVideo) prepareTrim(job, source, original, relativePath) else Plan.Skip(SkipReason.UNSUPPORTED_FORMAT)
+            JobKind.COMPRESS ->
+                if (source.isVideo) prepareVideo(job, source, original, relativePath) else preparePhoto(job, source, original, relativePath)
+        }
+    }
+
+    /** Motion photo to still: the layout is found again from the original's bytes now, never taken from the analysis. */
+    private suspend fun prepareStill(source: SourceInfo, original: Uri, relativePath: String): Plan<PreparedPlan> {
+        if (source.mimeType?.lowercase() != PhotoEncoder.JPEG_MIME) return Plan.Skip(SkipReason.MOTION_UNSUPPORTED)
+        val scan = withOriginalBytes(original) { MotionPhoto.scan(it) } ?: return Plan.Skip(SkipReason.UNREADABLE)
+        val layout = when (scan) {
+            MotionScan.NotMotion -> return Plan.Skip(SkipReason.NOT_MOTION_PHOTO)
+            is MotionScan.Unsupported -> return Plan.Skip(SkipReason.MOTION_UNSUPPORTED)
+            is MotionScan.Convertible -> scan.layout
+        }
+        if (layout.fileSize != source.sizeBytes) return Plan.Skip(SkipReason.CHANGED)
+        val (w, h) = probe.imageDisplaySize { resolver.openInputStream(original) } ?: return Plan.Skip(SkipReason.UNREADABLE)
+        return Plan.Go(
+            PreparedPlan(
+                still = StillPlan(layout),
+                expectation = OutputExpectation(isVideo = false, displayWidth = w, displayHeight = h, mimeType = PhotoEncoder.JPEG_MIME),
+                keepRule = KeepRule.SMALLER,
+                extension = "jpg",
+                mimeType = PhotoEncoder.JPEG_MIME,
+                relativePath = relativePath,
+                displayName = OutputNaming.displayName(source.displayName, "jpg", OutputNaming.STILL_SUFFIX),
+            ),
+        )
+    }
+
+    /** Trim: the kept range must still fit the video as it is now. */
+    private suspend fun prepareTrim(job: CompressJobEntity, source: SourceInfo, original: Uri, relativePath: String): Plan<PreparedPlan> {
+        val info = probe.video(original, source.sizeBytes) ?: return Plan.Skip(SkipReason.UNREADABLE)
+        currentVideo = info
+        val start = job.trimStartMillis ?: return Plan.Skip(SkipReason.TRIM_RANGE)
+        val end = job.trimEndMillis ?: return Plan.Skip(SkipReason.TRIM_RANGE)
+        val selection = TrimSelection(start, end)
+        // A few milliseconds of difference between the player's duration and the retriever's are tolerated.
+        val duration = info.source.durationMillis
+        if (start < 0 || end > duration + DURATION_SLACK_MILLIS || selection.lengthMillis < TrimMath.MIN_SELECTION_MILLIS) {
+            return Plan.Skip(SkipReason.TRIM_RANGE)
+        }
+        val clipped = selection.copy(endMillis = minOf(end, duration))
+        // HDR stays HDR: the frames are copied, and anything re-encoded must be HDR too (never tone-mapped by a trim).
+        val hdr = if (info.source.isHdr) HdrHandling.KEEP else HdrHandling.NONE
+        val (w, h) = OutputVerifier.displayed(info.source.width, info.source.height, info.rotationDegrees)
+        val trim = TrimPlan(
+            startMillis = clipped.startMillis,
+            endMillis = clipped.endMillis,
+            videoBitrate = VideoMath.sourceVideoBitrate(info.source)?.toInt(),
+            hdr = hdr,
+            estimatedBytes = TrimMath.estimateBytes(source.sizeBytes, duration, clipped),
+        )
+        return Plan.Go(
+            PreparedPlan(
+                trim = trim,
+                expectation = OutputExpectation(
+                    isVideo = true,
+                    displayWidth = w,
+                    displayHeight = h,
+                    durationMillis = clipped.lengthMillis,
+                    hasAudio = info.source.hasAudio,
+                    hdr = hdr,
+                ),
+                keepRule = KeepRule.ANY,
+                extension = "mp4",
+                mimeType = "video/mp4",
+                relativePath = relativePath,
+                displayName = OutputNaming.displayName(source.displayName, "mp4", OutputNaming.TRIM_SUFFIX),
+            ),
+        )
+    }
+
+    /** Runs [block] on the original's bytes (opened read-only); null when they cannot be read. */
+    private suspend fun <T> withOriginalBytes(original: Uri, block: (RandomBytes) -> T): T? = withContext(Dispatchers.IO) {
+        try {
+            resolver.openFileDescriptor(original, "r")?.use { pfd ->
+                FileInputStream(pfd.fileDescriptor).use { block(ChannelBytes(it.channel)) }
+            }
+        } catch (_: IOException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        } catch (_: UnsupportedOperationException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        }
     }
 
     private suspend fun prepareVideo(job: CompressJobEntity, source: SourceInfo, original: Uri, relativePath: String): Plan<PreparedPlan> {
@@ -148,6 +239,23 @@ class MediaCompressionBackend @Inject constructor(
 
     override suspend fun encode(source: SourceInfo, plan: PreparedPlan, scratch: ScratchRef, onProgress: (Float) -> Unit): EncodeResult {
         val original = originalUri(source) ?: return EncodeResult.Skipped(SkipReason.NEEDS_LOCATION_ACCESS)
+        plan.still?.let { still ->
+            val written = withContext(Dispatchers.IO) {
+                withOriginalBytes(original) { bytes ->
+                    FileOutputStream(scratch.path).use { out -> MotionPhoto.writeStill(bytes, still.layout, out) }
+                    true
+                }
+            }
+            onProgress(1f)
+            return if (written == true) EncodeResult.Ok() else EncodeResult.Failed(FailReason.WRITE_FAILED)
+        }
+        plan.trim?.let { trim ->
+            val metadata = VideoMetadata(
+                creationTimeMillis = source.dateTakenMillis ?: source.modifiedSeconds.takeIf { it > 0 }?.times(1000),
+                location = Iso6709.parse(currentVideo?.location),
+            )
+            return trimmer.trim(original, trim, metadata, plan.expectation, scratch.path, onProgress)
+        }
         plan.video?.let { video ->
             val info = currentVideo
             val metadata = VideoMetadata(
@@ -185,9 +293,41 @@ class MediaCompressionBackend @Inject constructor(
         currentPhoto = null
     }
 
+    override suspend fun verifyScratchContent(source: SourceInfo, plan: PreparedPlan, scratch: ScratchRef): Boolean {
+        val still = plan.still ?: return true
+        val original = originalUri(source) ?: return false
+        return withContext(Dispatchers.IO) {
+            try {
+                FileInputStream(scratch.path).use { out ->
+                    withOriginalBytes(original) { MotionPhoto.verifyStill(it, still.layout, ChannelBytes(out.channel)) } == true
+                }
+            } catch (_: IOException) {
+                false
+            }
+        }
+    }
+
+    override suspend fun verifyOutputContent(source: SourceInfo, plan: PreparedPlan, output: OutputRef): Boolean {
+        val still = plan.still ?: return true
+        val original = originalUri(source) ?: return false
+        return withContext(Dispatchers.IO) {
+            try {
+                resolver.openFileDescriptor(output.uri.toUri(), "r")?.use { pfd ->
+                    FileInputStream(pfd.fileDescriptor).use { out ->
+                        withOriginalBytes(original) { MotionPhoto.verifyStill(it, still.layout, ChannelBytes(out.channel)) } == true
+                    }
+                } ?: false
+            } catch (_: IOException) {
+                false
+            } catch (_: SecurityException) {
+                false
+            }
+        }
+    }
+
     override suspend fun probeScratch(scratch: ScratchRef, plan: PreparedPlan): OutputProbe {
         val size = File(scratch.path).length()
-        return if (plan.video != null) {
+        return if (plan.expectation.isVideo) {
             probe.videoOutput(scratch.path, null, size)
         } else {
             probe.imageOutput(probe.fileStream(scratch.path), size)
@@ -235,7 +375,7 @@ class MediaCompressionBackend @Inject constructor(
                 0L
             }
         }
-        return if (plan.video != null) {
+        return if (plan.expectation.isVideo) {
             probe.videoOutput(null, uri, size)
         } else {
             probe.imageOutput({ resolver.openInputStream(uri) }, size)
@@ -275,6 +415,9 @@ class MediaCompressionBackend @Inject constructor(
 
     private companion object {
         const val COPY_BUFFER = 256 * 1024
+
+        /** A trim may end this much past the duration the retriever reports (players round differently). */
+        const val DURATION_SLACK_MILLIS = 250L
         val SOURCE_PROJECTION = arrayOf(
             MediaStore.MediaColumns.DISPLAY_NAME,
             MediaStore.MediaColumns.RELATIVE_PATH,

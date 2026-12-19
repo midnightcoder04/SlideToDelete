@@ -110,6 +110,7 @@ fun BrowseRoute(
     onReview: () -> Unit,
     onFolders: () -> Unit,
     onCompress: (String) -> Unit,
+    onTrim: (Long) -> Unit = {},
     viewModel: BrowseViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -120,6 +121,7 @@ fun BrowseRoute(
     val openDeck by rememberUpdatedState(onOpenDeck)
     val review by rememberUpdatedState(onReview)
     val compress by rememberUpdatedState(onCompress)
+    val trim by rememberUpdatedState(onTrim)
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -127,6 +129,10 @@ fun BrowseRoute(
             when (event) {
                 is BrowseEvent.OpenDeck -> openDeck(event.deckId)
                 is BrowseEvent.Compress -> compress(event.selectionSet)
+                is BrowseEvent.Trim -> trim(event.mediaId)
+                BrowseEvent.NotOneVideo -> launch {
+                    snackbar.showSnackbar(resources.getString(R.string.smart_trim_select_one))
+                }
                 is BrowseEvent.Share -> {
                     context.startActivity(shareIntent(event.batch.items, resources.getString(R.string.browse_share_title)))
                     if (event.batch.totalSelected > event.batch.items.size) {
@@ -179,6 +185,8 @@ fun BrowseRoute(
             onKeep = viewModel::keepSelected,
             onShare = viewModel::shareSelected,
             onCompress = viewModel::compressSelected,
+            onTrim = viewModel::trimSelected,
+            onOpenTrim = { trim(it) },
             onSwipe = viewModel::swipeThisFilter,
             onSave = viewModel::saveFilter,
             onApplySaved = viewModel::applySaved,
@@ -207,6 +215,10 @@ class BrowseActions(
     val onKeep: () -> Unit,
     val onShare: () -> Unit,
     val onCompress: () -> Unit,
+    /** Trim the one selected video. */
+    val onTrim: () -> Unit,
+    /** Trim a video opened in the viewer. */
+    val onOpenTrim: (Long) -> Unit,
     val onSwipe: () -> Unit,
     val onSave: (String) -> Unit,
     val onApplySaved: (SavedFilter) -> Unit,
@@ -303,7 +315,7 @@ fun BrowseScreen(
         }
     }
 
-    viewing?.let { FullScreenViewer(it, onDismiss = { viewing = null }, showDetails = true) }
+    viewing?.let { FullScreenViewer(it, onDismiss = { viewing = null }, showDetails = true, onTrim = { item -> viewing = null; actions.onOpenTrim(item.id) }) }
 
     when (val o = overlay) {
         is BrowseOverlay.Filters -> FilterSheet(
@@ -692,6 +704,13 @@ private fun SelectionBar(state: BrowseUiState, actions: BrowseActions) {
                 Icon(painterResource(R.drawable.ic_compress), contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.browse_action_compress))
+            }
+            if (state.selectedCount == 1) {
+                OutlinedButton(onClick = actions.onTrim, enabled = enabled) {
+                    Icon(painterResource(R.drawable.ic_content_cut), contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.browse_action_trim))
+                }
             }
         }
         DestructiveButton(

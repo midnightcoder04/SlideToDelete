@@ -98,17 +98,42 @@ class CompressionNotifications @Inject constructor(
         )
     }
 
+    /**
+     * The one summary of a night's auto-shrink: what was shrunk and what to do about the originals ([action]). Tapping
+     * it opens the Compress screen (see [AutoShrinkPlanner.originalAction]).
+     */
+    fun showAutoSummary(count: Int, savedBytes: Long, action: AutoOriginalAction) {
+        val nf = NumberFormat.getIntegerInstance()
+        val size = formatSize(context.resources, savedBytes)
+        val text = when (action) {
+            AutoOriginalAction.KEEP -> context.resources.getQuantityString(R.plurals.auto_shrink_summary_kept, count, nf.format(count), size)
+            AutoOriginalAction.TRASH_ON_OPEN -> context.resources.getQuantityString(R.plurals.auto_shrink_summary_tap_trash, count, nf.format(count), size)
+            AutoOriginalAction.REVIEW -> context.resources.getQuantityString(R.plurals.auto_shrink_summary_review, count, nf.format(count), size)
+        }
+        notify(
+            AUTO_SUMMARY_ID,
+            NotificationCompat.Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.ic_compress)
+                .setContentTitle(context.getString(R.string.auto_shrink_summary_title))
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setContentIntent(openApp(MainActivity.OPEN_COMPRESS_AUTO))
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
     private fun notify(id: Int, notification: android.app.Notification) {
         val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (allowed) manager.notify(id, notification)
     }
 
-    private fun openApp(): PendingIntent = PendingIntent.getActivity(
+    private fun openApp(open: String = MainActivity.OPEN_COMPRESS): PendingIntent = PendingIntent.getActivity(
         context,
-        0,
+        open.hashCode(),
         Intent(context, MainActivity::class.java)
-            .putExtra(MainActivity.EXTRA_OPEN, MainActivity.OPEN_COMPRESS)
+            .putExtra(MainActivity.EXTRA_OPEN, open)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
@@ -124,6 +149,7 @@ class CompressionNotifications @Inject constructor(
         const val CHANNEL = "compression"
         const val PROGRESS_ID = 5001
         const val RESULT_ID = 5002
+        const val AUTO_SUMMARY_ID = 5003
         const val ACTION_PAUSE = "app.slidetodelete.compress.PAUSE"
         const val ACTION_CANCEL = "app.slidetodelete.compress.CANCEL"
     }

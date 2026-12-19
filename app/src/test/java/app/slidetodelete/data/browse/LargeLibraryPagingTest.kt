@@ -27,7 +27,7 @@ class LargeLibraryPagingTest {
         private lateinit var db: SchemaDb
 
         @BeforeClass @JvmStatic fun seed() {
-            db = SchemaDb(8)
+            db = SchemaDb(9)
             db.exec("BEGIN")
             // ~10% videos, many folders, dates spread over ~10 years with some missing date-taken, 1% kept and staged.
             db.exec(

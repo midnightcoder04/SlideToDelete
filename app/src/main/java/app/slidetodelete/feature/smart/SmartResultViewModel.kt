@@ -81,9 +81,14 @@ data class SmartResultUiState(
     val chatBreakdown: List<ChatBreakdown> = emptyList(),
     /** Selected ids, already limited to what is on screen. */
     val selected: Set<Long> = emptySet(),
+    /** Selected bytes; for motion photos, the size of the selected clips (what converting saves). */
     val selectedBytes: Long = 0L,
     val busy: Boolean = false,
+    /** Motion photos in formats that are not converted (shown as a count). */
+    val motionUnsupported: Int = 0,
 ) {
+    /** Motion photos: the clips' total size (what converting everything shown saves). */
+    val clipBytes: Long get() = items.sumOf { it.score?.toLong() ?: 0L }
     /** Every item the view shows: what "Open in Browse" and "Swipe these" use. */
     val visibleIds: List<Long>
         get() = when (card) {
@@ -224,6 +229,21 @@ class SmartResultViewModel @Inject constructor(
         SmartEvent.Navigate(AppRoute.SwipeDeck(deck.key))
     }
 
+    /** Motion photos: queues a still for the selection (or everything shown) and opens the Compress screen. */
+    fun makeStills() = launchAction {
+        val state = uiState.value
+        val ids = state.selected.ifEmpty { state.visibleIds.toSet() }
+        val listed = state.items.filter { it.item.id in ids }
+        compression.enqueueStills(listed.map { it.item.item }, listed.associate { it.item.id to (it.score?.toLong() ?: 0L) })
+        SmartEvent.Navigate(AppRoute.Compress())
+    }
+
+    /** Large and long videos: opens the trim screen for the one selected video. */
+    fun trimSelected() {
+        val id = uiState.value.selected.singleOrNull() ?: return
+        viewModelScope.launch { _events.send(SmartEvent.Navigate(AppRoute.Trim(id))) }
+    }
+
     /** Hands the selection (or, with none, everything shown) to the Compress screen, pre-selected there. */
     fun compressSelectedOrAll() = launchAction {
         val ids = uiState.value.selected.toList().ifEmpty { uiState.value.visibleIds }
@@ -299,12 +319,17 @@ class SmartResultViewModel @Inject constructor(
             )
             SmartCard.LARGE_VIDEOS -> base.copy(items = snapshot.largeVideos.map { ListedItem(it) })
             SmartCard.LONG_VIDEOS -> base.copy(items = snapshot.longVideos.map { ListedItem(it) })
+            SmartCard.MOTION_PHOTOS -> base.copy(
+                items = snapshot.motionPhotos.map { ListedItem(it.item, it.score) },
+                motionUnsupported = snapshot.motionUnsupported,
+            )
             SmartCard.DOWNLOADS, SmartCard.EMPTY_FOLDERS -> base
         }
         val sizes = HashMap<Long, Long>()
         state.duplicates.forEach { g -> g.items.forEach { sizes[it.id] = it.item.sizeBytes } }
         state.similar.forEach { g -> g.items.forEach { sizes[it.id] = it.item.sizeBytes } }
-        state.items.forEach { sizes[it.item.id] = it.item.item.sizeBytes }
+        // For motion photos what matters is the clip: that is what converting saves.
+        state.items.forEach { sizes[it.item.id] = if (card == SmartCard.MOTION_PHOTOS) it.score?.toLong() ?: 0L else it.item.item.sizeBytes }
         // Only what is on screen can be acted on; selections hidden by a filter change are dropped. The keeper of a
         // duplicate group can never be selected, so at least one copy of every file always stays.
         val keeperIds = state.keepers.values.toSet()

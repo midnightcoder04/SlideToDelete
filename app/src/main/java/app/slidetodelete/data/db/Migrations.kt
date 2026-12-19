@@ -166,3 +166,30 @@ object Migration7To8 : Migration(7, 8) {
 
     override fun migrate(connection: SQLiteConnection) = statements.forEach(connection::execSQL)
 }
+
+/**
+ * v8 -> v9 (shrink without deleting), purely additive:
+ * - `compress_job.kind` (every existing job is a compression), the trim range and `automatic` (auto-shrink).
+ * - `media_analysis.motion_state` (0 = not checked yet, so every photo is checked once on the next analysis run),
+ *   `motion_video_bytes` and `motion_unsupported`. Other cached signals are kept.
+ * - `auto_shrink_attempt`, what auto-shrink already queued once.
+ * Statements copied from the exported v9 schema and checked against it by Migration8To9Test.
+ */
+object Migration8To9 : Migration(8, 9) {
+
+    val statements: List<String> = listOf(
+        "ALTER TABLE `compress_job` ADD COLUMN `kind` TEXT NOT NULL DEFAULT 'COMPRESS'",
+        "ALTER TABLE `compress_job` ADD COLUMN `trim_start_millis` INTEGER",
+        "ALTER TABLE `compress_job` ADD COLUMN `trim_end_millis` INTEGER",
+        "ALTER TABLE `compress_job` ADD COLUMN `automatic` INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE `media_analysis` ADD COLUMN `motion_state` INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE `media_analysis` ADD COLUMN `motion_video_bytes` INTEGER",
+        "ALTER TABLE `media_analysis` ADD COLUMN `motion_unsupported` TEXT",
+        "CREATE TABLE IF NOT EXISTS `auto_shrink_attempt` (`media_id` INTEGER NOT NULL, `size_bytes` INTEGER NOT NULL, " +
+            "`date_modified_seconds` INTEGER NOT NULL, `attempted_at_millis` INTEGER NOT NULL, PRIMARY KEY(`media_id`))",
+    )
+
+    override fun migrate(db: SupportSQLiteDatabase) = statements.forEach(db::execSQL)
+
+    override fun migrate(connection: SQLiteConnection) = statements.forEach(connection::execSQL)
+}

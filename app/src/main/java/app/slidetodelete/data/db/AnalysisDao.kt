@@ -23,6 +23,7 @@ data class AnalysisTargetRow(
     @ColumnInfo(name = "effective_date") val effectiveDateMillis: Long,
     /** MediaKind.PHOTO: an image that is neither a screenshot nor animated. Only these get visual signals. */
     @ColumnInfo(name = "is_photo") val isPhoto: Boolean,
+    @ColumnInfo(name = "mime_type") val mimeType: String? = null,
 )
 
 /** An indexed item with its (stamp-valid) analysis and decision flags, for the smart-cleanup computations. */
@@ -44,6 +45,9 @@ data class SmartRow(
     @ColumnInfo(name = "is_staged") val isStaged: Boolean,
     /** Favourite (while protected) or in a protected album: never listed, never pre-selected in a group. */
     @ColumnInfo(name = "is_protected") val isProtected: Boolean = false,
+    /** `MotionState`, or null without a valid analysis row (schema v9). */
+    @ColumnInfo(name = "motion_state") val motionState: Int? = null,
+    @ColumnInfo(name = "motion_video_bytes") val motionVideoBytes: Long? = null,
 )
 
 /** Analysis cache, smart-cleanup reads and the id-set table. Never touches user files. */

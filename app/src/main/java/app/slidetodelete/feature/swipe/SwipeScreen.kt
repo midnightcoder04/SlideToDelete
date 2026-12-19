@@ -80,6 +80,7 @@ import java.text.NumberFormat
 fun SwipeRoute(
     onBack: () -> Unit,
     onReview: () -> Unit,
+    onTrim: ((Long) -> Unit)? = null,
     viewModel: SwipeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -97,6 +98,7 @@ fun SwipeRoute(
         onRestartSession = viewModel::restartSession,
         onResetKeeps = viewModel::resetKeeps,
         onResetKeepsShown = viewModel::onResetKeepsShown,
+        onTrim = onTrim,
     )
 }
 
@@ -114,6 +116,7 @@ fun SwipeScreen(
     showGestureHint: Boolean = false,
     onGestureHintDismissed: () -> Unit = {},
     autoplayAudio: Boolean = false,
+    onTrim: ((Long) -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     // One player for the audio deck's top card; photo and video decks never create it.
@@ -242,7 +245,7 @@ fun SwipeScreen(
         }
     }
 
-    viewing?.let { FullScreenViewer(it, onDismiss = { viewing = null }) }
+    viewing?.let { FullScreenViewer(it, onDismiss = { viewing = null }, onTrim = onTrim?.let { trim -> { item -> viewing = null; trim(item.id) } }) }
 
     if (confirmResetKeeps) {
         AlertDialog(

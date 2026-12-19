@@ -19,6 +19,9 @@ enum class FreedSource {
 
     /** The Audio screen and the audio swipe deck (both stage with [AUDIO_KEY]). Added with audio cleanup. */
     AUDIO,
+
+    /** Savings of auto-shrink (compression queued automatically), counted when their originals reach the trash. */
+    AUTO_SHRINK,
     ;
 
     companion object {

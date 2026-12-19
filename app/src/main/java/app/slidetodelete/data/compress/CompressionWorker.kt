@@ -2,6 +2,7 @@ package app.slidetodelete.data.compress
 
 import android.content.Context
 import android.content.pm.ServiceInfo
+import android.os.BatteryManager
 import android.os.Build
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
@@ -12,6 +13,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import app.slidetodelete.data.access.AccessRepository
 import app.slidetodelete.data.db.CompressDao
 import app.slidetodelete.data.db.CompressJobEntity
 import app.slidetodelete.data.delete.CompressionCleanup
@@ -47,6 +49,7 @@ class CompressionWorker @AssistedInject constructor(
     private val preferences: UserPreferencesRepository,
     private val storage: DeviceStorageRepository,
     private val notifications: CompressionNotifications,
+    private val access: AccessRepository,
     private val clock: Clock,
 ) : CoroutineWorker(context, params) {
 
@@ -61,26 +64,39 @@ class CompressionWorker @AssistedInject constructor(
         recoverInterrupted()
         var done = 0
         var saved = 0L
+        var autoDone = 0
+        var autoSaved = 0L
         while (true) {
             val mode = preferences.compressQueueMode.first()
-            val next = dao.nextQueued()
+            // Auto-shrink items only run while charging; the user's own items always run first.
+            val next = dao.nextQueued(includeAutomatic = isCharging())
             val room = next == null || CompressionPolicy.hasRoom(storage.read().freeBytes, next.originalSizeBytes, next.estimatedBytes)
             when (CompressQueue.nextStep(mode, next != null, room)) {
                 NextStep.RUN -> {
                     val finished = process(next!!)
                     if (finished.state == JobState.DONE) {
-                        done++
-                        saved += finished.savedBytes ?: 0L
+                        if (finished.automatic) {
+                            autoDone++
+                            autoSaved += (finished.savedBytes ?: 0L).coerceAtLeast(0L)
+                        } else {
+                            done++
+                            saved += (finished.savedBytes ?: 0L).coerceAtLeast(0L)
+                        }
                     }
                 }
                 NextStep.STOP_LOW_SPACE -> {
                     preferences.setCompressQueueMode(QueueMode.LOW_SPACE)
                     notifications.showStopped(lowSpace = true)
+                    summarizeAuto(autoDone, autoSaved)
                     return Result.success()
                 }
-                NextStep.STOP_PAUSED, NextStep.STOP_CANCELLED -> return Result.success()
+                NextStep.STOP_PAUSED, NextStep.STOP_CANCELLED -> {
+                    summarizeAuto(autoDone, autoSaved)
+                    return Result.success()
+                }
                 NextStep.FINISHED -> {
                     if (done > 0) notifications.showFinished(done, saved)
+                    summarizeAuto(autoDone, autoSaved)
                     return Result.success()
                 }
             }
@@ -118,6 +134,16 @@ class CompressionWorker @AssistedInject constructor(
                 .also { dao.update(it) }
         }
     }
+
+    /** One notification for what auto-shrink finished in this run; the originals are never trashed from here. */
+    private suspend fun summarizeAuto(count: Int, savedBytes: Long) {
+        if (count == 0) return
+        val handling = preferences.compressionSettings.first().originals
+        notifications.showAutoSummary(count, savedBytes, AutoShrinkPlanner.originalAction(handling, access.canManageMedia()))
+    }
+
+    private fun isCharging(): Boolean =
+        applicationContext.getSystemService(BatteryManager::class.java)?.isCharging ?: false
 
     /** Items left RUNNING by a process that died: remove their partial output, then retry or fail them. */
     private suspend fun recoverInterrupted() {

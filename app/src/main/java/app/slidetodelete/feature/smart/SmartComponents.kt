@@ -54,13 +54,15 @@ fun MediaTile(
     onSetKeeper: (() -> Unit)? = null,
     isKeeper: Boolean = false,
     isProtected: Boolean = false,
+    tone: SelectionTone = SelectionTone.DESTRUCTIVE,
+    onPreview: (() -> Unit)? = null,
 ) {
     val haptics = LocalHapticFeedback.current
     SelectableMediaTile(
         thumbnailUri = item.uri,
         contentDescription = item.displayName,
         selected = selected,
-        tone = SelectionTone.DESTRUCTIVE,
+        tone = tone,
         caption = caption ?: formatSize(item.sizeBytes),
         label = badge,
         isVideo = item.type == MediaType.VIDEO,
@@ -86,6 +88,20 @@ fun MediaTile(
                         modifier = Modifier
                             .size(26.dp)
                             .background(Color.Black.copy(alpha = if (isKeeper) 0.6f else 0.3f), CircleShape)
+                            .padding(3.dp),
+                    )
+                }
+            }
+        } else if (onPreview != null) {
+            {
+                IconButton(onClick = onPreview, modifier = Modifier.align(Alignment.TopEnd).size(48.dp)) {
+                    Icon(
+                        painterResource(R.drawable.ic_play),
+                        contentDescription = stringResource(R.string.smart_motion_preview),
+                        tint = Color.White,
+                        modifier = Modifier
+                            .size(26.dp)
+                            .background(Color.Black.copy(alpha = 0.4f), CircleShape)
                             .padding(3.dp),
                     )
                 }

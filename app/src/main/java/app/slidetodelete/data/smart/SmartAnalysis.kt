@@ -4,6 +4,8 @@ import app.slidetodelete.data.analysis.DuplicateEligibility
 import app.slidetodelete.data.analysis.DuplicateGrouper
 import app.slidetodelete.data.analysis.HashEntry
 import app.slidetodelete.data.analysis.HashSource
+import app.slidetodelete.data.compress.OutputNaming
+import app.slidetodelete.data.db.MotionState
 import app.slidetodelete.data.db.SmartRow
 import app.slidetodelete.data.db.VisualState
 import app.slidetodelete.data.db.toModel
@@ -80,6 +82,14 @@ object SmartAnalysis {
             .sortedWith(compareByDescending<SmartRow> { it.media.durationMillis ?: 0L }.thenBy { it.media.id })
             .take(TOP_N).map(::item)
 
+        // Motion photos: protected ones are never offered (the original is replaced), and neither is one whose still
+        // is already in the library (its original was kept).
+        val stills = rows.mapNotNullTo(HashSet()) { OutputNaming.copyKey(it.media.relativePath, it.media.displayName, OutputNaming.STILL_SUFFIX) }
+        val motion = live.filter { !it.isProtected && it.motionState == MotionState.CONVERTIBLE && (it.motionVideoBytes ?: 0L) > 0L }
+            .filter { OutputNaming.originalKey(it.media.relativePath, it.media.displayName) !in stills }
+        val motionPhotos = motion.map { ScoredItem(item(it), it.motionVideoBytes!!.toDouble()) }
+            .sortedWith(compareByDescending<ScoredItem> { it.score }.thenBy { it.item.id })
+
         return SmartSnapshot(
             photoCount = photos.size,
             photosAnalyzed = photos.count { it.visualState != null && it.visualState != VisualState.PENDING },
@@ -93,6 +103,8 @@ object SmartAnalysis {
             chat = chat,
             largeVideos = largeVideos,
             longVideos = longVideos,
+            motionPhotos = motionPhotos,
+            motionUnsupported = live.count { !it.isProtected && it.motionState == MotionState.UNSUPPORTED },
         )
     }
 
@@ -129,6 +141,8 @@ object SmartAnalysis {
             SmartCard.CHAT_MEDIA -> of(snapshot.chat.map { it.item })
             SmartCard.LARGE_VIDEOS -> of(snapshot.largeVideos)
             SmartCard.LONG_VIDEOS -> of(snapshot.longVideos)
+            // What converting saves is the clips, not the photos.
+            SmartCard.MOTION_PHOTOS -> CardSummary(snapshot.motionPhotos.size, snapshot.motionPhotos.sumOf { it.score.toLong() })
             SmartCard.DOWNLOADS, SmartCard.EMPTY_FOLDERS -> null
         }
     }
