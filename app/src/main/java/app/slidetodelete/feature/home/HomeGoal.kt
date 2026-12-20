@@ -28,6 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -45,6 +45,7 @@ import app.slidetodelete.data.stats.GoalMath
 import app.slidetodelete.data.stats.GoalProgress
 import app.slidetodelete.ui.components.AppCard
 import app.slidetodelete.ui.components.formatSize
+import app.slidetodelete.ui.theme.ConfettiGold
 import app.slidetodelete.ui.theme.Spacing
 import kotlin.math.PI
 import kotlin.math.cos
@@ -115,7 +116,7 @@ private fun Confetti(onFinished: () -> Unit, modifier: Modifier = Modifier) {
         MaterialTheme.colorScheme.primary,
         MaterialTheme.colorScheme.tertiary,
         MaterialTheme.colorScheme.secondary,
-        Color(0xFFFFB300),
+        ConfettiGold,
     )
     val particles = remember {
         val r = Random(7)
@@ -141,7 +142,7 @@ private fun Confetti(onFinished: () -> Unit, modifier: Modifier = Modifier) {
 /** Presets plus a custom amount in GB. [onSet] receives bytes. */
 @Composable
 fun GoalDialog(current: Long?, onDismiss: () -> Unit, onSet: (Long) -> Unit) {
-    var selected by rememberSaveable { mutableStateOf(current?.takeIf { it in GoalMath.PRESETS } ?: GoalMath.PRESETS[1]) }
+    var selected by rememberSaveable { mutableLongStateOf(current?.takeIf { it in GoalMath.PRESETS } ?: GoalMath.PRESETS[1]) }
     var custom by rememberSaveable { mutableStateOf("") }
     val customBytes = GoalMath.parseGigabytes(custom)
     val customInvalid = custom.isNotBlank() && customBytes == null

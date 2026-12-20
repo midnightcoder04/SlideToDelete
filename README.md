@@ -1,41 +1,83 @@
 # SlideToDelete
 
-Android storage-cleanup app (Kotlin, Jetpack Compose, Material 3). Everything runs on the device: the app has no
-internet permission. See `PLAN.md` for scope and phases.
+An Android storage-cleanup app: swipe through photos and videos to delete or keep them, find duplicates and other
+clutter, and shrink what you keep. Everything runs on the device. The app requests no network permission, has no
+ads, no account and no in-app purchases.
+
+Kotlin, Jetpack Compose, Material 3. Android 11 (API 30) and later.
 
 ## Features
 
-- **Swipe decks:** left stages for deletion, right keeps, up decides later; undo; decks by folder, month,
-  screenshots, videos, largest, random or a saved filter. Nothing is deleted until you review and confirm.
-- **Review and trash:** commits go to Android's trash (or permanent deletion if enabled); non-media files go to the
-  app's own trash for 30 days. Trash screen to restore or empty.
-- **Browser:** filters, sort, multi-select, saved filters, "swipe this filter".
-- **Smart cleanups:** exact duplicates (original-bytes hashes), similar photos, blurry and dark photos, old
-  screenshots and recordings, chat-app media, large and long videos, downloads in picked folders.
-- **Beyond deleting:** photo/video compression, unused apps (usage access), storage map.
-- **Polish (phase 6):** "free N GB" goals and a stats screen with weekly history; ranked quick wins on Home; optional
-  low-storage, weekly and monthly reminders (off by default); first-run introduction and swipe gesture hint;
-  home-screen widget; theme and dynamic colour settings; About with open-source licences; "Reset all app data"
-  (app data only, never your files or either trash).
+- **Swipe decks:** one card at a time, with an action per direction. Defaults: left deletes, right keeps, up decides
+  later, down shares. Each direction can be reassigned in Settings to delete, keep, later, share, add to
+  favourites, move to an album or shrink. Every action can be undone.
+- **Review before removal:** swiping only marks items. Nothing is removed until you confirm on the Review screen;
+  media then goes to Android's trash, other files to the app's own 30-day trash.
+- **Browse:** filters, sort, multi-select, saved filters and "swipe this filter".
+- **Smart cleanup:** exact duplicates, similar photos and bursts, blurry and dark photos, old screenshots and
+  screen recordings, chat-app media, large videos, duplicate files of any type, and photo categories sorted by an
+  on-device model (see `docs/photo-categories.md`).
+- **Shrink instead of delete:** "Looks identical" photo compression (each copy is checked against its original and
+  kept only if it matches), video compression and trim, motion photo to still, optional auto-shrink of old media.
+- **Move instead of delete:** copy to an SD card or USB drive, verify, then remove the phone copy.
+- **Protection:** favourites and albums you choose are never offered for cleanup.
+- **Also:** audio cleanup, unused apps, storage map, goals, stats with a shareable "space freed" card, home-screen
+  widget, optional reminders.
+
+## Flavors
+
+| Flavor | Package | Difference |
+|---|---|---|
+| `play` | `app.slidetodelete` | For Google Play. No all-files access; folders are granted one by one. |
+| `full` | `app.slidetodelete.full` | For sideloading. Adds `MANAGE_EXTERNAL_STORAGE`; installs side by side with `play`. |
 
 ## Build
 
-Requires the Android SDK (path in `local.properties`) and JDK 21, e.g. the one bundled with Android Studio:
+Requires the Android SDK (path in `local.properties`) and JDK 21, for example the one bundled with Android Studio:
 
 ```sh
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 
-./gradlew assemblePlayDebug assembleFullDebug     # debug APKs in app/build/outputs/apk/
-./gradlew testPlayDebugUnitTest lintPlayDebug     # JVM unit tests + lint
-./gradlew installPlayDebug                        # install on a USB-connected phone
+./gradlew assemblePlayDebug assembleFullDebug       # debug APKs in app/build/outputs/apk/
+./gradlew testPlayDebugUnitTest lintPlayDebug       # JVM unit tests and lint (lint warnings fail the build)
+./gradlew installFullDebug                          # install on a USB-connected phone
 
-./gradlew assemblePlayRelease assembleFullRelease # R8-minified, resource-shrunk, unsigned release APKs
-./gradlew bundlePlayRelease                       # unsigned AAB for Google Play
+./gradlew assemblePlayRelease assembleFullRelease   # minified, unsigned release APKs
+./gradlew bundlePlayRelease                         # unsigned AAB for Google Play
 ```
 
-Release builds are unsigned on purpose; no keystore or password is kept in the repository. Signing, versioning and
-upload steps are in `docs/play/release-checklist.md`. Play listing drafts (privacy policy, permission declarations,
-store text, data safety answers) are in `docs/play/`.
+Release builds are unsigned on purpose: no keystore or password is kept in the repository. Signing, versioning and
+upload steps are in `docs/play/release-checklist.md`.
 
-Flavors: `play` (Google Play, no all-files access) and `full` (sideload, adds `MANAGE_EXTERNAL_STORAGE`,
-installs side by side as `app.slidetodelete.full`).
+Dependency versions in `gradle/libs.versions.toml` are pinned deliberately.
+
+## Project layout
+
+```
+app/src/main/java/app/slidetodelete/
+  data/      index, database (Room), deletion, compression, move, analysis, preferences
+  feature/   one package per screen or flow (swipe, browse, smart, compress, audio, ...)
+  ui/        theme and shared components
+app/schemas/ exported Room schemas, one per database version
+app/src/test JVM unit tests, including a migration test for every schema version
+docs/        photo-category model notes and Google Play listing drafts
+```
+
+Rules the code follows:
+
+- Code that deletes, moves or overwrites user files lives only in `data/delete/` and `data/move/`, and an original
+  is removed only after a verified copy exists.
+- Every database change has a hand-written migration, an exported schema and a migration test.
+- No `INTERNET` or `ACCESS_NETWORK_STATE` permission in any merged manifest.
+- User-visible text lives in `strings.xml`; colours live in `ui/theme`.
+
+## Documents
+
+- `CHANGELOG.md`: what each version contains.
+- `docs/photo-categories.md`: the bundled model, its licence and how categories are decided.
+- `docs/play/`: privacy policy, permission declarations, store listing, data-safety answers, release checklist.
+- `PLAN.md`: the original build plan, kept for history; it predates several features listed above.
+
+## Licence
+
+Apache License 2.0. See `LICENSE` and `NOTICE`.

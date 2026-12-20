@@ -65,6 +65,13 @@ android {
     androidResources {
         noCompress += "tflite"
     }
+
+    lint {
+        // Versions are pinned on purpose (see gradle/libs.versions.toml) and targetSdk stays 36 until the Android 17
+        // behaviour changes are tested on a device, so "newer version available" notices are not actionable here.
+        disable += setOf("GradleDependency", "NewerVersionAvailable", "OldTargetApi")
+        warningsAsErrors = true
+    }
 }
 
 room {

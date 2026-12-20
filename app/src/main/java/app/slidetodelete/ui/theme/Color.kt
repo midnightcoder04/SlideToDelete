@@ -136,3 +136,9 @@ internal const val ACCENT_CONTAINER_ALPHA_DARK = 0.22f
 /** The fainter indigo tint of the Home storage card (blended into surfaceContainerLow). */
 internal const val HERO_TINT_ALPHA_LIGHT = 0.07f
 internal const val HERO_TINT_ALPHA_DARK = 0.10f
+
+/** The extra confetti colour of the goal-reached burst, next to the theme's own colours. */
+val ConfettiGold = Color(0xFFFFB300)
+
+/** Backdrop of the audio swipe card (there is no picture to show), the same in light and dark themes. */
+val AudioCardGradient = listOf(Color(0xFF2B2140), Color(0xFF101014))

@@ -71,6 +71,7 @@ import app.slidetodelete.data.swipe.SwipeAction
 import app.slidetodelete.data.swipe.SwipeActionMap
 import app.slidetodelete.data.swipe.SwipeDirection
 import app.slidetodelete.ui.components.formatSize
+import app.slidetodelete.ui.theme.AudioCardGradient
 import app.slidetodelete.ui.theme.SwipeBlockedColor
 import app.slidetodelete.util.DurationFormat
 import coil3.compose.AsyncImage
@@ -439,7 +440,7 @@ private fun AudioCard(item: MediaItem, player: AudioPlayerState?, modifier: Modi
         modifier
             .fillMaxSize()
             .clip(MaterialTheme.shapes.extraLarge)
-            .background(Brush.verticalGradient(listOf(Color(0xFF2B2140), Color(0xFF101014)))),
+            .background(Brush.verticalGradient(AudioCardGradient)),
     ) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) {
             val side = minOf(maxWidth * 0.7f, maxHeight)

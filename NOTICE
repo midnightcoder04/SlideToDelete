@@ -1,0 +1,13 @@
+SlideToDelete
+Copyright 2026 midnightcoder04
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product bundles the following third-party work:
+
+- EfficientNet-Lite0 (int8) image classification model, app/src/main/assets/models/efficientnet_lite0_int8.tflite,
+  published by Google under the Apache License, Version 2.0. Details and the training-data note are in
+  docs/photo-categories.md.
+
+The libraries the app is built with (AndroidX, Jetpack Compose, Kotlin, Hilt, Room, Media3, Coil, LiteRT and others)
+are listed with their licences on the app's About screen.
