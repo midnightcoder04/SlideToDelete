@@ -141,11 +141,17 @@
     <string name="swipe_direction_right">Right</string>
     <string name="swipe_direction_up">Up</string>
     <string name="swipe_direction_down">Down</string>
-    <!-- Album row under the card: %1$s album name -->
+    <!-- Album chip on the card: %1$s album name -->
     <string name="swipe_album_current">Album: %1$s</string>
-    <string name="swipe_album_none">No album chosen yet</string>
-    <string name="swipe_album_change">Change</string>
-    <string name="swipe_album_choose">Choose</string>
+    <string name="swipe_album_chip_choose">Choose album</string>
+    <!-- Between the parts of the info line on the swipe card (size · resolution · date · folder) -->
+    <string name="swipe_info_separator">" · "</string>
+    <!-- A card button that cannot be used for this item: %1$s action name, %2$s short reason -->
+    <string name="swipe_action_blocked_named">%1$s (%2$s)</string>
+    <!-- Second line of the swipe screen's top bar: %1$s "120 left", %2$s "3 items, 12 MB staged" -->
+    <string name="swipe_progress_with_staged">%1$s · %2$s</string>
+    <!-- Top-bar button to Review: %1$s "3 items, 12 MB staged" -->
+    <string name="swipe_review_staged">Review: %1$s</string>
     <string name="swipe_album_pick_title">Move to which album?</string>
     <string name="swipe_album_pick_none">No photo or video albums yet. Create a new one below.</string>
     <string name="swipe_album_new">New album</string>
@@ -887,7 +893,7 @@
     <string name="intro_done">Done</string>
     <string name="intro_page_position">Page %1$d of %2$d</string>
     <string name="intro_swipe_title">Swipe to decide</string>
-    <string name="intro_swipe_body">Each photo or video gets one card. Swipe it in one of the directions below, or use the buttons under the card. Undo takes back the last swipe. You can change what each direction does in Settings.</string>
+    <string name="intro_swipe_body">Each photo or video gets one card. Swipe it in one of the directions below, or tap the small buttons on the card. Undo takes back the last swipe. The first deck you open lets you try it on a real card.</string>
     <string name="intro_staging_title">Nothing is deleted while you swipe</string>
     <string name="intro_staging_body">Delete only puts an item on a list to review. Nothing leaves your phone until you open Review, check the list and confirm.</string>
     <string name="intro_trash_title">A safety net</string>
@@ -895,8 +901,7 @@
     <string name="intro_private_title">Everything stays on this phone</string>
     <string name="intro_private_body">SlideToDelete has no internet access. It does not upload, sync or share anything, and it has no ads, accounts or analytics.</string>
 
-    <!-- Phase 6: swipe gesture hint -->
-    <string name="swipe_hint_title">How to swipe</string>
+    <!-- Phase 6: swipe gesture hint rows (introduction) -->
     <!-- One gesture: %1$s direction, %2$s what it does -->
     <string name="swipe_hint_row">%1$s: %2$s</string>
     <string name="swipe_hint_delete">put on the delete list</string>
@@ -909,8 +914,18 @@
     <string name="swipe_hint_album_named">move to %1$s</string>
     <string name="swipe_hint_shrink">keep a smaller copy</string>
     <string name="swipe_hint_settings">You can change what each direction does in Settings.</string>
-    <string name="swipe_hint_note">Nothing is deleted until you review and confirm.</string>
-    <string name="swipe_hint_got_it">Got it</string>
+    <!-- First-run swipe tutorial over the real first card. %1$s is a lower-case description such as "put on the delete list" -->
+    <string name="swipe_tutorial_left">Swipe left to %1$s.</string>
+    <string name="swipe_tutorial_right">Swipe right to %1$s.</string>
+    <string name="swipe_tutorial_up">Swipe up to %1$s.</string>
+    <string name="swipe_tutorial_down">Swipe down to %1$s.</string>
+    <string name="swipe_tutorial_practice">Try it on this card. It springs back and nothing is recorded.</string>
+    <string name="swipe_tutorial_finish">Nothing is removed until you open Review and confirm. Undo brings back the last card.</string>
+    <!-- %1$d current step, %2$d number of steps -->
+    <string name="swipe_tutorial_step">Step %1$d of %2$d</string>
+    <string name="swipe_tutorial_next">Next</string>
+    <string name="swipe_tutorial_skip">Skip</string>
+    <string name="swipe_tutorial_done">Start swiping</string>
 
     <!-- Phase 6: goals -->
     <string name="goal_invite">Set a goal for how much space to free.</string>
@@ -1011,13 +1026,18 @@
     <string name="settings_stats_body">Space freed, swipes and weekly history</string>
     <string name="settings_show_intro">Show introduction</string>
     <string name="settings_section_swipe_actions">Swipe actions</string>
-    <string name="settings_swipe_actions_body">What each direction does. The buttons under the card follow the same choice.</string>
+    <string name="settings_swipe_actions_body">What each direction does. The buttons on the card follow the same choice.</string>
     <string name="settings_swipe_left">Swipe left</string>
     <string name="settings_swipe_right">Swipe right</string>
     <string name="settings_swipe_up">Swipe up</string>
     <string name="settings_swipe_down">Swipe down</string>
     <string name="settings_swipe_reset">Reset to defaults</string>
-    <string name="settings_swipe_reset_body">Left delete, right keep, up decide later, down share</string>
+    <string name="settings_swipe_reset_body">Left delete, right keep, up decide later, down share, small buttons on the card</string>
+    <string name="settings_swipe_buttons">Buttons on the card</string>
+    <string name="settings_swipe_buttons_small">Small</string>
+    <string name="settings_swipe_buttons_small_desc">A row of small buttons over the bottom of the photo, one per direction, plus Undo.</string>
+    <string name="settings_swipe_buttons_hidden">Hidden</string>
+    <string name="settings_swipe_buttons_hidden_desc">Only Undo stays, so the photo shows almost uncovered. Swipe to decide. TalkBack still offers every action.</string>
     <string name="settings_swipe_one_each">Each action can be on one direction only. Picking one that is already used swaps the two directions.</string>
     <!-- %1$s the other direction, %2$s what this direction does now (an action or "Nothing") -->
     <string name="settings_swipe_swaps">Now on %1$s. Picking it swaps: %1$s gets %2$s.</string>
@@ -1042,6 +1062,9 @@
     </plurals>
     <string name="review_pending_apply">Apply now</string>
     <string name="settings_show_intro_body">How swiping, review and the trash work</string>
+    <string name="settings_show_swipe_tutorial">Show swipe tutorial</string>
+    <string name="settings_show_swipe_tutorial_body">Try the swipe directions again on the next deck you open</string>
+    <string name="settings_show_swipe_tutorial_pending">Shows the next time you open a deck</string>
     <string name="settings_licenses">Open-source licences</string>
     <string name="settings_licenses_body">Libraries this app is built with</string>
     <string name="settings_version">Version %1$s (%2$d)</string>

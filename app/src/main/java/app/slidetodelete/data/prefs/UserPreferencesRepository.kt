@@ -1,6 +1,7 @@
 package app.slidetodelete.data.prefs
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -22,6 +23,7 @@ import app.slidetodelete.data.move.AlbumTarget
 import app.slidetodelete.data.quickwin.QuickWinStatus
 import app.slidetodelete.data.reset.ResetScope
 import app.slidetodelete.data.swipe.SwipeActionMap
+import app.slidetodelete.data.swipe.SwipeButtons
 import app.slidetodelete.data.stats.FreedTotals
 import app.slidetodelete.data.stats.Goal
 import kotlinx.serialization.json.Json
@@ -260,11 +262,14 @@ class UserPreferencesRepository @Inject constructor(
         dataStore.edit { it[Keys.INTRO_SEEN] = true }
     }
 
-    /** The gesture hint on the swipe screen was dismissed. */
+    /**
+     * The first-run swipe tutorial was finished or skipped. Settings > "Show swipe tutorial" sets it back to false so
+     * the next deck opened shows it again; changing the swipe actions never does.
+     */
     val swipeHintSeen: Flow<Boolean> = dataStore.data.map { it[Keys.SWIPE_HINT_SEEN] ?: false }
 
-    suspend fun setSwipeHintSeen() {
-        dataStore.edit { it[Keys.SWIPE_HINT_SEEN] = true }
+    suspend fun setSwipeHintSeen(seen: Boolean = true) {
+        dataStore.edit { it[Keys.SWIPE_HINT_SEEN] = seen }
     }
 
     /** Home's single "turn on usage access" suggestion was dismissed. */
@@ -301,6 +306,18 @@ class UserPreferencesRepository @Inject constructor(
     /** Read-modify-write of the swipe actions in one edit. */
     suspend fun updateSwipeActions(transform: (SwipeActionMap) -> SwipeActionMap) {
         dataStore.edit { it[Keys.SWIPE_ACTIONS] = transform(SwipeActionMap.decode(it[Keys.SWIPE_ACTIONS])).encode() }
+    }
+
+    /** How the action buttons are drawn over the swipe card. */
+    val swipeButtons: Flow<SwipeButtons> = dataStore.data.map { SwipeButtons.fromKey(it[Keys.SWIPE_BUTTONS]) }
+
+    suspend fun setSwipeButtons(buttons: SwipeButtons) {
+        dataStore.edit { it[Keys.SWIPE_BUTTONS] = buttons.key }
+    }
+
+    /** "Reset to defaults" under Swipe actions: directions and the card's buttons, in one edit. The album stays. */
+    suspend fun resetSwipeActions() {
+        dataStore.edit(::resetSwipeActions)
     }
 
     /** The album "Move to an album" files into; null until the user picks one. */
@@ -401,9 +418,16 @@ class UserPreferencesRepository @Inject constructor(
         val QUICK_WIN_STATE = stringPreferencesKey("quick_win_state")
         val SWIPE_ALBUM_PATH = stringPreferencesKey("swipe_album_path")
         val SWIPE_ALBUM_NAME = stringPreferencesKey("swipe_album_name")
+        val SWIPE_BUTTONS = stringPreferencesKey("swipe_buttons")
     }
 
     companion object {
         const val DEFAULT_BROWSE_COLUMNS = 4
+
+        /** What [resetSwipeActions] does to the stored preferences (default directions, default buttons). */
+        internal fun resetSwipeActions(prefs: MutablePreferences) {
+            prefs[Keys.SWIPE_ACTIONS] = SwipeActionMap.DEFAULT.encode()
+            prefs.remove(Keys.SWIPE_BUTTONS)
+        }
     }
 }

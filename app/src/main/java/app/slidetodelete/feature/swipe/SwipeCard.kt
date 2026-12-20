@@ -10,7 +10,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import android.os.Build
+import androidx.annotation.RequiresApi
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -18,13 +23,13 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -70,16 +75,16 @@ import app.slidetodelete.data.move.AlbumTarget
 import app.slidetodelete.data.swipe.SwipeAction
 import app.slidetodelete.data.swipe.SwipeActionMap
 import app.slidetodelete.data.swipe.SwipeDirection
-import app.slidetodelete.ui.components.formatSize
 import app.slidetodelete.ui.theme.AudioCardGradient
+import app.slidetodelete.ui.theme.PHOTO_BACKDROP_DIM_ALPHA
+import app.slidetodelete.ui.theme.PhotoScrim
 import app.slidetodelete.ui.theme.SwipeBlockedColor
-import app.slidetodelete.util.DurationFormat
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import java.text.DateFormat
-import java.util.Date
 
 /** Position of the top card. One instance per card (keyed by item id), so a new card always starts centred. */
 @Stable
@@ -142,6 +147,11 @@ class SwipeCardState {
  * What each direction does comes from [actions]. On release (or an accessibility action) [onAct] is called with the
  * item and action; when [advancesCard] says the action sends the card away it flies out first, otherwise it springs
  * back and stays (share, a blocked direction, or the album picker for the first "Move to an album").
+ *
+ * While [onPracticeSwipe] is set (the first-run tutorial), every swipe and accessibility action springs back and goes
+ * there instead: nothing is decided. [contentPadding] is the part of the card covered by the overlay (info line and
+ * buttons); only the audio card, whose own controls sit at the bottom, keeps clear of it. Photos and videos fill the
+ * whole card.
  */
 @Composable
 fun SwipeCardStack(
@@ -155,6 +165,8 @@ fun SwipeCardStack(
     modifier: Modifier = Modifier,
     audioPlayer: AudioPlayerState? = null,
     onChangeAlbum: (() -> Unit)? = null,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    onPracticeSwipe: ((SwipeDirection) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
@@ -164,6 +176,7 @@ fun SwipeCardStack(
     val latestOnAct = rememberUpdatedState(onAct)
     val latestActions = rememberUpdatedState(actions)
     val latestAlbum = rememberUpdatedState(album)
+    val latestPractice = rememberUpdatedState(onPracticeSwipe)
     topState.active = actions.assigned.mapTo(HashSet()) { it.first }
 
     // Haptic tick when a drag crosses the commit distance.
@@ -175,6 +188,12 @@ fun SwipeCardStack(
 
     /** Runs [direction]'s action on the top card: fly out and decide, or spring back and let the screen handle it. */
     suspend fun act(direction: SwipeDirection) {
+        // The tutorial is running: a practice swipe springs back and records nothing.
+        latestPractice.value?.let { practice ->
+            topState.springBack()
+            practice(direction)
+            return
+        }
         val item = latestTop.value
         val action = latestActions.value.actionFor(direction)
         if (item == null || action == null) {
@@ -256,7 +275,7 @@ fun SwipeCardStack(
             val item = visible[index]
             key(item.id) {
                 if (index == 0) {
-                    TopCard(item, topState, playVideo, audioPlayer, actions, album)
+                    TopCard(item, topState, playVideo, audioPlayer, actions, album, contentPadding)
                 } else {
                     val lift by remember(topState) { derivedStateOf { topState.indicator.progress } }
                     val depth = index - if (index == 1) lift else 0f
@@ -264,6 +283,7 @@ fun SwipeCardStack(
                         item = item,
                         isTop = false,
                         playVideo = false,
+                        contentPadding = contentPadding,
                         modifier = Modifier.graphicsLayer {
                             val s = 1f - BEHIND_SCALE_STEP * depth
                             scaleX = s
@@ -285,6 +305,7 @@ private fun TopCard(
     audioPlayer: AudioPlayerState?,
     actions: SwipeActionMap,
     album: AlbumTarget?,
+    contentPadding: PaddingValues,
 ) {
     Box(
         Modifier.graphicsLayer {
@@ -293,7 +314,7 @@ private fun TopCard(
             rotationZ = if (state.width > 0f) state.offsetX.value / state.width * MAX_ROTATION_DEGREES else 0f
         },
     ) {
-        MediaCard(item = item, isTop = true, playVideo = playVideo, audioPlayer = audioPlayer)
+        MediaCard(item = item, isTop = true, playVideo = playVideo, audioPlayer = audioPlayer, contentPadding = contentPadding)
         val indicator = state.indicator
         val direction = indicator.direction
         val action = direction?.let(actions::actionFor)
@@ -368,21 +389,31 @@ private fun ActionStamp(action: SwipeAction, direction: SwipeDirection, color: C
 }
 
 /**
- * One card: the photo (or the playing video for the top card) with a metadata overlay. Audio gets its own card
- * (artwork or a large icon, title and artist, and play controls on the top card when [audioPlayer] is given).
+ * One card: the photo (or the playing video for the top card), whole and never cropped. Around a picture that does not
+ * fill the card, a blurred, darkened enlargement of it fills the rest (Android 12+; plain black on Android 11, which
+ * cannot blur). Audio gets its own card (artwork or a large icon, title and artist, and play controls on the top card
+ * when [audioPlayer] is given), kept clear of [contentPadding].
  */
 @Composable
-fun MediaCard(item: MediaItem, isTop: Boolean, playVideo: Boolean, modifier: Modifier = Modifier, audioPlayer: AudioPlayerState? = null) {
+fun MediaCard(
+    item: MediaItem,
+    isTop: Boolean,
+    playVideo: Boolean,
+    modifier: Modifier = Modifier,
+    audioPlayer: AudioPlayerState? = null,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+) {
     if (item.type == MediaType.AUDIO) {
-        AudioCard(item, if (isTop) audioPlayer else null, modifier)
+        AudioCard(item, if (isTop) audioPlayer else null, contentPadding, modifier)
         return
     }
     Box(
         modifier
             .fillMaxSize()
             .clip(MaterialTheme.shapes.extraLarge)
-            .background(Color.Black),
+            .background(PhotoScrim),
     ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) BlurredBackdrop(item.uri)
         if (item.type == MediaType.VIDEO && isTop) {
             LoopingVideo(item.uri, muted = true, playing = playVideo, modifier = Modifier.fillMaxSize())
         } else {
@@ -393,38 +424,30 @@ fun MediaCard(item: MediaItem, isTop: Boolean, playVideo: Boolean, modifier: Mod
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        MetadataOverlay(item, Modifier.align(Alignment.BottomCenter))
     }
 }
 
+/**
+ * The picture enlarged to fill the card, blurred and darkened, behind the fitted picture. Loaded from MediaStore's
+ * small thumbnail: it is blurred anyway, and a thumbnail costs a few milliseconds where a second full decode would not.
+ */
+@RequiresApi(Build.VERSION_CODES.S)
 @Composable
-private fun MetadataOverlay(item: MediaItem, modifier: Modifier = Modifier) {
-    val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(item.effectiveDateMillis))
-    val detail = when {
-        item.type != MediaType.IMAGE && item.durationMillis != null -> DurationFormat.format(item.durationMillis)
-        item.width != null && item.height != null -> stringResource(R.string.swipe_resolution, item.width, item.height)
-        else -> null
-    }
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f))))
-            .padding(start = 16.dp, end = 16.dp, top = 32.dp, bottom = 16.dp),
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
-            Text(formatSize(item.sizeBytes), color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            if (detail != null) {
-                Text(detail, color = Color.White, style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-        Text(
-            listOfNotNull(date, item.bucketName?.takeIf { it.isNotBlank() }).joinToString(" · "),
-            color = Color.White.copy(alpha = 0.85f),
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+private fun BlurredBackdrop(uri: String) {
+    val context = LocalPlatformContext.current
+    val request = remember(uri) { ImageRequest.Builder(context).data(MediaThumbnail(uri)).size(BACKDROP_PX).build() }
+    AsyncImage(
+        model = request,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+            .fillMaxSize()
+            .blur(BACKDROP_BLUR, BlurredEdgeTreatment.Rectangle)
+            .drawWithContent {
+                drawContent()
+                drawRect(PhotoScrim.copy(alpha = PHOTO_BACKDROP_DIM_ALPHA))
+            },
+    )
 }
 
 /**
@@ -433,14 +456,15 @@ private fun MetadataOverlay(item: MediaItem, modifier: Modifier = Modifier) {
  * "Autoplay audio" is on in Settings.
  */
 @Composable
-private fun AudioCard(item: MediaItem, player: AudioPlayerState?, modifier: Modifier = Modifier) {
+private fun AudioCard(item: MediaItem, player: AudioPlayerState?, contentPadding: PaddingValues, modifier: Modifier = Modifier) {
     val playing = player != null && player.currentUri == item.uri && player.isPlaying
     val loaded = player != null && player.currentUri == item.uri
     Column(
         modifier
             .fillMaxSize()
             .clip(MaterialTheme.shapes.extraLarge)
-            .background(Brush.verticalGradient(AudioCardGradient)),
+            .background(Brush.verticalGradient(AudioCardGradient))
+            .padding(contentPadding),
     ) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) {
             val side = minOf(maxWidth * 0.7f, maxHeight)
@@ -498,7 +522,6 @@ private fun AudioCard(item: MediaItem, player: AudioPlayerState?, modifier: Modi
                 }
             }
         }
-        MetadataOverlay(item)
     }
 }
 
@@ -509,3 +532,5 @@ private const val MAX_ROTATION_DEGREES = 15f
 private const val MIN_FLING_DP = 600
 private const val TINT_ALPHA = 0.28f
 private const val STAMP_MIN_SCALE = 0.7f
+private const val BACKDROP_PX = 96
+private val BACKDROP_BLUR = 28.dp

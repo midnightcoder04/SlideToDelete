@@ -11,6 +11,12 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
+import app.slidetodelete.ui.theme.Spacing
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -27,7 +33,8 @@ import app.slidetodelete.R
  * - [large] false: a small bar; with [onBack] it shows the back arrow (every pushed screen).
  *
  * The title is one line with an ellipsis in the small bar; the large bar lets it wrap to two lines so long
- * titles stay readable at large font sizes.
+ * titles stay readable at large font sizes. A small bar can carry a one-line [subtitle] (e.g. progress); the bar then
+ * grows with the font size so neither line is clipped.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -38,6 +45,7 @@ fun AppTopBar(
     large: Boolean = false,
     scrollBehavior: TopAppBarScrollBehavior? = null,
     navigationIcon: (@Composable () -> Unit)? = null,
+    subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val nav: @Composable () -> Unit = navigationIcon ?: {
@@ -58,6 +66,21 @@ fun AppTopBar(
             colors = colors,
             scrollBehavior = scrollBehavior,
         )
+    } else if (subtitle != null) {
+        val titleStyle = MaterialTheme.typography.titleLarge
+        val subtitleStyle = MaterialTheme.typography.bodyMedium
+        TopAppBar(
+            title = {
+                Text(title, style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+            },
+            subtitle = { Text(subtitle, style = subtitleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            modifier = modifier,
+            navigationIcon = nav,
+            actions = actions,
+            expandedHeight = twoLineBarHeight(titleStyle, subtitleStyle),
+            colors = colors,
+            scrollBehavior = scrollBehavior,
+        )
     } else {
         TopAppBar(
             title = {
@@ -70,6 +93,17 @@ fun AppTopBar(
             scrollBehavior = scrollBehavior,
         )
     }
+}
+
+/** At least the standard bar height, more when a title line plus a subtitle line need it (large font sizes). */
+@Composable
+private fun twoLineBarHeight(titleStyle: TextStyle, subtitleStyle: TextStyle): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val lines = remember(titleStyle, subtitleStyle, density) {
+        measurer.measure("Ag", titleStyle, maxLines = 1).size.height + measurer.measure("Ag", subtitleStyle, maxLines = 1).size.height
+    }
+    return maxOf(TopAppBarDefaults.TopAppBarExpandedHeight, with(density) { lines.toDp() } + Spacing.l)
 }
 
 @Composable

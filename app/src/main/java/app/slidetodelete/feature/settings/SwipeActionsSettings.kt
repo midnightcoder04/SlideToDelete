@@ -36,6 +36,7 @@ import app.slidetodelete.data.move.AlbumTarget
 import app.slidetodelete.data.prefs.UserPreferencesRepository
 import app.slidetodelete.data.swipe.SwipeAction
 import app.slidetodelete.data.swipe.SwipeActionMap
+import app.slidetodelete.data.swipe.SwipeButtons
 import app.slidetodelete.data.swipe.SwipeDirection
 import app.slidetodelete.data.swipe.SwipeRepository
 import app.slidetodelete.feature.swipe.AlbumPickerDialog
@@ -66,12 +67,29 @@ class SwipeActionsViewModel @Inject constructor(
     val albumChoices: StateFlow<List<AlbumChoiceRow>> = swipeRepository.observeAlbumChoices()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** "Buttons on the card"; starts at the default, the stored value follows within a frame. */
+    val buttons: StateFlow<SwipeButtons> = preferences.swipeButtons
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SwipeButtons.DEFAULT)
+
+    /** Whether the swipe tutorial has been seen (so "Show swipe tutorial" has something to do); null until read. */
+    val tutorialSeen: StateFlow<Boolean?> = preferences.swipeHintSeen
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setButtons(buttons: SwipeButtons) {
+        viewModelScope.launch { preferences.setSwipeButtons(buttons) }
+    }
+
+    /** The tutorial shows again the next time a deck is opened. */
+    fun replayTutorial() {
+        viewModelScope.launch { preferences.setSwipeHintSeen(false) }
+    }
+
     fun assign(direction: SwipeDirection, action: SwipeAction?) {
         viewModelScope.launch { preferences.updateSwipeActions { it.assign(direction, action) } }
     }
 
     fun resetToDefaults() {
-        viewModelScope.launch { preferences.setSwipeActions(SwipeActionMap.DEFAULT) }
+        viewModelScope.launch { preferences.resetSwipeActions() }
     }
 
     fun setAlbum(target: AlbumTarget) {
@@ -103,7 +121,7 @@ private val SwipeAction?.description: Int
 
 /**
  * "Swipe actions": one row per direction (opening a single-choice list of actions), the album for "Move to an album"
- * when that action is in use, and "Reset to defaults". Each action sits on one direction only; picking an action that
+ * when that action is in use, "Buttons on the card" (small or hidden), and "Reset to defaults" (directions and buttons). Each action sits on one direction only; picking an action that
  * is on another direction swaps the two, which the list says next to that action before it is picked.
  */
 @Composable
@@ -111,8 +129,10 @@ fun SwipeActionsSection(modifier: Modifier = Modifier, viewModel: SwipeActionsVi
     val actions by viewModel.actions.collectAsStateWithLifecycle()
     val album by viewModel.album.collectAsStateWithLifecycle()
     val choices by viewModel.albumChoices.collectAsStateWithLifecycle()
+    val buttons by viewModel.buttons.collectAsStateWithLifecycle()
     var editing by rememberSaveable { mutableStateOf<SwipeDirection?>(null) }
     var pickingAlbum by rememberSaveable { mutableStateOf(false) }
+    var pickingButtons by rememberSaveable { mutableStateOf(false) }
 
     SettingsGroup(
         stringResource(R.string.settings_section_swipe_actions),
@@ -134,9 +154,14 @@ fun SwipeActionsSection(modifier: Modifier = Modifier, viewModel: SwipeActionsVi
             )
         }
         NavigationRow(
+            title = stringResource(R.string.settings_swipe_buttons),
+            body = stringResource(buttons.title),
+            onClick = { pickingButtons = true },
+        )
+        NavigationRow(
             title = stringResource(R.string.settings_swipe_reset),
             body = stringResource(R.string.settings_swipe_reset_body),
-            enabled = !actions.isDefault,
+            enabled = !actions.isDefault || buttons != SwipeButtons.DEFAULT,
             showChevron = false,
             onClick = viewModel::resetToDefaults,
         )
@@ -164,7 +189,63 @@ fun SwipeActionsSection(modifier: Modifier = Modifier, viewModel: SwipeActionsVi
             onDismiss = { pickingAlbum = false },
         )
     }
+    if (pickingButtons) {
+        AlertDialog(
+            onDismissRequest = { pickingButtons = false },
+            title = { Text(stringResource(R.string.settings_swipe_buttons)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
+                    SwipeButtons.entries.forEach { choice ->
+                        ChoiceRow(
+                            title = stringResource(choice.title),
+                            body = stringResource(choice.description),
+                            note = null,
+                            selected = choice == buttons,
+                            onClick = {
+                                pickingButtons = false
+                                viewModel.setButtons(choice)
+                            },
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { pickingButtons = false }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
 }
+
+/**
+ * "Show swipe tutorial" (in About, next to "Show introduction"): the first-run tutorial shows again on the next deck
+ * opened. Disabled while it is already waiting to be shown.
+ */
+@Composable
+fun SwipeTutorialRow(modifier: Modifier = Modifier, viewModel: SwipeActionsViewModel = hiltViewModel()) {
+    val seen by viewModel.tutorialSeen.collectAsStateWithLifecycle()
+    NavigationRow(
+        title = stringResource(R.string.settings_show_swipe_tutorial),
+        body = stringResource(if (seen == false) R.string.settings_show_swipe_tutorial_pending else R.string.settings_show_swipe_tutorial_body),
+        onClick = viewModel::replayTutorial,
+        modifier = modifier,
+        icon = R.drawable.ic_swipe,
+        enabled = seen == true,
+        showChevron = false,
+    )
+}
+
+@get:androidx.annotation.StringRes
+private val SwipeButtons.title: Int
+    get() = when (this) {
+        SwipeButtons.SMALL -> R.string.settings_swipe_buttons_small
+        SwipeButtons.HIDDEN -> R.string.settings_swipe_buttons_hidden
+    }
+
+@get:androidx.annotation.StringRes
+private val SwipeButtons.description: Int
+    get() = when (this) {
+        SwipeButtons.SMALL -> R.string.settings_swipe_buttons_small_desc
+        SwipeButtons.HIDDEN -> R.string.settings_swipe_buttons_hidden_desc
+    }
 
 @Composable
 private fun ActionChoiceDialog(

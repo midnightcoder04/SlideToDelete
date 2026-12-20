@@ -61,6 +61,26 @@ enum class SwipeAction(val key: String) {
     }
 }
 
+/**
+ * How the action buttons are drawn over the swipe card (Settings > Swipe actions > Buttons on the card). [key] is
+ * persisted; never change it.
+ *
+ * [HIDDEN] leaves only Undo (which has no gesture). Accessibility services keep every action through the card's custom
+ * actions either way.
+ */
+enum class SwipeButtons(val key: String) {
+    SMALL("small"),
+    HIDDEN("hidden"),
+    ;
+
+    companion object {
+        val DEFAULT = SMALL
+
+        /** Null (never set) or an unknown value gives [DEFAULT]. */
+        fun fromKey(key: String?): SwipeButtons = entries.firstOrNull { it.key == key } ?: DEFAULT
+    }
+}
+
 /** Why a direction is disabled for one card. */
 enum class ActionBlock {
     /** Favourites, albums and shrinking are for photos and videos only. */

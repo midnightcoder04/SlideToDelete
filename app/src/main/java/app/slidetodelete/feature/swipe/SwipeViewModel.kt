@@ -16,6 +16,7 @@ import app.slidetodelete.data.protect.FavoriteRequester
 import app.slidetodelete.data.swipe.ActionBlock
 import app.slidetodelete.data.swipe.SwipeAction
 import app.slidetodelete.data.swipe.SwipeActionMap
+import app.slidetodelete.data.swipe.SwipeButtons
 import app.slidetodelete.data.swipe.DeckDefinition
 import app.slidetodelete.data.swipe.DeckId
 import app.slidetodelete.data.swipe.DeckResolver
@@ -36,7 +37,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -137,16 +137,23 @@ class SwipeViewModel @Inject constructor(
     /** Set once a "Shrink" swipe queued a job in this screen; the compression queue starts when the user leaves. */
     private var shrinkQueued = false
 
-    /** First-time gesture hint; starts hidden until preferences are read, so it never flashes for users who dismissed it. */
-    val showGestureHint: StateFlow<Boolean> = preferences.swipeHintSeen
-        .map { !it }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    /**
+     * Whether the first-run tutorial was finished or skipped; null until preferences are read, so it never flashes for
+     * someone who has seen it (see [SwipeTutorial.visible]).
+     */
+    val tutorialSeen: StateFlow<Boolean?> = preferences.swipeHintSeen
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** How the buttons over the card are drawn; null until read, so hidden buttons never flash in. */
+    val buttons: StateFlow<SwipeButtons?> = preferences.swipeButtons
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Audio cards start playing by themselves only with "Autoplay audio" on (off by default). */
     val autoplayAudio: StateFlow<Boolean> = preferences.autoplayAudio
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    fun onGestureHintDismissed() {
+    /** The tutorial was finished or skipped: it does not come back unless replayed from Settings. */
+    fun onTutorialClosed() {
         viewModelScope.launch { preferences.setSwipeHintSeen() }
     }
 

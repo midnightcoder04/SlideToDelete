@@ -144,6 +144,7 @@ fun SettingsRoute(
                     onShowIntro = { onNavigate(AppRoute.Intro) },
                     onStats = { onNavigate(AppRoute.Stats) },
                     modifier = Modifier.animateItem(),
+                    swipeTutorial = { SwipeTutorialRow() },
                 )
             }
             item(key = "reset") { ResetSection(onReset = viewModel::resetAllData, modifier = Modifier.animateItem()) }

@@ -224,9 +224,15 @@ fun RemindersSection(
     }
 }
 
-/** Version, the on-device statement, licences, the introduction and stats. */
+/** Version, the on-device statement, licences, the introduction, the swipe tutorial and stats. */
 @Composable
-fun AboutSection(onNavigateLicenses: () -> Unit, onShowIntro: () -> Unit, onStats: () -> Unit, modifier: Modifier = Modifier) {
+fun AboutSection(
+    onNavigateLicenses: () -> Unit,
+    onShowIntro: () -> Unit,
+    onStats: () -> Unit,
+    modifier: Modifier = Modifier,
+    swipeTutorial: @Composable () -> Unit = {},
+) {
     SettingsGroup(stringResource(R.string.settings_section_about), modifier) {
         NavigationRow(stringResource(R.string.stats_title), onStats, body = stringResource(R.string.settings_stats_body), icon = R.drawable.ic_stats)
         NavigationRow(
@@ -235,6 +241,7 @@ fun AboutSection(onNavigateLicenses: () -> Unit, onShowIntro: () -> Unit, onStat
             body = stringResource(R.string.settings_show_intro_body),
             icon = R.drawable.ic_info,
         )
+        swipeTutorial()
         NavigationRow(
             stringResource(R.string.settings_licenses),
             onNavigateLicenses,

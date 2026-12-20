@@ -100,6 +100,17 @@ internal val SwipeShrinkColor = Color(0xFF00796B)
 /** A direction that does nothing for the current card (e.g. favourites on an audio file). */
 internal val SwipeBlockedColor = Color(0xFF616161)
 
+// Text and icons drawn straight on photos (the swipe card's info line, chips and buttons) are light on a dark scrim,
+// the same in light and dark themes: a photo can be any colour, so the theme's surfaces say nothing about contrast.
+val OnPhoto = Color.White
+val PhotoScrim = Color.Black
+
+/** Strength of the scrim at the bottom of the gradient under the swipe card's info line and buttons. */
+const val PHOTO_SCRIM_ALPHA = 0.72f
+
+/** Darkening over the blurred enlargement that fills the swipe card around a photo that does not fill it. */
+const val PHOTO_BACKDROP_DIM_ALPHA = 0.45f
+
 // Fixed accent hues for storage categories, tools and charts. They do not follow the dynamic palette, so a
 // monochrome system palette never turns the charts grey. Light variants are for light surfaces, dark variants for
 // dark surfaces; each pairs the accent (chart fills, figures, at least 4.5:1 on neutral surfaces) with a deep or pale
