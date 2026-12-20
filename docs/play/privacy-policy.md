@@ -1,6 +1,6 @@
 # SlideToDelete privacy policy (draft)
 
-Last updated: [DATE]. Developer: [DEVELOPER NAME]. Contact: [CONTACT EMAIL].
+Last updated: 21 Dec 2026. Developer: Harikrishnan H. Contact: hh7662202@gmail.com.
 
 ## Summary
 
