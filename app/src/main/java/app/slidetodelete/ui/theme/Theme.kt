@@ -25,7 +25,7 @@ enum class AccentTone { INDIGO, TEAL, AMBER, VIOLET, ROSE, GREEN, SLATE }
  * over the theme's surface container (badges, tinted cards); [onContainer] for text and icons on [container].
  */
 @Immutable
-data class Accent(val color: Color, val container: Color, val onContainer: Color)
+data class Accent(val color: Color, val container: Color, val onContainer: Color, val fill: Color = color)
 
 /**
  * Kinds of stored content and their accent. The one mapping used wherever storage is charted or labelled by kind
@@ -81,7 +81,7 @@ internal fun tint(color: Color, surface: Color, alpha: Float): Color = color.cop
 internal fun accentFor(tone: AccentTone, dark: Boolean, surfaceContainer: Color): Accent {
     val spec = (if (dark) DarkAccents else LightAccents).getValue(tone)
     val alpha = if (dark) ACCENT_CONTAINER_ALPHA_DARK else ACCENT_CONTAINER_ALPHA_LIGHT
-    return Accent(spec.color, tint(spec.color, surfaceContainer, alpha), spec.onContainer)
+    return Accent(spec.color, tint(spec.color, surfaceContainer, alpha), spec.onContainer, spec.fill)
 }
 
 /** The fixed brand container colours (the fallback scheme's primary-container family), whatever the theme. */
@@ -94,7 +94,7 @@ internal fun brandPrimary(dark: Boolean): Color = if (dark) DarkColors.primary e
 internal fun appColorsFor(scheme: ColorScheme): AppColors {
     val dark = scheme.surface.luminance() < 0.5f
     val accents = AccentTone.entries.map { accentFor(it, dark, scheme.surfaceContainer) }
-    fun cat(c: StorageCategory) = accents[c.tone.ordinal].color
+    fun cat(c: StorageCategory) = accents[c.tone.ordinal].fill
     return AppColors(
         destructive = scheme.error,
         onDestructive = scheme.onError,

@@ -105,16 +105,18 @@ internal val SwipeBlockedColor = Color(0xFF616161)
 // dark surfaces; each pairs the accent (chart fills, figures, at least 4.5:1 on neutral surfaces) with a deep or pale
 // shade of the same hue for text and icons on the tinted container (at least 4.5:1). AccentPaletteTest checks both
 // against the fallback surfaces and against neutral grey dynamic surfaces.
-internal class AccentSpec(val color: Color, val onContainer: Color)
+// [fill] is the shade for large filled shapes (ring segments, bars, treemap tiles), which do not need text
+// contrast: in light themes a brighter shade than [color] keeps charts from looking heavy (amber stays amber).
+internal class AccentSpec(val color: Color, val onContainer: Color, val fill: Color = color)
 
 internal val LightAccents: Map<AccentTone, AccentSpec> = mapOf(
-    AccentTone.INDIGO to AccentSpec(Color(0xFF3A57D5), Color(0xFF10246E)),
-    AccentTone.TEAL to AccentSpec(Color(0xFF006B5F), Color(0xFF00332D)),
-    AccentTone.AMBER to AccentSpec(Color(0xFF925000), Color(0xFF482500)),
-    AccentTone.VIOLET to AccentSpec(Color(0xFF7440BA), Color(0xFF2E0E5C)),
-    AccentTone.ROSE to AccentSpec(Color(0xFFB01E56), Color(0xFF4D0021)),
-    AccentTone.GREEN to AccentSpec(Color(0xFF28702C), Color(0xFF0D3311)),
-    AccentTone.SLATE to AccentSpec(Color(0xFF4A626E), Color(0xFF1F2E36)),
+    AccentTone.INDIGO to AccentSpec(Color(0xFF3A57D5), Color(0xFF10246E), Color(0xFF4C6EF5)),
+    AccentTone.TEAL to AccentSpec(Color(0xFF006B5F), Color(0xFF00332D), Color(0xFF14A899)),
+    AccentTone.AMBER to AccentSpec(Color(0xFF925000), Color(0xFF482500), Color(0xFFF08C00)),
+    AccentTone.VIOLET to AccentSpec(Color(0xFF7440BA), Color(0xFF2E0E5C), Color(0xFF9066E8)),
+    AccentTone.ROSE to AccentSpec(Color(0xFFB01E56), Color(0xFF4D0021), Color(0xFFE64980)),
+    AccentTone.GREEN to AccentSpec(Color(0xFF28702C), Color(0xFF0D3311), Color(0xFF40A54A)),
+    AccentTone.SLATE to AccentSpec(Color(0xFF4A626E), Color(0xFF1F2E36), Color(0xFF8496A2)),
 )
 
 internal val DarkAccents: Map<AccentTone, AccentSpec> = mapOf(

@@ -475,7 +475,7 @@ fun FileKind.category(): StorageCategory = when (this) {
 /** The fixed category colour of a file kind in the current theme. */
 @Composable
 @ReadOnlyComposable
-fun kindColor(kind: FileKind): Color = MaterialTheme.appColors.category(kind.category()).color
+fun kindColor(kind: FileKind): Color = MaterialTheme.appColors.category(kind.category()).fill
 
 @Composable
 @ReadOnlyComposable

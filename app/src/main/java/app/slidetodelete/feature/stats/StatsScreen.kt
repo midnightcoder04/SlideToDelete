@@ -209,7 +209,7 @@ private fun SourceRow(label: String, bytes: Long, max: Long, tone: AccentTone) {
         LinearProgressIndicator(
             progress = { shown },
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp).height(8.dp),
-            color = MaterialTheme.appColors.accent(tone).color,
+            color = MaterialTheme.appColors.accent(tone).fill,
             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             strokeCap = StrokeCap.Round,
             drawStopIndicator = {},
@@ -231,7 +231,7 @@ private fun WeeklyChart(weeks: List<WeekBucket>) {
         formatSize(total),
         formatSize(max),
     )
-    val bar = MaterialTheme.appColors.brand.color
+    val bar = MaterialTheme.appColors.brand.fill
     val empty = MaterialTheme.colorScheme.surfaceVariant
     Canvas(
         Modifier

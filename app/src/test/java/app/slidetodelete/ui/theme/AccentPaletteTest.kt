@@ -78,8 +78,8 @@ class AccentPaletteTest {
         val light = appColorsFor(LightColors)
         val dark = appColorsFor(DarkColors)
         assertTrue(!light.isDark && dark.isDark)
-        assertEquals(LightAccents.getValue(AccentTone.INDIGO).color, light.storage.photos)
-        assertEquals(DarkAccents.getValue(AccentTone.TEAL).color, dark.storage.videos)
-        assertEquals(light.category(StorageCategory.AUDIO).color, light.storage.audio)
+        assertEquals(LightAccents.getValue(AccentTone.INDIGO).fill, light.storage.photos)
+        assertEquals(DarkAccents.getValue(AccentTone.TEAL).fill, dark.storage.videos)
+        assertEquals(light.category(StorageCategory.AUDIO).fill, light.storage.audio)
     }
 }
