@@ -224,10 +224,11 @@ fun RemindersSection(
     }
 }
 
-/** Version, the on-device statement, licences, the introduction, the swipe tutorial and stats. */
+/** Version, the on-device statement, the privacy policy, licences, the introduction, the swipe tutorial and stats. */
 @Composable
 fun AboutSection(
     onNavigateLicenses: () -> Unit,
+    onNavigatePrivacyPolicy: () -> Unit,
     onShowIntro: () -> Unit,
     onStats: () -> Unit,
     modifier: Modifier = Modifier,
@@ -242,6 +243,12 @@ fun AboutSection(
             icon = R.drawable.ic_info,
         )
         swipeTutorial()
+        NavigationRow(
+            stringResource(R.string.privacy_policy_title),
+            onNavigatePrivacyPolicy,
+            body = stringResource(R.string.settings_privacy_policy_body),
+            icon = R.drawable.ic_shield,
+        )
         NavigationRow(
             stringResource(R.string.settings_licenses),
             onNavigateLicenses,

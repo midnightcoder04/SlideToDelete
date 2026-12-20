@@ -141,6 +141,7 @@ fun SettingsRoute(
             item(key = "about") {
                 AboutSection(
                     onNavigateLicenses = { onNavigate(AppRoute.Licenses) },
+                    onNavigatePrivacyPolicy = { onNavigate(AppRoute.PrivacyPolicy) },
                     onShowIntro = { onNavigate(AppRoute.Intro) },
                     onStats = { onNavigate(AppRoute.Stats) },
                     modifier = Modifier.animateItem(),

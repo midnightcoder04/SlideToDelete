@@ -36,6 +36,7 @@ import app.slidetodelete.feature.home.OnboardingRoute
 import app.slidetodelete.feature.map.StorageMapRoute
 import app.slidetodelete.feature.quickwin.QuickWinRoute
 import app.slidetodelete.feature.settings.LicensesRoute
+import app.slidetodelete.feature.settings.PrivacyPolicyRoute
 import app.slidetodelete.feature.settings.SettingsRoute
 import app.slidetodelete.feature.smart.FilesCleanupRoute
 import app.slidetodelete.feature.smart.SmartHubRoute
@@ -162,6 +163,7 @@ private fun AppNavGraph(navController: NavHostController, startDestination: AppR
         composable<AppRoute.UnusedApps> { AppsRoute(onBack = back) }
         composable<AppRoute.Stats> { StatsRoute(onBack = back) }
         composable<AppRoute.Licenses> { LicensesRoute(onBack = back) }
+        composable<AppRoute.PrivacyPolicy> { PrivacyPolicyRoute(onBack = back) }
         composable<AppRoute.Intro> {
             IntroRoute(onDone = back, doneLabel = R.string.intro_done)
         }

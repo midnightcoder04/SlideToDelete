@@ -98,6 +98,37 @@ room {
     schemaDirectory("$projectDir/schemas")
 }
 
+/**
+ * Copies the privacy policy (single source of truth: docs/play/privacy-policy.md) into a generated assets directory,
+ * so the in-app Privacy policy screen shows exactly the published text without a second copy in git.
+ */
+abstract class CopyPrivacyPolicy : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val policy: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val out = outputDir.get().asFile
+        out.deleteRecursively()
+        out.mkdirs()
+        policy.get().asFile.copyTo(out.resolve("privacy-policy.md"), overwrite = true)
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val copyPolicy = tasks.register<CopyPrivacyPolicy>("copy${variant.name.replaceFirstChar { it.uppercase() }}PrivacyPolicy") {
+            policy.set(rootProject.layout.projectDirectory.file("docs/play/privacy-policy.md"))
+        }
+        // AGP places the output under build/generated/assets/<task>/<variant> and adds it to the variant's assets.
+        variant.sources.assets?.addGeneratedSourceDirectory(copyPolicy, CopyPrivacyPolicy::outputDir)
+    }
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

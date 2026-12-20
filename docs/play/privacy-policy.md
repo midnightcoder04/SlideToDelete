@@ -1,6 +1,6 @@
 # SlideToDelete privacy policy
 
-Last updated: 21 Dec 2026. Developer: Harikrishnan H. Contact: hh7662202@gmail.com.
+Last updated: 21 Dec 2026. Developer: midnightcoder04. Contact: hh7662202@gmail.com.
 
 ## Summary
 
@@ -61,6 +61,19 @@ Nothing is deleted while you swipe or select. Items are only removed after you r
 - When you compress an item, the original is kept or moved to the trash, as you choose in Settings.
 
 Reminders and the home-screen widget never delete anything; they only open the app.
+
+## Sharing, favourites and albums
+
+These happen only when you choose them:
+
+- **Share.** When you share a photo, video or audio file, or the "space freed" card from the Stats screen, the app
+  hands it to Android's share sheet and you pick the receiving app. What that app does with it is covered by that
+  app's own privacy policy. The "space freed" card is an image made on your phone; it shows the amount of space
+  freed, the number of items and the date counting started, and no photos or file names.
+- **Add to favourites.** The app asks Android to set the favourite star on the item. Android may show its own
+  confirmation.
+- **Move to an album.** The app asks Android to move the item to the folder you pick on the phone. Nothing is copied
+  off the device.
 
 ## Permissions
 

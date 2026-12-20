@@ -66,6 +66,9 @@ sealed interface AppRoute {
     /** Open-source licences of the bundled libraries. */
     @Serializable data object Licenses : AppRoute
 
+    /** The full privacy policy, bundled from docs/play/privacy-policy.md. */
+    @Serializable data object PrivacyPolicy : AppRoute
+
     /** The introduction again, opened from Settings (no permission step). */
     @Serializable data object Intro : AppRoute
 

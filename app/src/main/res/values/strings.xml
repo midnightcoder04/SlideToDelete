@@ -1079,6 +1079,10 @@
     <string name="licenses_intro">SlideToDelete is built with these open-source libraries. Thank you to their authors.</string>
     <string name="licenses_show">Show %1$s</string>
     <string name="licenses_hide">Hide %1$s</string>
+    <string name="privacy_policy_title">Privacy policy</string>
+    <string name="settings_privacy_policy_body">What the app reads and stores, all on this phone</string>
+    <string name="privacy_policy_unavailable">The privacy policy could not be loaded. The online version has the same text.</string>
+    <string name="privacy_policy_open_online">Open the online version</string>
 
     <!-- Phase 6: widget -->
     <string name="widget_name">Free space</string>
