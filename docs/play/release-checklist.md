@@ -1,17 +1,14 @@
 # Release checklist
 
-## 1. Signing (do this outside the repository)
+## 1. Signing
 
-Release builds are unsigned on purpose; no keystore, password or signing config is in the repo, and `*.jks` /
-`*.keystore` are gitignored.
+Release builds are signed by Gradle when `keystore.properties` exists in the project root; without it they are left
+unsigned. Both the keystore (`keystore/slidetodelete-upload.jks`, alias `upload`) and `keystore.properties` (path and
+passwords) are gitignored, so git does not back them up: keep a copy of both files somewhere safe, for example a
+password manager. Anyone with these two files can sign uploads for this app.
 
-1. Create an upload key once: `keytool -genkeypair -v -keystore ~/keys/slidetodelete-upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000`.
-   Keep the file and passwords out of the project folder and backed up.
-2. Enrol in Play App Signing when creating the app in Play Console (Google holds the app signing key; you sign uploads
-   with the upload key).
-3. Either sign the bundle after building (`jarsigner` for an AAB, `apksigner` for an APK), or add a `signingConfigs`
-   block to `app/build.gradle.kts` that reads the path and passwords from environment variables or a local
-   `keystore.properties` (already listed in `.gitignore`). Never commit either.
+Enrol in Play App Signing when creating the app in Play Console: Google holds the app signing key and this key is
+only the upload key. If it is lost, the account owner can ask Google to register a new one.
 
 ## 2. Version
 
@@ -24,7 +21,7 @@ In `app/build.gradle.kts` (`defaultConfig`): `versionCode` (currently 1) must in
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ./gradlew testPlayDebugUnitTest lintPlayDebug
 ./gradlew bundlePlayRelease      # upload this: app/build/outputs/bundle/playRelease/app-play-release.aab
-./gradlew assemblePlayRelease    # optional APK for a local install test (sign it first)
+./gradlew assemblePlayRelease    # optional APK for a local install test
 ```
 
 Upload only the `play` flavor. The `full` flavor (`assembleFullRelease`, application id `com.madorithm.slidetodelete.full`)
