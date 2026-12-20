@@ -62,7 +62,7 @@ object AppRanking {
     const val FULL_FLAVOR_SUFFIX = ".full"
 
     /**
-     * True for this app in either flavor (`app.slidetodelete` and `app.slidetodelete.full` can be installed side by
+     * True for this app in either flavor (the Play id and the same id with `.full` can be installed side by
      * side), given the running app's [runningPackage].
      */
     fun isOwnPackage(packageName: String, runningPackage: String): Boolean {

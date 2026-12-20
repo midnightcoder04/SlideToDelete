@@ -16,7 +16,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "app.slidetodelete"
+        applicationId = "com.madorithm.slidetodelete"
         minSdk = 30
         targetSdk = 36
         // First release. Bump versionCode by one for every upload to Play (it must only ever increase).

@@ -27,7 +27,7 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ./gradlew assemblePlayRelease    # optional APK for a local install test (sign it first)
 ```
 
-Upload only the `play` flavor. The `full` flavor (`assembleFullRelease`, application id `app.slidetodelete.full`)
+Upload only the `play` flavor. The `full` flavor (`assembleFullRelease`, application id `com.madorithm.slidetodelete.full`)
 is for sideloading and is not intended for Play.
 
 ## 4. Verify before upload
@@ -51,7 +51,7 @@ TalkBack, and Android 11/12.
 ## 6. Play Console, in order
 
 1. Create a developer account at play.google.com/console (one-time 25 USD fee) and finish identity verification.
-2. Create the app: name SlideToDelete, default language, type App, Free. Package name is `app.slidetodelete` and
+2. Create the app: name SlideToDelete, default language, type App, Free. Package name is `com.madorithm.slidetodelete` and
    cannot be changed after the first upload.
 3. Store listing: texts from `store-listing.md`, graphics from `docs/play/assets/`.
 4. App content: privacy policy URL, Ads (none), App access (no login), Content rating questionnaire, Target

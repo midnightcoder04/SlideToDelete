@@ -28,8 +28,8 @@ Kotlin, Jetpack Compose, Material 3. Android 11 (API 30) and later.
 
 | Flavor | Package | Difference |
 |---|---|---|
-| `play` | `app.slidetodelete` | For Google Play. No all-files access; folders are granted one by one. |
-| `full` | `app.slidetodelete.full` | For sideloading. Adds `MANAGE_EXTERNAL_STORAGE`; installs side by side with `play`. |
+| `play` | `com.madorithm.slidetodelete` | For Google Play. No all-files access; folders are granted one by one. |
+| `full` | `com.madorithm.slidetodelete.full` | For sideloading. Adds `MANAGE_EXTERNAL_STORAGE`; installs side by side with `play`. |
 
 ## Build
 
