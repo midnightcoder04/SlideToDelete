@@ -72,6 +72,10 @@ data class AppColors(
 
     /** The brand accent (indigo). */
     val brand: Accent get() = accent(AccentTone.INDIGO)
+
+    /** The solid indigo brand card (same as the share card), whatever the system palette. */
+    val brandCard: Color get() = brandContainer(isDark).first
+    val onBrandCard: Color get() = brandContainer(isDark).second
 }
 
 /** [color] laid over [surface] at [alpha]: an opaque tint, so contrast can be measured against it. */

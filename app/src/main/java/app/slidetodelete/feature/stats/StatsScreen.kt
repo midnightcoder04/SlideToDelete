@@ -102,16 +102,16 @@ fun StatsScreen(state: StatsUiState, onBack: () -> Unit, onShare: () -> Unit = {
                 verticalArrangement = Arrangement.spacedBy(Spacing.cardGap),
             ) {
                 item(key = "hero") {
-                    AppCard(Modifier.animateItem(), containerColor = MaterialTheme.colorScheme.primaryContainer) {
+                    AppCard(Modifier.animateItem(), containerColor = MaterialTheme.appColors.brandCard) {
                         Text(
                             stringResource(R.string.stats_lifetime),
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = MaterialTheme.appColors.onBrandCard,
                         )
                         AnimatedSizeText(
                             state.totals.bytesFreed,
                             style = MaterialTheme.typography.numberHero,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = MaterialTheme.appColors.onBrandCard,
                         )
                     }
                 }
