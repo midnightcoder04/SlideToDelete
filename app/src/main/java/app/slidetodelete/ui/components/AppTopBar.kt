@@ -69,15 +69,17 @@ fun AppTopBar(
     } else if (subtitle != null) {
         val titleStyle = MaterialTheme.typography.titleLarge
         val subtitleStyle = MaterialTheme.typography.bodyMedium
+        // At large font sizes one line cannot hold a progress subtitle, so it may wrap to a second line.
+        val subtitleLines = if (LocalDensity.current.fontScale > LARGE_FONT_SCALE) 2 else 1
         TopAppBar(
             title = {
                 Text(title, style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
             },
-            subtitle = { Text(subtitle, style = subtitleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            subtitle = { Text(subtitle, style = subtitleStyle, maxLines = subtitleLines, overflow = TextOverflow.Ellipsis) },
             modifier = modifier,
             navigationIcon = nav,
             actions = actions,
-            expandedHeight = twoLineBarHeight(titleStyle, subtitleStyle),
+            expandedHeight = twoLineBarHeight(titleStyle, subtitleStyle, subtitleLines),
             colors = colors,
             scrollBehavior = scrollBehavior,
         )
@@ -97,14 +99,18 @@ fun AppTopBar(
 
 /** At least the standard bar height, more when a title line plus a subtitle line need it (large font sizes). */
 @Composable
-private fun twoLineBarHeight(titleStyle: TextStyle, subtitleStyle: TextStyle): Dp {
+private fun twoLineBarHeight(titleStyle: TextStyle, subtitleStyle: TextStyle, subtitleLines: Int): Dp {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val lines = remember(titleStyle, subtitleStyle, density) {
-        measurer.measure("Ag", titleStyle, maxLines = 1).size.height + measurer.measure("Ag", subtitleStyle, maxLines = 1).size.height
+    val lines = remember(titleStyle, subtitleStyle, density, subtitleLines) {
+        measurer.measure("Ag", titleStyle, maxLines = 1).size.height +
+            measurer.measure("Ag", subtitleStyle, maxLines = 1).size.height * subtitleLines
     }
     return maxOf(TopAppBarDefaults.TopAppBarExpandedHeight, with(density) { lines.toDp() } + Spacing.l)
 }
+
+/** Above this font scale a top bar subtitle may use two lines. */
+private const val LARGE_FONT_SCALE = 1.3f
 
 @Composable
 fun BackButton(onBack: () -> Unit) {

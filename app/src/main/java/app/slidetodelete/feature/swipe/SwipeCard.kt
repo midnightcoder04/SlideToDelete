@@ -288,7 +288,8 @@ fun SwipeCardStack(
                             val s = 1f - BEHIND_SCALE_STEP * depth
                             scaleX = s
                             scaleY = s
-                            translationY = BEHIND_OFFSET_DP.dp.toPx() * depth
+                            // No downward offset: the card fills the screen, so a shifted card behind would only
+                            // show as a stray strip under the top card (visible in landscape).
                         },
                     )
                 }
@@ -527,7 +528,6 @@ private fun AudioCard(item: MediaItem, player: AudioPlayerState?, contentPadding
 
 private const val STACK_DEPTH = 3
 private const val BEHIND_SCALE_STEP = 0.05f
-private const val BEHIND_OFFSET_DP = 10
 private const val MAX_ROTATION_DEGREES = 15f
 private const val MIN_FLING_DP = 600
 private const val TINT_ALPHA = 0.28f

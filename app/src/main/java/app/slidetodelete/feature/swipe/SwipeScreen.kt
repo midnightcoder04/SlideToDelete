@@ -446,8 +446,13 @@ private fun ReviewAction(state: SwipeUiState, onReview: () -> Unit) {
         format.format(state.staged.itemCount),
         formatSize(state.staged.totalBytes),
     )
-    IconButton(onClick = onReview) {
-        BadgedBox(badge = { Badge { Text(format.format(state.staged.itemCount)) } }) {
+    // The badge sits outside the button: an IconButton clips its content to a circle, which cut the count off at
+    // large font sizes.
+    BadgedBox(
+        badge = { Badge { Text(format.format(state.staged.itemCount), maxLines = 1) } },
+        modifier = Modifier.padding(end = Spacing.s),
+    ) {
+        IconButton(onClick = onReview) {
             Icon(painterResource(R.drawable.ic_delete), contentDescription = stringResource(R.string.swipe_review_staged, staged))
         }
     }
