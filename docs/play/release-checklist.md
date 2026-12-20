@@ -40,7 +40,29 @@ is for sideloading and is not intended for Play.
   policy (`privacy-policy.md`, placeholders filled) published at a public URL.
 - targetSdk is 36 (compileSdk 37.2). Raise targetSdk only after testing the newer platform's behaviour changes.
 
-## 5. Device testing (still outstanding)
+## 5. Device testing
 
-Nothing has been run on a phone yet. Before the first upload, go through the on-device checklist (destructive paths
-first, using copied test files only), on at least one Android 13+ device and ideally Android 11/12 and 14/15.
+Done on a phone with the `full` debug build (swiping, review and trash, share, favourites, album move,
+photo compression, categories, audio, themes, large fonts, landscape) and on an Android 16 emulator with the `play`
+release build (swipe, review, move to trash through Android's dialog, smart cleanup, stats). Not yet tried on a
+device: video trim, motion photo to still, auto-shrink, move to SD card or USB, duplicate files, protected albums,
+TalkBack, and Android 11/12.
+
+## 6. Play Console, in order
+
+1. Create a developer account at play.google.com/console (one-time 25 USD fee) and finish identity verification.
+2. Create the app: name SlideToDelete, default language, type App, Free. Package name is `app.slidetodelete` and
+   cannot be changed after the first upload.
+3. Store listing: texts from `store-listing.md`, graphics from `docs/play/assets/`.
+4. App content: privacy policy URL, Ads (none), App access (no login), Content rating questionnaire, Target
+   audience (not aimed at children), Data safety from `data-safety.md`, and the permission declarations from
+   `permission-declarations.md` (photo and video access, foreground service types, and any other form the Console
+   asks for after the first upload).
+5. Upload the signed `app-play-release.aab` to the Internal testing track first and install it from Play on your own
+   phone.
+6. Personal accounts created after 13 November 2023 must run a Closed test with at least 12 testers opted in for 14
+   days in a row before the Console lets you apply for production access. Organisation accounts skip this.
+7. Apply for production access, create the production release, choose countries, send for review.
+
+Checked for this build: the bundle's native libraries are aligned for 16 KB pages, targetSdk is 36, and the merged
+manifest has no `INTERNET`, `MANAGE_EXTERNAL_STORAGE` or `QUERY_ALL_PACKAGES`.

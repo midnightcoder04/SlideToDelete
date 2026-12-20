@@ -13,9 +13,10 @@ Swipe through photos and videos to free space. Nothing leaves your phone.
 SlideToDelete helps you free up space one swipe at a time.
 
 SWIPE TO DECIDE
-Go through your gallery one card at a time: swipe left to put an item on the delete list, right to keep it, up to
-decide later. Undo any swipe. Pick a deck: everything, a folder, a month, screenshots, videos, largest first,
-random, or any filter you saved.
+Go through your gallery one full-size card at a time: swipe left to put an item on the delete list, right to keep
+it, up to decide later, down to share it. Undo any swipe. You can change what each direction does: delete, keep,
+later, share, add to favourites, move to an album or shrink. A short tutorial shows the gestures the first time.
+Pick a deck: everything, a folder, a month, screenshots, videos, largest first, random, or any filter you saved.
 
 NOTHING IS DELETED UNTIL YOU CONFIRM
 Swiping only builds a list. Open Review, untick anything you changed your mind about, and confirm. Photos and videos
@@ -61,9 +62,36 @@ MORE
 - Storage map of your folders
 - Unused apps, sorted by size and last use (with usage access)
 - Goals ("free 5 GB"), stats and a weekly history
+- A "space freed" card you can share as an image, made on your phone
 - Optional reminders: low storage, a weekly swipe, a monthly review. Off by default
 - Home-screen widget with free space and your goal
 - Light, dark and dynamic colour themes
 
 PRIVATE BY DESIGN
-SlideToDelete has no internet permission. No accounts, no ads, no analytics. Everything is processed on your phone.
+SlideToDelete has no internet permission. No accounts, no ads, no analytics, no in-app purchases. Everything is
+processed on your phone.
+
+OPEN SOURCE
+The source code is public under the Apache License 2.0.
+
+## Other listing fields
+
+- App category: Tools. Tags: pick from the Console's list (for example "Tools", "Photography").
+- Contact email: required and shown publicly. Website and phone are optional.
+- Free app, no ads, no in-app purchases.
+
+## Graphics (`docs/play/assets/`)
+
+| Play Console slot | File | Format |
+|---|---|---|
+| App icon | `icon-512.png` | 512 x 512 PNG, drawn from the launcher artwork |
+| Feature graphic | `feature-graphic-1024x500.png` | 1024 x 500 PNG |
+| Phone screenshots, with captions | `screenshots/phone-captioned/01..08-*.png` | 1080 x 1920 PNG, no alpha |
+| Phone screenshots, plain | `screenshots/phone/01..08-*.png` | 1080 x 1920 PNG, no alpha |
+
+Upload one screenshot set, not both. Play accepts 2 to 8 phone screenshots; the order in the file names is the
+suggested order. Tablet screenshots (7-inch and 10-inch) are optional and have not been made.
+
+The screenshots show the `play` release build (version 1.0.0) on an Android 16 emulator at 1080 x 1920 with a demo
+gallery. The sample photos are from picsum.photos (Unsplash licence); the font in the captions and the feature
+graphic is Roboto (SIL Open Font License). No personal photos appear in them.
