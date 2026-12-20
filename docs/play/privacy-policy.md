@@ -1,4 +1,4 @@
-# SlideToDelete privacy policy (draft)
+# SlideToDelete privacy policy
 
 Last updated: 21 Dec 2026. Developer: Harikrishnan H. Contact: hh7662202@gmail.com.
 
@@ -103,4 +103,4 @@ The app is not directed at children and collects no data from anyone.
 
 ## Changes
 
-Updates to this policy will be published at [POLICY URL] with a new date.
+Updates to this policy will be published at https://github.com/midnightcoder04/SlideToDelete/blob/main/docs/play/privacy-policy.md with a new date.

@@ -42,12 +42,15 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ./gradlew testPlayDebugUnitTest lintPlayDebug       # JVM unit tests and lint (lint warnings fail the build)
 ./gradlew installFullDebug                          # install on a USB-connected phone
 
-./gradlew assemblePlayRelease assembleFullRelease   # minified, unsigned release APKs
-./gradlew bundlePlayRelease                         # unsigned AAB for Google Play
+./gradlew assemblePlayRelease assembleFullRelease   # minified release APKs
+./gradlew bundlePlayRelease                         # AAB for Google Play
 ```
 
-Release builds are unsigned on purpose: no keystore or password is kept in the repository. Signing, versioning and
-upload steps are in `docs/play/release-checklist.md`.
+No keystore or password is kept in the repository. Release builds are signed when a `keystore.properties` file
+exists in the project root and are left unsigned otherwise. Signing, versioning and upload steps are in
+`docs/play/release-checklist.md`.
+
+Privacy policy: [docs/play/privacy-policy.md](docs/play/privacy-policy.md).
 
 Dependency versions in `gradle/libs.versions.toml` are pinned deliberately.
 

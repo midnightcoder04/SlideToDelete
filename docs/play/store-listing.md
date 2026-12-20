@@ -95,3 +95,7 @@ suggested order. Tablet screenshots (7-inch and 10-inch) are optional and have n
 The screenshots show the `play` release build (version 1.0.0) on an Android 16 emulator at 1080 x 1920 with a demo
 gallery. The sample photos are from picsum.photos (Unsplash licence); the font in the captions and the feature
 graphic is Roboto (SIL Open Font License). No personal photos appear in them.
+
+## Privacy policy URL
+
+https://github.com/midnightcoder04/SlideToDelete/blob/main/docs/play/privacy-policy.md
