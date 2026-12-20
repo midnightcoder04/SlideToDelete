@@ -20,21 +20,28 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withTranslation
 import app.slidetodelete.R
+import app.slidetodelete.ui.theme.appColors
+import app.slidetodelete.ui.theme.brandContainer
+import app.slidetodelete.ui.theme.brandPrimary
 import app.slidetodelete.util.SizeUnit
 
-/** Colours of the card, taken from the app's current theme (light or dark, dynamic or the brand palette). */
+/** Colours of the card: the fixed brand palette, light or dark like the app (never the dynamic palette). */
 data class ShareCardPalette(
     @param:ColorInt val background: Int,
     @param:ColorInt val content: Int,
     @param:ColorInt val accent: Int,
 )
 
-/** The theme's primary-container family: the same colours as the Stats hero. */
+/**
+ * The brand's indigo primary-container family in the current light or dark theme. Fixed rather than dynamic, so a
+ * shared image is never grey on a phone with a monochrome system palette.
+ */
 @Composable
 @ReadOnlyComposable
 fun shareCardPalette(): ShareCardPalette {
-    val cs = MaterialTheme.colorScheme
-    return ShareCardPalette(background = cs.primaryContainer.toArgb(), content = cs.onPrimaryContainer.toArgb(), accent = cs.primary.toArgb())
+    val dark = MaterialTheme.appColors.isDark
+    val (background, content) = brandContainer(dark)
+    return ShareCardPalette(background = background.toArgb(), content = content.toArgb(), accent = brandPrimary(dark).toArgb())
 }
 
 /**

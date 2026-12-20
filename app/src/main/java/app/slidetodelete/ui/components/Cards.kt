@@ -144,8 +144,10 @@ fun AccessPrompt(
 data class RingSegment(val fraction: Float, val color: Color)
 
 /**
- * Donut chart of storage. Segments sweep in from zero on first display ([progress] is driven by the caller so the
- * centre text and the ring can share one animation). Drawn on a Canvas: no recomposition per frame.
+ * Segmented donut chart of storage: one flat-ended arc per non-zero share, separated by thin even gaps, with the
+ * free space as the track after the last share. The gap and the minimum size of a share are lengths along the
+ * ring's centre line, so they look the same at any ring size (angles from [ringArcs]). Everything sweeps in
+ * clockwise from 12 o'clock on first display. Drawn on a Canvas: no recomposition per frame.
  */
 @Composable
 fun StorageRing(
@@ -153,38 +155,37 @@ fun StorageRing(
     trackColor: Color,
     modifier: Modifier = Modifier,
     strokeWidth: Dp = 18.dp,
+    gap: Dp = RingGap,
+    minSegment: Dp = RingMinSegment,
     description: String? = null,
 ) {
     val sweep = remember { Animatable(0f) }
     LaunchedEffect(Unit) { sweep.animateTo(1f, tween(1_100, easing = FastOutSlowInEasing)) }
+    val fractions = remember(segments) { segments.map { it.fraction } }
     Canvas(modifier.then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)) {
         val stroke = strokeWidth.toPx()
-        val arcSize = Size(size.minDimension - stroke, size.minDimension - stroke)
-        val topLeft = Offset((size.width - arcSize.width) / 2f, (size.height - arcSize.height) / 2f)
-        drawArc(trackColor, 0f, 360f, useCenter = false, topLeft = topLeft, size = arcSize, style = Stroke(stroke))
-        val total = 360f * sweep.value
-        // A small gap between segments; round caps make each read as its own share.
-        val gap = if (segments.count { it.fraction > 0f } > 1) GAP_DEGREES else 0f
-        var start = -90f
-        segments.forEach { seg ->
-            val angle = 360f * seg.fraction.coerceIn(0f, 1f)
-            val visible = (minOf(start + 90f + angle, total) - (start + 90f)).coerceAtLeast(0f)
-            val drawn = (visible - gap).coerceAtLeast(0f)
-            if (drawn > 0.5f) {
-                drawArc(
-                    seg.color,
-                    start + gap / 2f,
-                    drawn,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(stroke, cap = StrokeCap.Round),
-                )
+        val radius = (size.minDimension - stroke) / 2f
+        if (radius <= 0f) return@Canvas
+        val arcSize = Size(radius * 2f, radius * 2f)
+        val topLeft = Offset(center.x - radius, center.y - radius)
+        val layout = ringArcs(fractions, gapDegrees = arcDegrees(gap.toPx(), radius), minDegrees = arcDegrees(minSegment.toPx(), radius))
+        val shown = 360f * sweep.value
+        fun draw(arc: RingArc, color: Color) {
+            val visible = minOf(arc.end, shown) - arc.start
+            if (visible > 0f) {
+                drawArc(color, arc.start - 90f, visible, useCenter = false, topLeft = topLeft, size = arcSize, style = Stroke(stroke, cap = StrokeCap.Butt))
             }
-            start += angle
         }
+        layout.segments.forEach { draw(it, segments[it.index].color) }
+        layout.free?.let { draw(it, trackColor) }
     }
 }
+
+/** The gap between two shares of a [StorageRing], along its centre line. */
+val RingGap: Dp = 3.dp
+
+/** The smallest a non-zero share of a [StorageRing] is drawn, along its centre line. */
+val RingMinSegment: Dp = 4.dp
 
 /** Small coloured dot plus label, the legend of [StorageRing]. */
 @Composable
@@ -192,4 +193,3 @@ fun LegendDot(color: Color, modifier: Modifier = Modifier) {
     Surface(color = color, shape = CircleShape, modifier = modifier.size(10.dp)) {}
 }
 
-private const val GAP_DEGREES = 14f

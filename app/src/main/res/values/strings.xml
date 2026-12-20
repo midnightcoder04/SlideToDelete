@@ -1084,6 +1084,7 @@
     <string name="home_storage_used_label">used</string>
     <string name="home_storage_free_label">Free space</string>
     <string name="home_legend_other">Apps, system and other files</string>
+    <string name="home_legend_free">Free</string>
     <string name="home_ring_description">%1$s used of %2$s, %3$s free</string>
     <string name="home_start_body">Swipe through photos and videos to delete or keep them. Nothing is removed until you review it.</string>
     <string name="home_start_action">Start swiping</string>

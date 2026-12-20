@@ -85,6 +85,7 @@ import app.slidetodelete.ui.components.formatSize
 import app.slidetodelete.ui.components.listPadding
 import app.slidetodelete.ui.components.stagedMessage
 import app.slidetodelete.ui.theme.Spacing
+import app.slidetodelete.ui.theme.StorageCategory
 import app.slidetodelete.ui.theme.appColors
 import app.slidetodelete.util.DurationFormat
 import java.text.DateFormat
@@ -337,7 +338,13 @@ private fun CategoryCards(
                 containerColor = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
                 contentPadding = PaddingValues(Spacing.m),
             ) {
-                IconBadge(painterResource(summary.category.icon()), size = 36.dp)
+                val audioAccent = MaterialTheme.appColors.category(StorageCategory.AUDIO)
+                IconBadge(
+                    painterResource(summary.category.icon()),
+                    size = 36.dp,
+                    containerColor = audioAccent.container,
+                    contentColor = audioAccent.onContainer,
+                )
                 Spacer(Modifier.height(Spacing.s))
                 Text(stringResource(summary.category.label()), style = MaterialTheme.typography.titleSmall)
                 Text(

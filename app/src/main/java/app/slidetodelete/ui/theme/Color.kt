@@ -99,3 +99,38 @@ internal val SwipeShrinkColor = Color(0xFF00796B)
 
 /** A direction that does nothing for the current card (e.g. favourites on an audio file). */
 internal val SwipeBlockedColor = Color(0xFF616161)
+
+// Fixed accent hues for storage categories, tools and charts. They do not follow the dynamic palette, so a
+// monochrome system palette never turns the charts grey. Light variants are for light surfaces, dark variants for
+// dark surfaces; each pairs the accent (chart fills, figures, at least 4.5:1 on neutral surfaces) with a deep or pale
+// shade of the same hue for text and icons on the tinted container (at least 4.5:1). AccentPaletteTest checks both
+// against the fallback surfaces and against neutral grey dynamic surfaces.
+internal class AccentSpec(val color: Color, val onContainer: Color)
+
+internal val LightAccents: Map<AccentTone, AccentSpec> = mapOf(
+    AccentTone.INDIGO to AccentSpec(Color(0xFF3A57D5), Color(0xFF10246E)),
+    AccentTone.TEAL to AccentSpec(Color(0xFF006B5F), Color(0xFF00332D)),
+    AccentTone.AMBER to AccentSpec(Color(0xFF925000), Color(0xFF482500)),
+    AccentTone.VIOLET to AccentSpec(Color(0xFF7440BA), Color(0xFF2E0E5C)),
+    AccentTone.ROSE to AccentSpec(Color(0xFFB01E56), Color(0xFF4D0021)),
+    AccentTone.GREEN to AccentSpec(Color(0xFF28702C), Color(0xFF0D3311)),
+    AccentTone.SLATE to AccentSpec(Color(0xFF4A626E), Color(0xFF1F2E36)),
+)
+
+internal val DarkAccents: Map<AccentTone, AccentSpec> = mapOf(
+    AccentTone.INDIGO to AccentSpec(Color(0xFF9AA9FF), Color(0xFFDDE1FF)),
+    AccentTone.TEAL to AccentSpec(Color(0xFF4DC1B3), Color(0xFFB4F1E9)),
+    AccentTone.AMBER to AccentSpec(Color(0xFFFFB74D), Color(0xFFFFE0B2)),
+    AccentTone.VIOLET to AccentSpec(Color(0xFFC9A2FF), Color(0xFFEBDCFF)),
+    AccentTone.ROSE to AccentSpec(Color(0xFFFF8AB0), Color(0xFFFFD9E3)),
+    AccentTone.GREEN to AccentSpec(Color(0xFF7FCB83), Color(0xFFC8EBC9)),
+    AccentTone.SLATE to AccentSpec(Color(0xFFA3B6C0), Color(0xFFDCE6EB)),
+)
+
+/** How strongly an accent tints its container (blended into the theme's surfaceContainer). */
+internal const val ACCENT_CONTAINER_ALPHA_LIGHT = 0.14f
+internal const val ACCENT_CONTAINER_ALPHA_DARK = 0.22f
+
+/** The fainter indigo tint of the Home storage card (blended into surfaceContainerLow). */
+internal const val HERO_TINT_ALPHA_LIGHT = 0.07f
+internal const val HERO_TINT_ALPHA_DARK = 0.10f

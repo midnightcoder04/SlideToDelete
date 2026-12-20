@@ -21,7 +21,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -37,6 +36,7 @@ import app.slidetodelete.ui.components.NavigationRow
 import app.slidetodelete.ui.components.SectionHeader
 import app.slidetodelete.ui.theme.SlideToDeleteTheme
 import app.slidetodelete.ui.theme.Spacing
+import app.slidetodelete.ui.theme.appColors
 
 @Composable
 fun ToolsRoute(onNavigate: (AppRoute) -> Unit) {
@@ -86,15 +86,16 @@ fun ToolsScreen(tools: List<Tool>, links: List<ToolLink>, onNavigate: (AppRoute)
 
 @Composable
 private fun ToolTile(tool: Tool, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val (container, badge, onBadge) = toneColors(tool.tone)
+    // Neutral tile, coloured badge: one fixed accent per tool, the same with or without dynamic colour.
+    val accent = MaterialTheme.appColors.accent(tool.tone)
     Card(
         onClick = onClick,
         modifier = modifier.fillMaxWidth().heightIn(min = 168.dp),
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = container),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(Modifier.padding(Spacing.l)) {
-            IconBadge(painterResource(tool.icon), size = 48.dp, containerColor = badge, contentColor = onBadge)
+            IconBadge(painterResource(tool.icon), size = 48.dp, containerColor = accent.container, contentColor = accent.onContainer)
             Spacer(Modifier.height(Spacing.l))
             Text(stringResource(tool.title), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(Spacing.xs))
@@ -104,16 +105,6 @@ private fun ToolTile(tool: Tool, onClick: () -> Unit, modifier: Modifier = Modif
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
-}
-
-@Composable
-private fun toneColors(tone: ToolTone): Triple<Color, Color, Color> {
-    val c = MaterialTheme.colorScheme
-    return when (tone) {
-        ToolTone.PRIMARY -> Triple(c.surfaceContainerLow, c.primaryContainer, c.onPrimaryContainer)
-        ToolTone.SECONDARY -> Triple(c.surfaceContainerLow, c.secondaryContainer, c.onSecondaryContainer)
-        ToolTone.TERTIARY -> Triple(c.surfaceContainerLow, c.tertiaryContainer, c.onTertiaryContainer)
     }
 }
 

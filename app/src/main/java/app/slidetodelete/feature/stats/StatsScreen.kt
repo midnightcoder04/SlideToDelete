@@ -41,6 +41,7 @@ import app.slidetodelete.data.stats.FreedSource
 import app.slidetodelete.data.stats.WeekBucket
 import app.slidetodelete.feature.share.ShareIntentEffect
 import app.slidetodelete.feature.share.shareCardPalette
+import app.slidetodelete.feature.tools.Tool
 import app.slidetodelete.ui.components.AnimatedSizeText
 import app.slidetodelete.ui.components.AppCard
 import app.slidetodelete.ui.components.AppInsets
@@ -54,7 +55,10 @@ import app.slidetodelete.ui.components.TopBarAction
 import app.slidetodelete.ui.components.formatItemCount
 import app.slidetodelete.ui.components.formatSize
 import app.slidetodelete.ui.components.listPadding
+import app.slidetodelete.ui.theme.AccentTone
 import app.slidetodelete.ui.theme.Spacing
+import app.slidetodelete.ui.theme.StorageCategory
+import app.slidetodelete.ui.theme.appColors
 import app.slidetodelete.ui.theme.numberHero
 import app.slidetodelete.util.ByteFormat
 import java.text.NumberFormat
@@ -145,9 +149,9 @@ fun StatsScreen(state: StatsUiState, onBack: () -> Unit, onShare: () -> Unit = {
                                 if (rows.isEmpty() && state.breakdown.unattributedBytes == 0L) {
                                     Text(stringResource(R.string.stats_nothing_yet), style = MaterialTheme.typography.bodyMedium)
                                 }
-                                rows.forEach { (source, bytes) -> SourceRow(stringResource(source.label()), bytes, max) }
+                                rows.forEach { (source, bytes) -> SourceRow(stringResource(source.label()), bytes, max, source.tone()) }
                                 if (state.breakdown.unattributedBytes > 0) {
-                                    SourceRow(stringResource(R.string.stats_source_before), state.breakdown.unattributedBytes, max)
+                                    SourceRow(stringResource(R.string.stats_source_before), state.breakdown.unattributedBytes, max, AccentTone.SLATE)
                                 }
                                 val since = state.trackingSinceMillis
                                 Text(
@@ -194,7 +198,7 @@ private fun StatTiles(tiles: List<Pair<String, String>>, modifier: Modifier = Mo
 private const val MIN_TILE_DP = 110f
 
 @Composable
-private fun SourceRow(label: String, bytes: Long, max: Long) {
+private fun SourceRow(label: String, bytes: Long, max: Long, tone: AccentTone) {
     Column {
         Row(Modifier.fillMaxWidth()) {
             Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
@@ -205,6 +209,8 @@ private fun SourceRow(label: String, bytes: Long, max: Long) {
         LinearProgressIndicator(
             progress = { shown },
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp).height(8.dp),
+            color = MaterialTheme.appColors.accent(tone).color,
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             strokeCap = StrokeCap.Round,
             drawStopIndicator = {},
         )
@@ -225,7 +231,7 @@ private fun WeeklyChart(weeks: List<WeekBucket>) {
         formatSize(total),
         formatSize(max),
     )
-    val bar = MaterialTheme.colorScheme.primary
+    val bar = MaterialTheme.appColors.brand.color
     val empty = MaterialTheme.colorScheme.surfaceVariant
     Canvas(
         Modifier
@@ -265,6 +271,18 @@ private fun WeeklyChart(weeks: List<WeekBucket>) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+/** The accent of each source: the tool's own colour where a tool frees the space, else the brand or slate. */
+private fun FreedSource.tone(): AccentTone = when (this) {
+    FreedSource.SWIPE -> AccentTone.INDIGO
+    FreedSource.BROWSER -> AccentTone.SLATE
+    FreedSource.SMART_CLEANUP -> Tool.SMART.tone
+    FreedSource.STORAGE_MAP -> Tool.STORAGE_MAP.tone
+    FreedSource.COMPRESSION, FreedSource.AUTO_SHRINK -> Tool.COMPRESS.tone
+    FreedSource.FILES -> StorageCategory.DOCUMENTS.tone
+    FreedSource.AUDIO -> Tool.AUDIO.tone
+    FreedSource.MOVED -> Tool.MOVES.tone
 }
 
 private fun FreedSource.label(): Int = when (this) {

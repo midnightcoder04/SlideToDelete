@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -49,6 +50,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalResources
@@ -92,6 +94,7 @@ import app.slidetodelete.ui.components.SectionHeader
 import app.slidetodelete.ui.components.formatSize
 import app.slidetodelete.ui.components.listPadding
 import app.slidetodelete.ui.theme.Spacing
+import app.slidetodelete.ui.theme.StorageCategory
 import app.slidetodelete.ui.theme.appColors
 import app.slidetodelete.ui.theme.numberLarge
 import app.slidetodelete.ui.theme.numberMedium
@@ -341,7 +344,8 @@ private fun Treemap(tiles: List<TileItem>, onTap: (TileItem) -> Unit, modifier: 
         }
     }
     val labels = tiles.mapIndexed { i, tile -> names[i] + "\n" + formatSize(tile.bytes) }
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val kindColors = kindColors()
+    val behind = MaterialTheme.colorScheme.surface
     val description = pluralStringResource(R.plurals.map_treemap_description, tiles.size, tiles.size)
     val latestTap by rememberUpdatedState(onTap)
     val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 1.5.dp.toPx() }
@@ -367,7 +371,7 @@ private fun Treemap(tiles: List<TileItem>, onTap: (TileItem) -> Unit, modifier: 
             if (box.width <= gap * 2 || box.height <= gap * 2) return@forEachIndexed
             val tile = tiles[i]
             // Tiles that cannot be opened (files directly here, merged small folders) are drawn lighter.
-            val color = kindColor(tile.kind, dark).let { if (tile.key == "own" || tile.isRest) it.copy(alpha = 0.7f) else it }
+            val color = kindColors.getValue(tile.kind).let { if (tile.key == "own" || tile.isRest) it.copy(alpha = 0.7f) else it }
             drawRect(color, Offset((box.x + gap).toFloat(), (box.y + gap).toFloat()), Size((box.width - 2 * gap).toFloat(), (box.height - 2 * gap).toFloat()))
             // Labels use sp (they follow the font size), so they are measured against the tile: two lines (name
             // and size), else just the name on one line, else nothing. A label never spills out of its tile.
@@ -375,7 +379,8 @@ private fun Treemap(tiles: List<TileItem>, onTap: (TileItem) -> Unit, modifier: 
             val availW = (box.width - 2 * pad).toInt()
             val availH = (box.height - 2 * pad).toInt()
             if (availW > MIN_LABEL_PX && availH > MIN_LABEL_PX) {
-                val textColor = if (color.luminance() > 0.45f) Color.Black else Color.White
+                // Black or white, whichever contrasts more with the tile as it shows on screen.
+                val textColor = if (color.compositeOver(behind).luminance() > EQUAL_CONTRAST_LUMINANCE) Color.Black else Color.White
                 val style = TextStyle(color = textColor, fontSize = 11.sp)
                 val result = listOf(labels[i] to 2, names[i] to 1).firstNotNullOfOrNull { (text, lines) ->
                     measurer.measure(
@@ -397,13 +402,16 @@ private fun Treemap(tiles: List<TileItem>, onTap: (TileItem) -> Unit, modifier: 
 
 private const val MIN_LABEL_PX = 12
 
+/** The luminance at which black and white text contrast equally with a background. */
+private const val EQUAL_CONTRAST_LUMINANCE = 0.179f
+
 @Composable
 private fun Legend(byKind: Map<FileKind, Long>) {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val kindColors = kindColors()
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FileKind.entries.filter { (byKind[it] ?: 0L) > 0 }.forEach { kind ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(kindColor(kind, dark)))
+                Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(kindColors.getValue(kind)))
                 Spacer(Modifier.width(4.dp))
                 Text(
                     stringResource(R.string.map_legend_item, stringResource(kindLabel(kind)), formatSize(byKind[kind] ?: 0L)),
@@ -426,7 +434,7 @@ private fun FileRow(file: MapFile, selected: Boolean, stageable: Boolean, onTogg
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(checked = selected, onCheckedChange = null, enabled = stageable, modifier = Modifier.padding(Spacing.m))
-        Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(kindColor(file.kind, false)))
+        Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(kindColor(file.kind)))
         Spacer(Modifier.width(Spacing.s))
         Column(Modifier.weight(1f).padding(vertical = Spacing.xs)) {
             Text(file.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -453,16 +461,22 @@ fun kindLabel(kind: FileKind): Int = when (kind) {
     FileKind.OTHER -> R.string.map_kind_other
 }
 
-/** Fixed, colour-blind-friendlier palette (Okabe-Ito based), slightly darker in dark theme. */
-fun kindColor(kind: FileKind, dark: Boolean): Color {
-    val c = when (kind) {
-        FileKind.IMAGE -> Color(0xFF0072B2)
-        FileKind.VIDEO -> Color(0xFFCC79A7)
-        FileKind.AUDIO -> Color(0xFFE69F00)
-        FileKind.DOCUMENT -> Color(0xFF009E73)
-        FileKind.ARCHIVE -> Color(0xFF8C6D46)
-        FileKind.APK -> Color(0xFF56B4E9)
-        FileKind.OTHER -> Color(0xFF8A8A8A)
-    }
-    return if (dark) c.copy(red = c.red * 0.85f, green = c.green * 0.85f, blue = c.blue * 0.85f) else c
+/** The storage category a file kind is charted as (its colour is the same on Home, Stats and here). */
+fun FileKind.category(): StorageCategory = when (this) {
+    FileKind.IMAGE -> StorageCategory.PHOTOS
+    FileKind.VIDEO -> StorageCategory.VIDEOS
+    FileKind.AUDIO -> StorageCategory.AUDIO
+    FileKind.DOCUMENT -> StorageCategory.DOCUMENTS
+    FileKind.ARCHIVE -> StorageCategory.ARCHIVES
+    FileKind.APK -> StorageCategory.APPS
+    FileKind.OTHER -> StorageCategory.OTHER
 }
+
+/** The fixed category colour of a file kind in the current theme. */
+@Composable
+@ReadOnlyComposable
+fun kindColor(kind: FileKind): Color = MaterialTheme.appColors.category(kind.category()).color
+
+@Composable
+@ReadOnlyComposable
+private fun kindColors(): Map<FileKind, Color> = FileKind.entries.associateWith { kindColor(it) }

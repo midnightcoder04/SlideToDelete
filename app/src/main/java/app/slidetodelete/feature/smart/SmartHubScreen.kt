@@ -50,6 +50,7 @@ import app.slidetodelete.ui.components.SectionHeader
 import app.slidetodelete.ui.components.formatItemCount
 import app.slidetodelete.ui.components.listPadding
 import app.slidetodelete.ui.theme.Spacing
+import app.slidetodelete.ui.theme.appColors
 import app.slidetodelete.ui.theme.numberLarge
 import app.slidetodelete.ui.theme.numberMedium
 import java.text.NumberFormat
@@ -204,7 +205,11 @@ private fun CategoryRowView(row: CategoryRow, onOpen: () -> Unit, modifier: Modi
                 horizontalArrangement = Arrangement.spacedBy(Spacing.s),
                 itemVerticalAlignment = Alignment.Bottom,
             ) {
-                AnimatedSizeText(summary.bytes, style = MaterialTheme.typography.numberMedium, color = MaterialTheme.colorScheme.primary)
+                AnimatedSizeText(
+                    summary.bytes,
+                    style = MaterialTheme.typography.numberMedium,
+                    color = MaterialTheme.appColors.category(SmartCard.CATEGORY.category()).color,
+                )
                 Text(
                     formatItemCount(summary.count),
                     style = MaterialTheme.typography.bodyMedium,
@@ -340,7 +345,11 @@ private fun HubCardView(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             else -> Column {
-                AnimatedSizeText(summary.bytes, style = MaterialTheme.typography.numberLarge, color = MaterialTheme.colorScheme.primary)
+                AnimatedSizeText(
+                    summary.bytes,
+                    style = MaterialTheme.typography.numberLarge,
+                    color = MaterialTheme.appColors.category(card.card.category()).color,
+                )
                 Text(
                     formatItemCount(summary.count),
                     style = MaterialTheme.typography.bodyMedium,

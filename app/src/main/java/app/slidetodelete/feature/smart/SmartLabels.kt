@@ -10,6 +10,16 @@ import app.slidetodelete.data.smart.AgePreset
 import app.slidetodelete.data.smart.ChatApp
 import app.slidetodelete.data.smart.ChatMediaType
 import app.slidetodelete.data.smart.SmartCard
+import app.slidetodelete.ui.theme.StorageCategory
+
+/** What a cleanup holds, for its colour: the same category colours as the Home ring and the Storage map. */
+fun SmartCard.category(): StorageCategory = when (this) {
+    SmartCard.DUPLICATES, SmartCard.SIMILAR, SmartCard.BLURRY, SmartCard.DARK, SmartCard.SCREENSHOTS,
+    SmartCard.CHAT_MEDIA, SmartCard.MOTION_PHOTOS, SmartCard.CATEGORY -> StorageCategory.PHOTOS
+    SmartCard.SCREEN_RECORDINGS, SmartCard.LARGE_VIDEOS, SmartCard.LONG_VIDEOS -> StorageCategory.VIDEOS
+    SmartCard.DOWNLOADS, SmartCard.DUPLICATE_FILES -> StorageCategory.DOCUMENTS
+    SmartCard.EMPTY_FOLDERS -> StorageCategory.OTHER
+}
 
 @StringRes
 fun SmartCard.titleRes(): Int = when (this) {

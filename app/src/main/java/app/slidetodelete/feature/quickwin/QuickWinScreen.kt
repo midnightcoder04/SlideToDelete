@@ -78,6 +78,7 @@ import app.slidetodelete.ui.components.formatItemCount
 import app.slidetodelete.ui.components.formatSize
 import app.slidetodelete.ui.components.listPadding
 import app.slidetodelete.ui.theme.Spacing
+import app.slidetodelete.ui.theme.appColors
 import app.slidetodelete.ui.theme.numberHero
 import app.slidetodelete.util.DurationFormat
 import java.text.NumberFormat
@@ -372,8 +373,8 @@ private fun ResultContent(
             IconBadge(
                 painterResource(R.drawable.ic_check_circle),
                 size = 72.dp,
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                containerColor = MaterialTheme.appColors.brand.container,
+                contentColor = MaterialTheme.appColors.brand.onContainer,
             )
             Text(
                 stringResource(R.string.quick_win_result_title),
@@ -381,7 +382,7 @@ private fun ResultContent(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { heading() },
             )
-            AnimatedSizeText(result.bytes, style = MaterialTheme.typography.numberHero, color = MaterialTheme.colorScheme.primary)
+            AnimatedSizeText(result.bytes, style = MaterialTheme.typography.numberHero, color = MaterialTheme.appColors.brand.color)
             if (result.items > 0) {
                 val n = result.items.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                 Text(
@@ -428,12 +429,14 @@ fun QuickWinCard(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val onContainer = MaterialTheme.colorScheme.onPrimaryContainer
-    AppCard(modifier, containerColor = MaterialTheme.colorScheme.primaryContainer) {
+    // Duplicate photos and large videos: the brand accent, tinted like the tool badges.
+    val accent = MaterialTheme.appColors.brand
+    val onContainer = accent.onContainer
+    AppCard(modifier, containerColor = accent.container) {
         Text(stringResource(R.string.quick_win_card_title), style = MaterialTheme.typography.titleMedium, color = onContainer)
         Spacer(Modifier.height(Spacing.s))
         Text(stringResource(R.string.quick_win_card_label), style = MaterialTheme.typography.labelLarge, color = onContainer)
-        AnimatedSizeText(bytes, style = MaterialTheme.typography.numberHero, color = onContainer)
+        AnimatedSizeText(bytes, style = MaterialTheme.typography.numberHero, color = accent.color)
         Spacer(Modifier.height(Spacing.xs))
         Text(
             pluralStringResource(R.plurals.quick_win_card_body, count, NumberFormat.getIntegerInstance().format(count)),

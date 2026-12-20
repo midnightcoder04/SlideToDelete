@@ -73,6 +73,7 @@ import app.slidetodelete.ui.components.formatSize
 import app.slidetodelete.ui.components.listPadding
 import app.slidetodelete.ui.theme.SlideToDeleteTheme
 import app.slidetodelete.ui.theme.Spacing
+import app.slidetodelete.ui.theme.appColors
 import app.slidetodelete.ui.theme.numberHero
 import java.text.NumberFormat
 
@@ -256,7 +257,7 @@ private fun IndexingCard(indexing: IndexingState, modifier: Modifier = Modifier)
  */
 @Composable
 private fun StorageHero(storage: DeviceStorage?, media: MediaBreakdown, onStart: () -> Unit, modifier: Modifier = Modifier) {
-    AppCard(modifier) {
+    AppCard(modifier, containerColor = MaterialTheme.appColors.heroContainer) {
         Text(stringResource(R.string.home_storage_title), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(Spacing.l))
         if (storage == null) {
@@ -266,6 +267,7 @@ private fun StorageHero(storage: DeviceStorage?, media: MediaBreakdown, onStart:
         } else {
             val shares = StorageShares.of(storage, media)
             val colors = MaterialTheme.colorScheme
+            val storageColors = MaterialTheme.appColors.storage
             val ringDescription = stringResource(
                 R.string.home_ring_description,
                 formatSize(storage.usedBytes),
@@ -276,12 +278,12 @@ private fun StorageHero(storage: DeviceStorage?, media: MediaBreakdown, onStart:
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.size(136.dp)) {
                     StorageRing(
                         segments = listOf(
-                            RingSegment(shares.photos, colors.primary),
-                            RingSegment(shares.videos, colors.tertiary),
-                            RingSegment(shares.audio, colors.secondary),
-                            RingSegment(shares.other, colors.outline),
+                            RingSegment(shares.photos, storageColors.photos),
+                            RingSegment(shares.videos, storageColors.videos),
+                            RingSegment(shares.audio, storageColors.audio),
+                            RingSegment(shares.other, storageColors.other),
                         ),
-                        trackColor = colors.surfaceContainerHighest,
+                        trackColor = storageColors.free,
                         strokeWidth = 14.dp,
                         description = ringDescription,
                         modifier = Modifier.size(136.dp),
@@ -302,7 +304,7 @@ private fun StorageHero(storage: DeviceStorage?, media: MediaBreakdown, onStart:
             val figure = @Composable {
                 Column {
                     Text(stringResource(R.string.home_storage_free_label), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
-                    AnimatedSizeText(storage.freeBytes, style = MaterialTheme.typography.numberHero, color = colors.primary)
+                    AnimatedSizeText(storage.freeBytes, style = MaterialTheme.typography.numberHero, color = MaterialTheme.appColors.brand.color)
                     Text(
                         stringResource(R.string.home_storage_used, formatSize(storage.usedBytes), formatSize(storage.totalBytes)),
                         style = MaterialTheme.typography.bodyMedium,
@@ -326,17 +328,19 @@ private fun StorageHero(storage: DeviceStorage?, media: MediaBreakdown, onStart:
             }
             Spacer(Modifier.height(Spacing.l))
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                LegendRow(colors.primary, stringResource(R.string.home_media_photos), media.photos.bytes, media.photos.count)
-                LegendRow(colors.tertiary, stringResource(R.string.home_media_videos), media.videos.bytes, media.videos.count)
+                // The same colours as the ring, in the ring's order.
+                LegendRow(storageColors.photos, stringResource(R.string.home_media_photos), media.photos.bytes, media.photos.count)
+                LegendRow(storageColors.videos, stringResource(R.string.home_media_videos), media.videos.bytes, media.videos.count)
                 if (media.audio.count > 0) {
-                    LegendRow(colors.secondary, stringResource(R.string.home_media_audio), media.audio.bytes, media.audio.count)
+                    LegendRow(storageColors.audio, stringResource(R.string.home_media_audio), media.audio.bytes, media.audio.count)
                 }
                 LegendRow(
-                    colors.outline,
+                    storageColors.other,
                     stringResource(R.string.home_legend_other),
                     (storage.usedBytes - media.totalBytes - media.audio.bytes).coerceAtLeast(0L),
                     null,
                 )
+                LegendRow(storageColors.free, stringResource(R.string.home_legend_free), storage.freeBytes, null)
             }
             if (media.totalCount == 0) {
                 Spacer(Modifier.height(Spacing.s))

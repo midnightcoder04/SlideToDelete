@@ -28,12 +28,15 @@ import app.slidetodelete.data.suggestions.SuggestionKind
 import app.slidetodelete.data.suggestions.SuggestionPrompt
 import app.slidetodelete.data.suggestions.SuggestionRanker
 import app.slidetodelete.data.suggestions.SuggestionStrip
+import app.slidetodelete.feature.smart.category
 import app.slidetodelete.feature.smart.labelRes
 import app.slidetodelete.navigation.AppRoute
 import app.slidetodelete.ui.components.AccessPrompt
 import app.slidetodelete.ui.components.SectionHeader
 import app.slidetodelete.ui.components.formatSize
 import app.slidetodelete.ui.theme.Spacing
+import app.slidetodelete.ui.theme.StorageCategory
+import app.slidetodelete.ui.theme.appColors
 import app.slidetodelete.ui.theme.numberLarge
 import java.text.NumberFormat
 
@@ -45,6 +48,16 @@ fun SuggestionKind.route(): AppRoute = when (this) {
     SuggestionKind.CHAT_MEDIA -> AppRoute.SmartResult(SmartCard.CHAT_MEDIA.key)
     SuggestionKind.UNUSED_APPS -> AppRoute.UnusedApps
     SuggestionKind.DUPLICATE_FILES -> AppRoute.DuplicateFiles
+}
+
+/** What a quick win frees, for the colour of its figure (the cleanup's own category colour). */
+fun SuggestionKind.category(): StorageCategory = when (this) {
+    SuggestionKind.DUPLICATES -> SmartCard.DUPLICATES.category()
+    SuggestionKind.OLD_SCREENSHOTS -> SmartCard.SCREENSHOTS.category()
+    SuggestionKind.LARGE_VIDEOS -> SmartCard.LARGE_VIDEOS.category()
+    SuggestionKind.CHAT_MEDIA -> SmartCard.CHAT_MEDIA.category()
+    SuggestionKind.UNUSED_APPS -> StorageCategory.APPS
+    SuggestionKind.DUPLICATE_FILES -> SmartCard.DUPLICATE_FILES.category()
 }
 
 @Composable
@@ -76,18 +89,17 @@ fun SuggestionsStrip(
                         onClick = { onNavigate(s.kind.route()) },
                         modifier = Modifier.width(220.dp).animateItem(),
                         shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                     ) {
                         Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                             Text(
                                 formatSize(s.bytes),
                                 style = MaterialTheme.typography.numberLarge,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                color = MaterialTheme.appColors.category(s.kind.category()).color,
                             )
                             Text(
                                 suggestionTitle(s),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,
                             )
