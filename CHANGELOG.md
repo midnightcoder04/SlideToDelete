@@ -29,7 +29,6 @@ The first version for iPhone and iPad (iOS 27 and later), written in Swift.
 ### Swiping
 - A finished deck shows what was sorted, kept and put on the delete list, with a short burst of confetti.
 - Optional swipe sounds, off by default (Settings, Swipe actions).
-
 - Keep is now the large green tick in the middle of the buttons, and all buttons are rounded rectangles.
 - Small reactions: buttons give when pressed, an icon pops when its action runs, the stamp pops when a swipe will count,
   and the delete list in the top bar swells when something lands on it. Off when the phone's animations are off.
