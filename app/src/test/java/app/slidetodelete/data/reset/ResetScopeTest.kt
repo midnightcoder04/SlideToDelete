@@ -58,7 +58,7 @@ class ResetScopeTest {
         val keys = listOf(
             "media_permission_requested", "lifetime_bytes_freed", "goal_target_bytes", "reminder_settings", "theme_mode",
             "skip_trash", "intro_seen", "audio_permission_requested", "autoplay_audio", "quick_win_state",
-            "swipe_actions", "swipe_buttons", "swipe_hint_seen",
+            "swipe_actions", "swipe_buttons", "swipe_hint_seen", "deck_sort", "hide_finished_decks", "round_size", "swipe_sounds",
         )
         assertEquals(setOf("media_permission_requested", "audio_permission_requested"), ResetScope.keptPreferences(keys))
     }

@@ -103,6 +103,37 @@
     <string name="deck_random">Random</string>
     <string name="deck_random_body">A shuffled mix of everything</string>
     <string name="deck_all_sorted">All sorted</string>
+    <string name="deck_round">Quick round</string>
+    <string name="deck_round_body">A few random photos and videos. How many?</string>
+    <!-- Read by TalkBack for the button showing only the number -->
+    <plurals name="deck_round_start">
+        <item quantity="one">Start a round of %1$s item</item>
+        <item quantity="other">Start a round of %1$s items</item>
+    </plurals>
+    <!-- Opens a random unfinished month, folder or category -->
+    <string name="deck_surprise">Surprise me</string>
+    <string name="deck_on_this_day">On this day</string>
+    <plurals name="deck_on_this_day_body">
+        <item quantity="one">%1$s item from earlier years</item>
+        <item quantity="other">%1$s items from earlier years</item>
+    </plurals>
+    <!-- %1$s how many months have nothing left to sort, %2$s how many there are -->
+    <plurals name="deck_months_done">
+        <item quantity="one">%1$s of %2$s month done</item>
+        <item quantity="other">%1$s of %2$s months done</item>
+    </plurals>
+    <!-- Read by TalkBack for a month: %1$s "May 2024", %2$s "12 to sort" -->
+    <string name="deck_month_description">%1$s, %2$s</string>
+    <string name="deck_search">Search decks</string>
+    <string name="deck_search_nothing">No deck matches \u201c%1$s\u201d.</string>
+    <string name="deck_all_hidden">Every deck is sorted. Turn off \u201cHide finished\u201d in the sort menu to see them.</string>
+    <string name="deck_sort">Sort folders and months</string>
+    <string name="deck_sort_default">Default order</string>
+    <string name="deck_sort_date">Newest first</string>
+    <string name="deck_sort_name">Name</string>
+    <string name="deck_sort_size">Largest first</string>
+    <string name="deck_sort_left">Most left to sort</string>
+    <string name="deck_hide_finished">Hide finished</string>
     <plurals name="deck_undecided">
         <item quantity="one">%1$s to sort</item>
         <item quantity="other">%1$s to sort</item>
@@ -198,6 +229,15 @@
     <string name="swipe_invalid_deck">This deck no longer exists.</string>
     <string name="swipe_done_title">All sorted</string>
     <string name="swipe_done_body">You have been through everything in this deck.</string>
+    <!-- %1$s size of what this deck put on the delete list; nothing is removed yet -->
+    <string name="swipe_recap_ready">%1$s ready to free. Open Review to confirm.</string>
+    <string name="swipe_recap_sorted">Sorted</string>
+    <string name="swipe_recap_kept">Kept</string>
+    <string name="swipe_recap_listed">On the delete list</string>
+    <plurals name="swipe_another_round">
+        <item quantity="one">Another round of %1$s</item>
+        <item quantity="other">Another round of %1$s</item>
+    </plurals>
     <string name="swipe_empty_title">Nothing here</string>
     <string name="swipe_empty_body">This deck has no photos or videos.</string>
     <plurals name="swipe_remaining">
@@ -1059,6 +1099,8 @@
     <string name="settings_swipe_buttons_small_desc">A row of small buttons over the bottom of the photo, one per direction, plus Undo.</string>
     <string name="settings_swipe_buttons_hidden">Hidden</string>
     <string name="settings_swipe_buttons_hidden_desc">Only Undo stays, so the photo shows almost uncovered. Swipe to decide. TalkBack still offers every action.</string>
+    <string name="settings_swipe_sounds">Swipe sounds</string>
+    <string name="settings_swipe_sounds_body">Short sounds for delete, keep and a finished deck. Silent when the phone is.</string>
     <string name="settings_swipe_one_each">Each action can be on one direction only. Picking one that is already used swaps the two directions.</string>
     <!-- %1$s the other direction, %2$s what this direction does now (an action or "Nothing") -->
     <string name="settings_swipe_swaps">Now on %1$s. Picking it swaps: %1$s gets %2$s.</string>

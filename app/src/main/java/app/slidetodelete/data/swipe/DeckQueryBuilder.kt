@@ -82,6 +82,15 @@ object DeckQueryBuilder {
         }
         bound("${MediaSql.EFFECTIVE_DATE} >= ?", filter.dateFromMillis)
         bound("${MediaSql.EFFECTIVE_DATE} < ?", filter.dateToMillis)
+        if (filter.dateRanges.isNotEmpty()) {
+            parts += filter.dateRanges.joinToString(" OR ", prefix = "(", postfix = ")") {
+                "(${MediaSql.EFFECTIVE_DATE} >= ? AND ${MediaSql.EFFECTIVE_DATE} < ?)"
+            }
+            filter.dateRanges.forEach {
+                args += it.fromMillis
+                args += it.toMillis
+            }
+        }
         if (filter.screenshotsOnly) parts += SCREENSHOTS
         if (filter.kinds.isNotEmpty()) {
             parts += filter.kinds.sortedBy { it.ordinal }.joinToString(" OR ", prefix = "(", postfix = ")", transform = ::kindClause)
@@ -169,6 +178,15 @@ object DeckQueryBuilder {
                 "COALESCE(SUM(CASE WHEN $UNDECIDED AND $NOT_LATER THEN 1 ELSE 0 END), 0) AS remaining_count " +
                 "FROM media_item m WHERE ${where.sql}",
             listOf<Any>(deck.id.key) + where.args,
+        )
+    }
+
+    /** Up to [limit] undecided photos and videos picked at random: the items of a quick round. */
+    fun randomUndecidedIds(randomSeed: Long, limit: Int): SqlQuery {
+        val order = orderClause(DeckOrder.RANDOM, randomSeed)
+        return SqlQuery(
+            "SELECT m.id FROM media_item m WHERE ${MediaSql.IS_VISUAL} AND $UNDECIDED ORDER BY ${order.sql} LIMIT ?",
+            order.args + limit,
         )
     }
 

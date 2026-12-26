@@ -11,6 +11,8 @@ import app.slidetodelete.data.categories.CategoryRegistry
 import app.slidetodelete.data.db.AnalysisDao
 import app.slidetodelete.data.db.StagedTotal
 import app.slidetodelete.data.swipe.DeckId
+import app.slidetodelete.data.swipe.DeckListOptions
+import app.slidetodelete.data.swipe.DeckSort
 import app.slidetodelete.data.swipe.SwipeRepository
 import app.slidetodelete.data.swipe.definition
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -23,10 +25,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.time.Clock
 import javax.inject.Inject
 
-/** One row in the picker. [label] names folders and saved filters; [coverUri] is set for folders. */
+/** One row in the picker. [label] names folders and saved filters; [coverUri] is set for folders and months. */
 data class DeckEntry(
     val id: DeckId,
     val itemCount: Int,
@@ -35,6 +38,8 @@ data class DeckEntry(
     val label: String? = null,
     val coverUri: String? = null,
     val description: String? = null,
+    /** When the newest item of a folder was added; 0 for other decks. */
+    val latestAddedSeconds: Long = 0L,
 )
 
 data class DeckPickerUiState(
@@ -47,7 +52,12 @@ data class DeckPickerUiState(
     /** On-device photo categories with photos at their default confidence (empty until analysis found some). */
     val categories: List<DeckEntry> = emptyList(),
     val staged: StagedTotal = StagedTotal(0, 0L),
-)
+    /** "On this day" while it has something to sort. */
+    val onThisDay: DeckEntry? = null,
+) {
+    /** Whether anything in the library is undecided, so a quick round has something to pick from. */
+    val canStartRound: Boolean get() = builtIns.any { it.id == DeckId.All && !it.finished }
+}
 
 /** The decks there are and how far each one is sorted: for the picker, and for what to offer after a finished deck. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -56,6 +66,7 @@ class DeckList @Inject constructor(
     customDecks: CustomDeckRepository,
     analysisDao: AnalysisDao,
     clock: Clock,
+    onThisDay: OnThisDay,
 ) {
 
     private val zone = clock.zone
@@ -102,12 +113,12 @@ class DeckList @Inject constructor(
         }
 
     val state: Flow<DeckPickerUiState> = combine(
-        combine(builtIns, categories, ::Pair),
+        combine(builtIns, categories, onThisDay.entry, ::Triple),
         saved,
         repository.observeFolderDecks(),
         repository.observeMonthDecks(),
         repository.observeStagedTotal(),
-    ) { (fixed, categoryDecks), savedDecks, folders, months, staged ->
+    ) { (fixed, categoryDecks, today), savedDecks, folders, months, staged ->
         DeckPickerUiState(
             categories = categoryDecks,
             loading = false,
@@ -121,14 +132,16 @@ class DeckList @Inject constructor(
                     undecidedCount = it.undecidedCount,
                     label = it.bucketName,
                     coverUri = it.coverUri,
+                    latestAddedSeconds = it.latestAddedSeconds,
                 )
             },
             months = months.mapNotNull { row ->
                 (DeckId.parse("month:${row.month}") as? DeckId.Month)?.let {
-                    DeckEntry(it, row.itemCount, row.totalBytes, row.undecidedCount)
+                    DeckEntry(it, row.itemCount, row.totalBytes, row.undecidedCount, coverUri = row.coverUri)
                 }
             },
             staged = staged,
+            onThisDay = today,
         )
     }
 }
@@ -155,22 +168,50 @@ object NextDeck {
 @HiltViewModel
 class DeckPickerViewModel @Inject constructor(
     decks: DeckList,
-    preferences: UserPreferencesRepository,
+    private val preferences: UserPreferencesRepository,
     resolver: DeckResolver,
-    repository: SwipeRepository,
+    private val repository: SwipeRepository,
 ) : ViewModel() {
 
     val uiState: StateFlow<DeckPickerUiState> = decks.state
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DeckPickerUiState())
 
-    /** The deck last swiped in, while it exists and has cards left; null otherwise. */
+    /** The deck last swiped in, while it exists and has cards left; null otherwise. "On this day" has its own card. */
     @OptIn(ExperimentalCoroutinesApi::class)
     val lastDeck: StateFlow<DeckEntry?> = preferences.lastDeckKey.distinctUntilChanged()
         .flatMapLatest { key ->
-            val deck = key?.let(DeckId::parse)?.let { resolver.resolve(it) } ?: return@flatMapLatest flowOf(null)
+            val deck = key?.let(DeckId::parse)?.takeIf { it != DeckId.OnThisDay }?.let { resolver.resolve(it) } ?: return@flatMapLatest flowOf(null)
             repository.observeStats(deck.definition).map { s ->
                 DeckEntry(deck.definition.id, s.itemCount, s.totalBytes, s.remainingCount, label = deck.label).takeIf { s.remainingCount > 0 }
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Sort order and "Hide finished"; null until read, so the list never shows in another order first. */
+    val options: StateFlow<DeckListOptions?> = preferences.deckListOptions
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setSort(sort: DeckSort) {
+        viewModelScope.launch { preferences.setDeckSort(sort) }
+    }
+
+    fun setHideFinished(hide: Boolean) {
+        viewModelScope.launch { preferences.setHideFinishedDecks(hide) }
+    }
+
+    private var startingRound = false
+
+    /** Picks the items of a new quick round, then calls [onReady]; a second tap while picking does nothing. */
+    fun startRound(size: Int, onReady: () -> Unit) {
+        if (startingRound) return
+        startingRound = true
+        viewModelScope.launch {
+            try {
+                preferences.setRoundSize(size)
+                if (repository.startRound(size) > 0) onReady()
+            } finally {
+                startingRound = false
+            }
+        }
+    }
 }

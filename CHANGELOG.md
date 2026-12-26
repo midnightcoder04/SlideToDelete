@@ -2,6 +2,18 @@
 
 All notable changes to SlideToDelete. Versions follow `versionName` in `app/build.gradle.kts`.
 
+## 2.0.0
+
+### Swipe tab
+- Months are a photo grid grouped by year. Each month shows how far it is sorted and gets a tick when it is finished.
+- Quick rounds of 10, 25 or 50 random items, and "Surprise me" for a random unfinished deck.
+- "On this day": photos and videos taken on today's date in earlier years, also on Home.
+- Search decks, sort folders and months, and hide finished decks.
+
+### Swiping
+- A finished deck shows what was sorted, kept and put on the delete list, with a short burst of confetti.
+- Optional swipe sounds, off by default (Settings, Swipe actions).
+
 ## 1.1.0
 
 ### Swiping

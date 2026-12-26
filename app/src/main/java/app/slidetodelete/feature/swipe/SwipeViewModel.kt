@@ -25,6 +25,7 @@ import app.slidetodelete.data.swipe.DeckId
 import app.slidetodelete.data.swipe.DeckResolver
 import app.slidetodelete.data.swipe.DeckStats
 import app.slidetodelete.data.swipe.ResolvedDeck
+import app.slidetodelete.data.swipe.SessionRecap
 import app.slidetodelete.data.swipe.SwipeDecision
 import app.slidetodelete.data.swipe.SwipeRepository
 import app.slidetodelete.navigation.AppRoute
@@ -38,6 +39,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
@@ -89,6 +91,9 @@ sealed interface LeaveTarget {
 
     /** Another deck, in place of this one. */
     data class Deck(val id: DeckId) : LeaveTarget
+
+    /** Stays here with a new quick round. */
+    data object NEW_ROUND : LeaveTarget
 }
 
 /** A card brought back by undo, and the side it left by (null when no direction does that any more). */
@@ -124,6 +129,7 @@ class SwipeViewModel @Inject constructor(
     albumMoves: AlbumMoveEngine,
     private val videoSound: VideoSound,
     deckList: DeckList,
+    private val sounds: SwipeSounds,
 ) : ViewModel() {
 
     /** Whether videos play with sound; muted until the user turns it on. */
@@ -192,6 +198,12 @@ class SwipeViewModel @Inject constructor(
      */
     private val hidden = MutableStateFlow<Set<Long>>(emptySet())
 
+    private val finishWatch = FinishWatch()
+    private val _celebrate = MutableStateFlow(false)
+
+    /** Set when the last card was just swiped, until the confetti has played. */
+    val celebrate: StateFlow<Boolean> = _celebrate
+
     /** Serialises decisions and undos so they reach the history in the order the user made them. */
     private val writes = Mutex()
 
@@ -229,14 +241,42 @@ class SwipeViewModel @Inject constructor(
             skippedCount = (stats.undecidedCount - stats.remainingCount).coerceAtLeast(0),
             resetKeepsResult = reset,
         )
+    }.onEach { state ->
+        if (finishWatch.justFinished(state)) {
+            _celebrate.value = true
+            sounds.play(SwipeSounds.Sound.FINISH)
+        }
     }
 
-    /** What to offer once this deck has no cards left. */
-    val nextDeck: StateFlow<DeckEntry?> = uiState
-        .map { deckId != null && !it.loading && !it.invalidDeck && it.cards.isEmpty() }
+    /** No cards left, and the last decision is stored (so the recap never counts one too few). */
+    private val finished = uiState
+        .map { deckId != null && !it.loading && !it.invalidDeck && it.cards.isEmpty() && it.stats.remainingCount == 0 }
         .distinctUntilChanged()
+
+    /** What this session decided; only read once the deck has no cards left. */
+    val recap: StateFlow<SessionRecap?> = finished
+        .flatMapLatest { if (it) repository.observeRecap(deckKey) else flowOf(null) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Size of the round "Another round" would start; null when this is no round or nothing is left to sort. */
+    val anotherRound: StateFlow<Int?> = finished
+        .flatMapLatest { done ->
+            if (done && deckId == DeckId.Round) {
+                combine(deckList.state, preferences.roundSize) { decks, size -> size.takeIf { decks.canStartRound } }
+            } else {
+                flowOf(null)
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** What to offer once this deck has no cards left. */
+    val nextDeck: StateFlow<DeckEntry?> = finished
         .flatMapLatest { finished -> if (finished && deckId != null) deckList.state.map { NextDeck.pick(deckId, it) } else flowOf(null) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun onCelebrated() {
+        _celebrate.value = false
+    }
 
     private val _returning = MutableStateFlow<ReturningCard?>(null)
 
@@ -251,6 +291,7 @@ class SwipeViewModel @Inject constructor(
     private var savedAsLast = false
 
     init {
+        viewModelScope.launch { preferences.swipeSounds.collect(sounds::setEnabled) }
         if (deckId != null) {
             viewModelScope.launch {
                 val deck = resolver.resolve(deckId)
@@ -274,6 +315,8 @@ class SwipeViewModel @Inject constructor(
         val decision = action.decision ?: return
         if (decision == SwipeDecision.MOVE && target == null) return
         if (item.id in hidden.value) return
+        finishWatch.onSwipe()
+        SwipeSounds.forDecision(decision)?.let(sounds::play)
         hidden.update { it + item.id }
         _returning.value = null
         if (!savedAsLast) {
@@ -308,6 +351,7 @@ class SwipeViewModel @Inject constructor(
         viewModelScope.launch {
             writes.withLock {
                 val undone = repository.undo(deckKey) ?: return@withLock
+                _celebrate.value = false
                 _returning.value = ReturningCard(undone.mediaId, actions.value.directionOf(undone.decision))
                 hidden.update { it - undone.mediaId }
                 if (undone.effectKept) _messages.send(SwipeMessage.ShrinkAlreadyStarted)
@@ -356,6 +400,7 @@ class SwipeViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        sounds.release()
         // Left without the in-app back (e.g. the system navigated away): still start what was queued.
         if (shrinkQueued) kotlinx.coroutines.MainScope().launch { compression.startUnlessPaused() }
     }
@@ -364,16 +409,36 @@ class SwipeViewModel @Inject constructor(
     fun restartSession() {
         viewModelScope.launch {
             writes.withLock {
-                session.value = repository.restartSession(deckKey).randomSeed
-                hidden.value = emptySet()
+                showSession(repository.restartSession(deckKey).randomSeed)
             }
         }
+    }
+
+    /** Replaces this finished round with a new one of the same size. */
+    fun startAnotherRound() {
+        viewModelScope.launch {
+            writes.withLock {
+                if (repository.startRound(preferences.roundSize.first()) > 0) showSession(repository.openSession(deckKey).randomSeed)
+            }
+        }
+    }
+
+    private fun showSession(seed: Long) {
+        finishWatch.onNewSession()
+        _celebrate.value = false
+        hidden.value = emptySet()
+        session.value = seed
     }
 
     /** Makes kept items in this deck swipeable again. */
     fun resetKeeps() {
         val def = definition ?: return
-        viewModelScope.launch { writes.withLock { resetKeepsResult.value = repository.resetKeeps(def) } }
+        viewModelScope.launch {
+            writes.withLock {
+                finishWatch.onNewSession()
+                resetKeepsResult.value = repository.resetKeeps(def)
+            }
+        }
     }
 
     fun onResetKeepsShown() {

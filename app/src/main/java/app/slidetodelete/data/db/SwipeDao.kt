@@ -41,6 +41,16 @@ data class MonthDeckRow(
     @ColumnInfo(name = "item_count") val itemCount: Int,
     @ColumnInfo(name = "total_bytes") val totalBytes: Long,
     @ColumnInfo(name = "undecided_count") val undecidedCount: Int,
+    /** SQLite returns the bare cover_uri column from the row that produced this MAX. */
+    @ColumnInfo(name = "latest_added_seconds") val latestAddedSeconds: Long,
+    @ColumnInfo(name = "cover_uri") val coverUri: String,
+)
+
+/** How many items a deck's session ended up with [decision], and their size. */
+data class RecapRow(
+    val decision: SwipeDecision,
+    @ColumnInfo(name = "item_count") val itemCount: Int,
+    @ColumnInfo(name = "total_bytes") val totalBytes: Long,
 )
 
 /** A staged item joined with its index row. */
@@ -153,6 +163,10 @@ interface SwipeDao {
     @Query("SELECT COUNT(*) FROM swipe_action WHERE deck_key = :deckKey")
     fun observeActionCount(deckKey: String): Flow<Int>
 
+    /** The session's outcome per decision; an item swiped twice counts once, with its last decision. */
+    @Query(SwipeSql.RECAP)
+    fun observeRecap(deckKey: String): Flow<List<RecapRow>>
+
     @Query("DELETE FROM swipe_action WHERE id = :id")
     suspend fun deleteAction(id: Long)
 
@@ -197,11 +211,27 @@ object SwipeSql {
     const val MONTH_DECKS = """
         SELECT strftime('%Y-%m', ${MediaSql.EFFECTIVE_DATE} / 1000, 'unixepoch', 'localtime') AS month,
                COUNT(*) AS item_count, COALESCE(SUM(m.size_bytes), 0) AS total_bytes,
-               COALESCE(SUM(CASE WHEN k.media_id IS NULL AND s.media_id IS NULL AND ${MediaSql.NOT_PROTECTED} THEN 1 ELSE 0 END), 0) AS undecided_count
+               COALESCE(SUM(CASE WHEN k.media_id IS NULL AND s.media_id IS NULL AND ${MediaSql.NOT_PROTECTED} THEN 1 ELSE 0 END), 0) AS undecided_count,
+               MAX(m.date_added_seconds) AS latest_added_seconds, m.uri AS cover_uri
         FROM media_item m
         LEFT JOIN keep_decision k ON k.media_id = m.id
         LEFT JOIN staged_deletion s ON s.media_id = m.id
         WHERE ${MediaSql.IS_VISUAL}
         GROUP BY month ORDER BY month DESC
+    """
+
+    /** Items taken off the delete list again (in Review) are left out. SQLite takes the bare columns from the MAX row. */
+    const val RECAP = """
+        SELECT decision, COUNT(*) AS item_count, COALESCE(SUM(size_bytes), 0) AS total_bytes
+        FROM (
+            SELECT MAX(a.id) AS last_id, a.decision AS decision, m.size_bytes AS size_bytes, s.media_id AS staged_id
+            FROM swipe_action a
+            INNER JOIN media_item m ON m.id = a.media_id
+            LEFT JOIN staged_deletion s ON s.media_id = a.media_id
+            WHERE a.deck_key = :deckKey
+            GROUP BY a.media_id
+        )
+        WHERE decision != 'DELETE' OR staged_id IS NOT NULL
+        GROUP BY decision
     """
 }

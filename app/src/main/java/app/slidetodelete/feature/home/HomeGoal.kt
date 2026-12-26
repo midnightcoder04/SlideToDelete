@@ -1,10 +1,7 @@
 package app.slidetodelete.feature.home
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,16 +23,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -44,13 +38,9 @@ import app.slidetodelete.R
 import app.slidetodelete.data.stats.GoalMath
 import app.slidetodelete.data.stats.GoalProgress
 import app.slidetodelete.ui.components.AppCard
+import app.slidetodelete.ui.components.Confetti
 import app.slidetodelete.ui.components.formatSize
-import app.slidetodelete.ui.theme.ConfettiGold
 import app.slidetodelete.ui.theme.Spacing
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
-import kotlin.random.Random
 
 /** No goal yet: a quiet invitation to set one. */
 @Composable
@@ -104,37 +94,6 @@ fun GoalCard(progress: GoalProgress, onNewGoal: () -> Unit, onClear: () -> Unit,
         }
         if (complete && !progress.goal.celebrated) {
             Confetti(onFinished = onCelebrated, modifier = Modifier.matchParentSize())
-        }
-    }
-}
-
-/** A short burst of coloured dots drawn on a Canvas; runs once, then reports [onFinished]. */
-@Composable
-private fun Confetti(onFinished: () -> Unit, modifier: Modifier = Modifier) {
-    val t = remember { Animatable(0f) }
-    val colors = listOf(
-        MaterialTheme.colorScheme.primary,
-        MaterialTheme.colorScheme.tertiary,
-        MaterialTheme.colorScheme.secondary,
-        ConfettiGold,
-    )
-    val particles = remember {
-        val r = Random(7)
-        List(36) { Triple(r.nextFloat() * 2f * PI.toFloat(), 0.4f + r.nextFloat() * 0.6f, it % 4) }
-    }
-    LaunchedEffect(Unit) {
-        t.animateTo(1f, tween(1_600, easing = LinearEasing))
-        onFinished()
-    }
-    Canvas(modifier) {
-        val origin = Offset(size.width / 2f, size.height / 2f)
-        val reach = size.minDimension * 0.9f
-        val p = t.value
-        particles.forEach { (angle, speed, color) ->
-            val d = reach * speed * p
-            // A little gravity so the burst falls as it fades.
-            val pos = Offset(origin.x + cos(angle) * d, origin.y + sin(angle) * d + 60f * p * p)
-            drawCircle(colors[color].copy(alpha = 1f - p), radius = 5.dp.toPx() * (1f - p * 0.5f), center = pos)
         }
     }
 }

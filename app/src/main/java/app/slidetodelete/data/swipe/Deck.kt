@@ -4,6 +4,8 @@ import app.slidetodelete.data.categories.CategoryKeys
 import app.slidetodelete.data.categories.CategoryRegistry
 import app.slidetodelete.data.categories.PhotoCategory
 import app.slidetodelete.data.media.MediaType
+import java.time.LocalDate
+import java.time.Year
 import java.time.YearMonth
 import java.time.ZoneId
 
@@ -67,7 +69,12 @@ data class MediaFilter(
     val excludeStaged: Boolean = false,
     /** Only photos sorted into this on-device category (schema v11). */
     val category: CategoryFilter? = null,
+    /** OR-ed date ranges on top of [dateFromMillis] and [dateToMillis]; empty means no restriction. */
+    val dateRanges: List<DateRange> = emptyList(),
 )
+
+/** Epoch millis, [fromMillis] inclusive and [toMillis] exclusive. */
+data class DateRange(val fromMillis: Long, val toMillis: Long)
 
 /**
  * Photos whose stored category is [key] with a score of at least [minScore], computed by classifier [version]
@@ -95,6 +102,20 @@ sealed interface DeckId {
 
     /** Every audio file, largest first. Opened from the Audio screen (needs audio access), not from the picker. */
     data object Audio : DeckId { override val key = "audio" }
+
+    /** The current quick round: a few random items, fixed when the round starts (see `SwipeRepository.startRound`). */
+    data object Round : DeckId {
+        override val key = "round"
+
+        /** `smart_set_member.set_key` of the round's items. */
+        const val SET_KEY = "swipe:round"
+
+        /** How many items a round can have. */
+        val SIZES = listOf(10, 25, 50)
+    }
+
+    /** Taken on today's day and month in an earlier year. Its session starts over each day. */
+    data object OnThisDay : DeckId { override val key = "on_this_day" }
 
     /**
      * Photos of one on-device category at its default confidence ([categoryKey] is a `PhotoCategory.key`). The key
@@ -141,6 +162,8 @@ sealed interface DeckId {
             key == Largest.key -> Largest
             key == Random.key -> Random
             key == Audio.key -> Audio
+            key == Round.key -> Round
+            key == OnThisDay.key -> OnThisDay
             key.startsWith(FOLDER_PREFIX) -> key.removePrefix(FOLDER_PREFIX).toLongOrNull()?.let(::Folder)
             key.startsWith(MONTH_PREFIX) -> MONTH_PATTERN.matchEntire(key.removePrefix(MONTH_PREFIX))?.let { m ->
                 val (y, mo) = m.destructured
@@ -155,10 +178,10 @@ sealed interface DeckId {
 
 /**
  * Resolves the filter and order for a built-in deck. Month boundaries use [zone] so they match the month
- * labels the picker groups by. [DeckId.Custom] decks are stored in the database and return null here; use
+ * labels the picker groups by; [today] is only used by [DeckId.OnThisDay]. [DeckId.Custom] decks are stored in the database and return null here; use
  * `DeckResolver`, which handles every kind of deck.
  */
-fun DeckId.definition(zone: ZoneId): DeckDefinition? = when (this) {
+fun DeckId.definition(zone: ZoneId, today: LocalDate = LocalDate.now(zone)): DeckDefinition? = when (this) {
     DeckId.All -> DeckDefinition(this, MediaFilter(), DeckOrder.NEWEST)
     // Oldest screenshots first: they are the most likely to be stale.
     DeckId.Screenshots -> DeckDefinition(this, MediaFilter(screenshotsOnly = true), DeckOrder.OLDEST)
@@ -166,6 +189,8 @@ fun DeckId.definition(zone: ZoneId): DeckDefinition? = when (this) {
     DeckId.Largest -> DeckDefinition(this, MediaFilter(), DeckOrder.LARGEST)
     DeckId.Random -> DeckDefinition(this, MediaFilter(), DeckOrder.RANDOM)
     DeckId.Audio -> DeckDefinition(this, MediaFilter(types = setOf(MediaType.AUDIO)), DeckOrder.LARGEST)
+    DeckId.Round -> DeckDefinition(this, MediaFilter(smartSetKey = DeckId.Round.SET_KEY), DeckOrder.RANDOM)
+    DeckId.OnThisDay -> DeckDefinition(this, MediaFilter(dateRanges = onThisDayRanges(today, zone)), DeckOrder.OLDEST)
     is DeckId.Folder -> DeckDefinition(this, MediaFilter(bucketIds = setOf(bucketId)), DeckOrder.NEWEST)
     is DeckId.Month -> {
         val ym = YearMonth.of(year, month)
@@ -191,3 +216,22 @@ fun DeckId.definition(zone: ZoneId): DeckDefinition? = when (this) {
     }
     is DeckId.Custom -> null
 }
+
+/**
+ * [today]'s day and month in every earlier year since [FIRST_YEAR], as local days in [zone]. 29 February only exists in
+ * leap years; in other years its items join 28 February, so they are not left out for four years.
+ */
+internal fun onThisDayRanges(today: LocalDate, zone: ZoneId): List<DateRange> {
+    val withLeapDay = today.monthValue == 2 && today.dayOfMonth == 28 && !today.isLeapYear
+    return (FIRST_YEAR until today.year).mapNotNull { year ->
+        val leap = Year.isLeap(year.toLong())
+        if (today.monthValue == 2 && today.dayOfMonth == 29 && !leap) return@mapNotNull null
+        val day = LocalDate.of(year, today.monthValue, today.dayOfMonth)
+        DateRange(
+            day.atStartOfDay(zone).toInstant().toEpochMilli(),
+            day.plusDays(if (withLeapDay && leap) 2 else 1).atStartOfDay(zone).toInstant().toEpochMilli(),
+        )
+    }
+}
+
+private const val FIRST_YEAR = 1970

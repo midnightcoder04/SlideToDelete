@@ -13,6 +13,7 @@ import app.slidetodelete.data.db.DeckStatsRow
 import app.slidetodelete.data.db.FolderDeckRow
 import app.slidetodelete.data.db.KeepDecisionEntity
 import app.slidetodelete.data.db.MonthDeckRow
+import app.slidetodelete.data.db.RecapRow
 import app.slidetodelete.data.db.StagedDeletionEntity
 import app.slidetodelete.data.db.StagedTotal
 import app.slidetodelete.data.db.SwipeActionEntity
@@ -25,6 +26,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.random.Random
@@ -41,6 +44,28 @@ data class DeckStats(
 ) {
     companion object {
         val Empty = DeckStats(0, 0L, 0, 0L, 0)
+    }
+}
+
+/** What was decided in a deck's session, for the finished page. */
+data class SessionRecap(
+    /** Kept in any way: also favourites, album moves and shrinks. */
+    val kept: Int = 0,
+    /** Still on the delete list. */
+    val listed: Int = 0,
+    val listedBytes: Long = 0L,
+) {
+    val sorted: Int get() = kept + listed
+
+    companion object {
+        fun of(rows: List<RecapRow>): SessionRecap = rows.fold(SessionRecap()) { recap, row ->
+            when (row.decision) {
+                SwipeDecision.DELETE -> recap.copy(listed = row.itemCount, listedBytes = row.totalBytes)
+                SwipeDecision.LATER -> recap
+                SwipeDecision.KEEP, SwipeDecision.FAVORITE, SwipeDecision.MOVE, SwipeDecision.SHRINK ->
+                    recap.copy(kept = recap.kept + row.itemCount)
+            }
+        }
     }
 }
 
@@ -78,9 +103,10 @@ class SwipeRepository @Inject constructor(
 
     fun observeMonthDecks(): Flow<List<MonthDeckRow>> = dao.observeMonthDecks()
 
-    /** Returns the deck's open session, starting one if there is none. */
+    /** Returns the deck's open session, starting one if there is none or it is over (see [sessionOver]). */
     suspend fun openSession(deckKey: String): SwipeSessionEntity = db.withTransaction {
-        dao.session(deckKey) ?: newSession(deckKey).also { dao.putSession(it) }
+        dao.session(deckKey)?.takeUnless { sessionOver(deckKey, it.startedAtMillis, clock.millis(), clock.zone) }
+            ?: restartSession(deckKey)
     }
 
     /** Ends the session: skipped items come back and the undo history is cleared. Decisions stay. */
@@ -88,6 +114,24 @@ class SwipeRepository @Inject constructor(
         dao.deleteActions(deckKey)
         newSession(deckKey).also { dao.putSession(it) }
     }
+
+    /**
+     * Starts a quick round: picks up to [size] random undecided photos and videos as the new contents of
+     * [DeckId.Round] and restarts its session. Decisions made in earlier rounds stay. Returns how many items the round
+     * has; 0 when nothing is left to sort (the previous round then stays as it was).
+     */
+    suspend fun startRound(size: Int): Int = db.withTransaction {
+        val ids = dao.queryIds(DeckQueryBuilder.randomUndecidedIds(randomSeed(), size).toRoom())
+        if (ids.isNotEmpty()) {
+            db.analysisDao().replaceSet(DeckId.Round.SET_KEY, ids)
+            restartSession(DeckId.Round.key)
+        }
+        ids.size
+    }
+
+    /** What this deck's session decided so far. */
+    fun observeRecap(deckKey: String): Flow<SessionRecap> =
+        dao.observeRecap(deckKey).map(SessionRecap::of).distinctUntilChanged()
 
     fun observeHistorySize(deckKey: String): Flow<Int> = dao.observeActionCount(deckKey)
 
@@ -161,7 +205,9 @@ class SwipeRepository @Inject constructor(
     // --- Internals --------------------------------------------------------------------------------
 
     private fun newSession(deckKey: String) =
-        SwipeSessionEntity(deckKey, clock.millis(), Random.nextLong(0, Int.MAX_VALUE.toLong()))
+        SwipeSessionEntity(deckKey, clock.millis(), randomSeed())
+
+    private fun randomSeed() = Random.nextLong(0, Int.MAX_VALUE.toLong())
 
     private val store = object : DecisionStore {
         override suspend fun appendAction(deckKey: String, mediaId: Long, decision: SwipeDecision, atMillis: Long) {
@@ -211,7 +257,16 @@ class SwipeRepository @Inject constructor(
     private fun DeckStatsRow.toModel() =
         DeckStats(itemCount, totalBytes, undecidedCount, undecidedBytes, remainingCount)
 
-    private companion object {
-        const val CHUNK = 500
+    companion object {
+        private const val CHUNK = 500
+
+        /**
+         * Whether a session started at [startedAtMillis] is over by itself. Only "On this day" ends: tomorrow it holds
+         * other items, so today's skips and undo history must not carry over.
+         */
+        internal fun sessionOver(deckKey: String, startedAtMillis: Long, nowMillis: Long, zone: ZoneId): Boolean {
+            fun day(millis: Long) = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+            return deckKey == DeckId.OnThisDay.key && day(startedAtMillis) != day(nowMillis)
+        }
     }
 }

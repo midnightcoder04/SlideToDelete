@@ -22,6 +22,9 @@ import app.slidetodelete.data.reminders.ReminderState
 import app.slidetodelete.data.move.AlbumTarget
 import app.slidetodelete.data.quickwin.QuickWinStatus
 import app.slidetodelete.data.reset.ResetScope
+import app.slidetodelete.data.swipe.DeckId
+import app.slidetodelete.data.swipe.DeckListOptions
+import app.slidetodelete.data.swipe.DeckSort
 import app.slidetodelete.data.swipe.SwipeActionMap
 import app.slidetodelete.data.swipe.SwipeButtons
 import app.slidetodelete.data.stats.FreedTotals
@@ -151,6 +154,35 @@ class UserPreferencesRepository @Inject constructor(
 
     suspend fun setLastDeckKey(key: String) {
         dataStore.edit { it[Keys.LAST_DECK] = key }
+    }
+
+    /** Order of the folder and month decks, and whether finished decks are hidden, on the Swipe tab. */
+    val deckListOptions: Flow<DeckListOptions> = dataStore.data.map {
+        DeckListOptions(sort = DeckSort.fromKey(it[Keys.DECK_SORT]), hideFinished = it[Keys.HIDE_FINISHED_DECKS] ?: false)
+    }
+
+    suspend fun setDeckSort(sort: DeckSort) {
+        dataStore.edit { it[Keys.DECK_SORT] = sort.key }
+    }
+
+    suspend fun setHideFinishedDecks(hide: Boolean) {
+        dataStore.edit { it[Keys.HIDE_FINISHED_DECKS] = hide }
+    }
+
+    /** Size asked for in the last quick round, for "Another round". */
+    val roundSize: Flow<Int> = dataStore.data.map { prefs ->
+        prefs[Keys.ROUND_SIZE]?.takeIf { it in DeckId.Round.SIZES } ?: DeckId.Round.SIZES.first()
+    }
+
+    suspend fun setRoundSize(size: Int) {
+        dataStore.edit { it[Keys.ROUND_SIZE] = size }
+    }
+
+    /** Short sounds on delete, keep and a finished deck. Off by default: never make noise unasked. */
+    val swipeSounds: Flow<Boolean> = dataStore.data.map { it[Keys.SWIPE_SOUNDS] ?: false }
+
+    suspend fun setSwipeSounds(enabled: Boolean) {
+        dataStore.edit { it[Keys.SWIPE_SOUNDS] = enabled }
     }
 
     /** Set once the user opened smart cleanup; from then on analysis also catches up in the background. */
@@ -426,6 +458,10 @@ class UserPreferencesRepository @Inject constructor(
         val QUICK_WIN_STATE = stringPreferencesKey("quick_win_state")
         val SWIPE_ALBUM_PATH = stringPreferencesKey("swipe_album_path")
         val SWIPE_ALBUM_NAME = stringPreferencesKey("swipe_album_name")
+        val DECK_SORT = stringPreferencesKey("deck_sort")
+        val HIDE_FINISHED_DECKS = booleanPreferencesKey("hide_finished_decks")
+        val ROUND_SIZE = intPreferencesKey("round_size")
+        val SWIPE_SOUNDS = booleanPreferencesKey("swipe_sounds")
         val SWIPE_BUTTONS = stringPreferencesKey("swipe_buttons")
     }
 

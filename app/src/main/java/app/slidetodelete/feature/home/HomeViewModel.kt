@@ -27,6 +27,8 @@ import app.slidetodelete.data.quickwin.QuickWinStatus
 import app.slidetodelete.data.smart.SmartCleanupRepository
 import app.slidetodelete.data.suggestions.SuggestionStrip
 import app.slidetodelete.data.suggestions.SuggestionsRepository
+import app.slidetodelete.feature.swipe.DeckEntry
+import app.slidetodelete.feature.swipe.OnThisDay
 import app.slidetodelete.widget.WidgetUpdater
 import java.time.Clock
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -57,7 +59,12 @@ data class HomeUiState(
     val suggestions: SuggestionStrip = SuggestionStrip.Empty,
     /** The first-run quick win offer (see QuickWinRules.offer). */
     val quickWin: QuickWinOffer = QuickWinOffer.Hidden,
+    /** "On this day" while it has something to sort. */
+    val onThisDay: DeckEntry? = null,
 )
+
+/** The parts of [HomeUiState] that come from the app's own data. */
+private data class HomeExtras(val goal: GoalProgress?, val suggestions: SuggestionStrip, val quickWin: QuickWinOffer, val onThisDay: DeckEntry?)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -73,6 +80,7 @@ class HomeViewModel @Inject constructor(
     private val suggestionsRepository: SuggestionsRepository,
     private val widgets: WidgetUpdater,
     private val clock: Clock,
+    onThisDay: OnThisDay,
 ) : ViewModel() {
 
     private val goal = combine(preferences.goal, preferences.cleanupTotals) { goal, totals ->
@@ -106,7 +114,7 @@ class HomeViewModel @Inject constructor(
         }
         .distinctUntilChanged()
 
-    private val extras = combine(goal, suggestionsRepository.observe(), quickWin) { g, s, q -> Triple(g, s, q) }
+    private val extras = combine(goal, suggestionsRepository.observe(), quickWin, onThisDay.entry, ::HomeExtras)
 
     private val storage = MutableStateFlow<DeviceStorage?>(null)
 
@@ -122,7 +130,7 @@ class HomeViewModel @Inject constructor(
         indexScheduler.indexingState,
         accessRepository.state,
         extras,
-    ) { storage, (media, folders, staged), indexing, access, (goal, suggestions, quickWin) ->
+    ) { storage, (media, folders, staged), indexing, access, extras ->
         HomeUiState(
             storage = storage,
             media = media,
@@ -130,9 +138,10 @@ class HomeViewModel @Inject constructor(
             indexing = indexing,
             mediaAccess = access.media,
             staged = staged,
-            goal = goal,
-            suggestions = suggestions,
-            quickWin = quickWin,
+            goal = extras.goal,
+            suggestions = extras.suggestions,
+            quickWin = extras.quickWin,
+            onThisDay = extras.onThisDay,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 

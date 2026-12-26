@@ -43,7 +43,7 @@ import app.slidetodelete.ui.theme.Spacing
 import kotlinx.coroutines.launch
 
 /**
- * Centred empty or finished state: a tonal icon, a title, an explanation and up to three actions. Scrolls when it
+ * Centred empty or finished state: a tonal icon, a title, an explanation, [extra] and up to three actions. Scrolls when it
  * does not fit (large fonts, landscape).
  */
 @Composable
@@ -58,6 +58,7 @@ fun EmptyState(
     onSecondary: (() -> Unit)? = null,
     tertiaryLabel: String? = null,
     onTertiary: (() -> Unit)? = null,
+    extra: (@Composable () -> Unit)? = null,
 ) {
     Box(modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
         Column(
@@ -90,6 +91,7 @@ fun EmptyState(
                     textAlign = TextAlign.Center,
                 )
             }
+            extra?.invoke()
             if (actionLabel != null && onAction != null) {
                 Spacer(Modifier.height(Spacing.xs))
                 Button(onClick = onAction, modifier = Modifier.fillMaxWidth()) { Text(actionLabel, textAlign = TextAlign.Center) }

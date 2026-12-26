@@ -42,6 +42,7 @@ import app.slidetodelete.data.swipe.SwipeRepository
 import app.slidetodelete.feature.swipe.AlbumPickerDialog
 import app.slidetodelete.feature.swipe.label
 import app.slidetodelete.ui.components.NavigationRow
+import app.slidetodelete.ui.components.SwitchRow
 import app.slidetodelete.ui.theme.Spacing
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -70,6 +71,13 @@ class SwipeActionsViewModel @Inject constructor(
     /** "Buttons on the card"; starts at the default, the stored value follows within a frame. */
     val buttons: StateFlow<SwipeButtons> = preferences.swipeButtons
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SwipeButtons.DEFAULT)
+
+    val sounds: StateFlow<Boolean> = preferences.swipeSounds
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun setSounds(enabled: Boolean) {
+        viewModelScope.launch { preferences.setSwipeSounds(enabled) }
+    }
 
     /** Whether the swipe tutorial has been seen (so "Show swipe tutorial" has something to do); null until read. */
     val tutorialSeen: StateFlow<Boolean?> = preferences.swipeHintSeen
@@ -121,7 +129,7 @@ private val SwipeAction?.description: Int
 
 /**
  * "Swipe actions": one row per direction (opening a single-choice list of actions), the album for "Move to an album"
- * when that action is in use, "Buttons on the card" (small or hidden), and "Reset to defaults" (directions and buttons). Each action sits on one direction only; picking an action that
+ * when that action is in use, "Buttons on the card" (small or hidden), "Swipe sounds", and "Reset to defaults" (directions and buttons). Each action sits on one direction only; picking an action that
  * is on another direction swaps the two, which the list says next to that action before it is picked.
  */
 @Composable
@@ -130,6 +138,7 @@ fun SwipeActionsSection(modifier: Modifier = Modifier, viewModel: SwipeActionsVi
     val album by viewModel.album.collectAsStateWithLifecycle()
     val choices by viewModel.albumChoices.collectAsStateWithLifecycle()
     val buttons by viewModel.buttons.collectAsStateWithLifecycle()
+    val sounds by viewModel.sounds.collectAsStateWithLifecycle()
     var editing by rememberSaveable { mutableStateOf<SwipeDirection?>(null) }
     var pickingAlbum by rememberSaveable { mutableStateOf(false) }
     var pickingButtons by rememberSaveable { mutableStateOf(false) }
@@ -157,6 +166,12 @@ fun SwipeActionsSection(modifier: Modifier = Modifier, viewModel: SwipeActionsVi
             title = stringResource(R.string.settings_swipe_buttons),
             body = stringResource(buttons.title),
             onClick = { pickingButtons = true },
+        )
+        SwitchRow(
+            title = stringResource(R.string.settings_swipe_sounds),
+            checked = sounds,
+            onCheckedChange = viewModel::setSounds,
+            body = stringResource(R.string.settings_swipe_sounds_body),
         )
         NavigationRow(
             title = stringResource(R.string.settings_swipe_reset),

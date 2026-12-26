@@ -2,6 +2,7 @@ package app.slidetodelete.data.swipe
 
 import app.slidetodelete.data.browse.CustomDeckRepository
 import java.time.Clock
+import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -28,6 +29,6 @@ class DeckResolver @Inject constructor(
             ResolvedDeck(stored.query.toDeckDefinition(id, clock.instant(), clock.zone), stored.name)
         }
         is DeckId.Folder -> id.definition(clock.zone)?.let { ResolvedDeck(it, swipeRepository.folderName(id.bucketId)) }
-        else -> id.definition(clock.zone)?.let { ResolvedDeck(it) }
+        else -> id.definition(clock.zone, LocalDate.now(clock))?.let { ResolvedDeck(it) }
     }
 }

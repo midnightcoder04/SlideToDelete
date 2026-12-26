@@ -18,6 +18,10 @@ it, up to decide later, down to share it. Undo any swipe. You can change what ea
 later, share, add to favourites, move to an album or shrink. A short tutorial shows the gestures the first time.
 Pick a deck: everything, a folder, a month, screenshots, videos, largest first, random, or any filter you saved.
 
+FINISH SOMETHING TODAY
+Sort a quick round of 10, 25 or 50 random items, look back at photos taken on this day in earlier years, or tick off
+your library month by month. Search and sort your decks, and see what you got done when one is finished.
+
 NOTHING IS DELETED UNTIL YOU CONFIRM
 Swiping only builds a list. Open Review, untick anything you changed your mind about, and confirm. Photos and videos
 go to Android's trash, where you can restore them until Android empties it. You can switch to permanent deletion if
@@ -99,6 +103,17 @@ graphic is Roboto (SIL Open Font License). No personal photos appear in them.
 ## Privacy policy URL
 
 https://github.com/midnightcoder04/SlideToDelete/blob/main/docs/play/privacy-policy.md
+
+## Release notes (2.0.0)
+
+```
+Months are now a photo checklist: see what is left and tick them off.
+Quick rounds: sort 10, 25 or 50 random items, or tap Surprise me.
+On this day: photos and videos from earlier years.
+Search and sort your decks, and hide the finished ones.
+See what you sorted when a deck is done, with a little confetti.
+Optional swipe sounds, off by default.
+```
 
 ## Release notes (1.1.0)
 

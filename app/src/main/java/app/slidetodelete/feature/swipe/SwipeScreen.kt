@@ -99,6 +99,11 @@ import app.slidetodelete.ui.components.LoadingState
 import app.slidetodelete.ui.components.TopBarAction
 import app.slidetodelete.ui.components.formatSize
 import app.slidetodelete.ui.theme.Spacing
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.semantics.semantics
+import app.slidetodelete.data.swipe.SessionRecap
+import app.slidetodelete.ui.components.Confetti
 import java.text.NumberFormat
 
 @Composable
@@ -120,6 +125,9 @@ fun SwipeRoute(
     val applyRequest by viewModel.applyRequest.collectAsStateWithLifecycle()
     val soundOn by viewModel.soundOn.collectAsStateWithLifecycle()
     val nextDeck by viewModel.nextDeck.collectAsStateWithLifecycle()
+    val recap by viewModel.recap.collectAsStateWithLifecycle()
+    val anotherRound by viewModel.anotherRound.collectAsStateWithLifecycle()
+    val celebrate by viewModel.celebrate.collectAsStateWithLifecycle()
     val returning by viewModel.returning.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
@@ -138,6 +146,7 @@ fun SwipeRoute(
                 LeaveTarget.BACK -> onBack()
                 LeaveTarget.REVIEW -> onReview()
                 is LeaveTarget.Deck -> onOpenDeck(target.id)
+                LeaveTarget.NEW_ROUND -> viewModel.startAnotherRound()
             }
         }
     }
@@ -169,6 +178,12 @@ fun SwipeRoute(
         onNextDeck = { viewModel.leave(LeaveTarget.Deck(it)) },
         returning = returning,
         onReturnShown = viewModel::onReturnShown,
+        recap = recap,
+        anotherRound = anotherRound,
+        // Through "leave", so queued favourites and album moves are applied between rounds too.
+        onAnotherRound = { viewModel.leave(LeaveTarget.NEW_ROUND) },
+        celebrate = celebrate,
+        onCelebrated = viewModel::onCelebrated,
     )
 
     (leave as? LeaveState.Report)?.let { report ->
@@ -210,6 +225,11 @@ fun SwipeScreen(
     onNextDeck: (DeckId) -> Unit = {},
     returning: ReturningCard? = null,
     onReturnShown: () -> Unit = {},
+    recap: SessionRecap? = null,
+    anotherRound: Int? = null,
+    onAnotherRound: () -> Unit = {},
+    celebrate: Boolean = false,
+    onCelebrated: () -> Unit = {},
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -406,6 +426,11 @@ fun SwipeScreen(
                     onRestartSession,
                     nextDeck,
                     onNextDeck,
+                    recap,
+                    anotherRound,
+                    onAnotherRound,
+                    celebrate,
+                    onCelebrated,
                     // Leaves room for the Undo button under it.
                     Modifier.padding(bottom = if (state.canUndo) SwipeOverlayLayout.TOUCH_TARGET_DP.dp + Spacing.s else 0.dp),
                 )
@@ -585,6 +610,11 @@ private fun DeckFinished(
     onRestartSession: () -> Unit,
     nextDeck: DeckEntry?,
     onNextDeck: (DeckId) -> Unit,
+    recap: SessionRecap?,
+    anotherRound: Int?,
+    onAnotherRound: () -> Unit,
+    celebrate: Boolean,
+    onCelebrated: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val format = NumberFormat.getIntegerInstance()
@@ -592,7 +622,11 @@ private fun DeckFinished(
     // Most useful first; the first one is the filled button.
     val actions: List<Pair<String, () -> Unit>> = buildList {
         if (state.staged.itemCount > 0) add(stringResource(R.string.review_cta, formatSize(state.staged.totalBytes)) to onReview)
-        if (nextDeck != null) {
+        if (state.deckId == DeckId.Round) {
+            if (anotherRound != null) {
+                add(pluralStringResource(R.plurals.swipe_another_round, anotherRound, format.format(anotherRound)) to onAnotherRound)
+            }
+        } else if (nextDeck != null) {
             val left = pluralStringResource(R.plurals.swipe_remaining, nextDeck.undecidedCount, format.format(nextDeck.undecidedCount))
             add(stringResource(R.string.swipe_next_deck, deckTitle(nextDeck.id, nextDeck.label), left) to { onNextDeck(nextDeck.id) })
         }
@@ -600,18 +634,49 @@ private fun DeckFinished(
             add(pluralStringResource(R.plurals.swipe_bring_back_skipped, state.skippedCount, format.format(state.skippedCount)) to onRestartSession)
         }
     }
-    EmptyState(
-        title = stringResource(if (empty) R.string.swipe_empty_title else R.string.swipe_done_title),
-        body = stringResource(if (empty) R.string.swipe_empty_body else R.string.swipe_done_body),
-        icon = if (empty) R.drawable.ic_info else R.drawable.ic_check_circle,
-        actionLabel = actions.getOrNull(0)?.first,
-        onAction = actions.getOrNull(0)?.second,
-        secondaryLabel = actions.getOrNull(1)?.first,
-        onSecondary = actions.getOrNull(1)?.second,
-        tertiaryLabel = actions.getOrNull(2)?.first,
-        onTertiary = actions.getOrNull(2)?.second,
-        modifier = modifier,
-    )
+    val summary = recap?.takeIf { it.sorted > 0 }
+    Box(Modifier.fillMaxSize()) {
+        EmptyState(
+            title = stringResource(if (empty) R.string.swipe_empty_title else R.string.swipe_done_title),
+            body = when {
+                empty -> stringResource(R.string.swipe_empty_body)
+                summary != null && summary.listed > 0 -> stringResource(R.string.swipe_recap_ready, formatSize(summary.listedBytes))
+                else -> stringResource(R.string.swipe_done_body)
+            },
+            extra = summary?.let { { RecapFigures(it) } },
+            icon = if (empty) R.drawable.ic_info else R.drawable.ic_check_circle,
+            actionLabel = actions.getOrNull(0)?.first,
+            onAction = actions.getOrNull(0)?.second,
+            secondaryLabel = actions.getOrNull(1)?.first,
+            onSecondary = actions.getOrNull(1)?.second,
+            tertiaryLabel = actions.getOrNull(2)?.first,
+            onTertiary = actions.getOrNull(2)?.second,
+            modifier = modifier,
+        )
+        if (celebrate) Confetti(onFinished = onCelebrated, modifier = Modifier.matchParentSize())
+    }
+}
+
+/** "12 sorted, 8 kept, 4 to delete" as figures that wrap when the text is large. */
+@Composable
+private fun RecapFigures(recap: SessionRecap) {
+    val format = NumberFormat.getIntegerInstance()
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xl, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(Spacing.s),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        listOf(
+            recap.sorted to R.string.swipe_recap_sorted,
+            recap.kept to R.string.swipe_recap_kept,
+            recap.listed to R.string.swipe_recap_listed,
+        ).forEach { (count, label) ->
+            Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(format.format(count), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+                Text(stringResource(label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
 }
 
 /** Where a card that left this way starts from when undo brings it back; the centre for null. */

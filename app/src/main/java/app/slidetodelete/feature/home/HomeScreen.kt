@@ -55,6 +55,7 @@ import app.slidetodelete.data.media.MediaBreakdown
 import app.slidetodelete.data.media.TypeSummary
 import app.slidetodelete.data.quickwin.QuickWinOffer
 import app.slidetodelete.feature.quickwin.QuickWinCard
+import app.slidetodelete.feature.swipe.OnThisDayCard
 import app.slidetodelete.data.storage.DeviceStorage
 import app.slidetodelete.navigation.AppRoute
 import app.slidetodelete.ui.access.rememberAccessRequester
@@ -193,6 +194,11 @@ fun HomeScreen(
                     onStart = { onNavigate(AppRoute.Swipe) },
                     modifier = Modifier.animateItem(),
                 )
+            }
+            state.onThisDay?.let { today ->
+                item(key = "on_this_day") {
+                    OnThisDayCard(today, onClick = { onNavigate(AppRoute.SwipeDeck(today.id.key)) }, Modifier.animateItem())
+                }
             }
             item(key = "goal") {
                 val goal = state.goal
