@@ -46,6 +46,8 @@ public struct SwipeStore: Sendable {
 
     public init(_ database: AppDatabase) { self.database = database }
 
+    func reader<T: Sendable>(_ read: @escaping @Sendable (Database) throws -> T) async throws -> T { try await database.writer.read(read) }
+
     // MARK: Decks
 
     public func session(for deck: DeckID, now: Date = .now, calendar: Calendar = .decks) async throws -> SwipeSession {

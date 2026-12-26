@@ -13,6 +13,8 @@ final class AppModel {
     let shrinker: Shrinker
     let copier = DriveCopier()
     let preferences = Preferences()
+    let reminders = Reminders()
+    let widgets: WidgetFeed
 
     private(set) var access = PhotoLibrary.access
     private(set) var summary = LibrarySummary()
@@ -30,6 +32,7 @@ final class AppModel {
             guard isDeckOpen != oldValue else { return }
             if isDeckOpen { [shelfTask, smartTask].forEach { $0?.cancel() } } else {
                 observeLists()
+                widgets.changed()
                 // Not while swiping, so undo can still take it back.
                 Task { await shrinker.takeSwiped(preferences.shrinkSettings) }
             }
@@ -54,6 +57,7 @@ final class AppModel {
         browse = BrowseStore(database)
         smartStore = SmartStore(database)
         shrinker = Shrinker(store: ShrinkStore(database), library: library)
+        widgets = WidgetFeed(swipes: swipes, stats: stats)
     }
 
     static func live() -> AppModel {
@@ -84,7 +88,12 @@ final class AppModel {
     func start() async {
         access = PhotoLibrary.access
         guard canUseLibrary else { return }
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-seedStats") { await seedStats() }
+        #endif
         observe()
+        BackgroundRefresh.schedule()
+        await reminders.refresh()
         // "On this day" moves on at midnight.
         if !isDeckOpen, !Calendar.current.isDateInToday(shelfDay) { observeLists() }
         if sync == nil {
@@ -102,11 +111,19 @@ final class AppModel {
         await shrinker.runNightly(olderThan: Calendar.decks.date(byAdding: .year, value: -1, to: .now) ?? .distantPast)
     }
 
+    /// A short look from iOS's own schedule.
+    func runRefresh() async {
+        await reminders.checkStorage()
+        await reminders.refresh()
+        if canUseLibrary { await widgets.update() }
+    }
+
     func syncNow() async { await sync?.sync() }
 
     private func didSync() {
         hasSynced = true
         libraryVersion += 1
+        if !isDeckOpen { widgets.changed() }
         if analyzer == nil { analyzer = LibraryAnalyzer(store: smartStore) { [weak self] in await self?.didReport($0) } }
         Task(priority: .utility) { [analyzer] in await analyzer?.run() }
     }
@@ -123,7 +140,7 @@ final class AppModel {
             do { for try await value in swipes.stagedTotals() { staged = value } } catch { print("Totals stopped: \(error)") }
         }
         Task {
-            do { for try await value in stats.progress() { progress = value } } catch { print("Progress stopped: \(error)") }
+            do { for try await value in stats.progress() { progress = value; widgets.changed() } } catch { print("Progress stopped: \(error)") }
         }
         observeLists()
     }
@@ -147,6 +164,19 @@ final class AppModel {
         }
     }
 }
+
+#if DEBUG
+extension AppModel {
+    /// A made-up history, for screenshots and tests.
+    private func seedStats() async {
+        guard (try? await stats.currentProgress().lifetimeItems) == 0 else { return }
+        let parts: [(Int, Int64, CleanupSource)] = [(75, 900, .swiping), (61, 1400, .cleanup), (54, 300, .swiping), (40, 2600, .shrinking), (33, 700, .browsing), (19, 1900, .swiping), (12, 850, .cleanup), (3, 1200, .swiping)]
+        for (days, megabytes, source) in parts {
+            try? await stats.recordCleanup(itemCount: Int(megabytes) / 9, bytes: megabytes * 1_000_000, source: source, at: .now.addingTimeInterval(-Double(days) * 86400))
+        }
+    }
+}
+#endif
 
 /// Settings kept on this device.
 @Observable

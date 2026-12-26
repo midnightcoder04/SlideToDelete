@@ -171,9 +171,7 @@ final class Shrinker {
 
     // MARK: One item
 
-    nonisolated static var freeBytes: Int64 {
-        (try? URL.homeDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage).flatMap(\.self) ?? 0
-    }
+    nonisolated static var freeBytes: Int64 { DeviceStorage.read()?.free ?? 0 }
 
     nonisolated private static var folder: URL { URL.temporaryDirectory.appending(path: "shrink", directoryHint: .isDirectory) }
 

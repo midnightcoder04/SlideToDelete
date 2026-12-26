@@ -78,7 +78,7 @@ struct ResultView: View {
     private func stage(_ items: [SmartItem]) {
         let ids = items.map(\.id).filter(picked.contains)
         picked = []
-        Task { _ = try? await model.browse.stage(ids) }
+        Task { _ = try? await model.browse.stage(ids, source: .cleanup) }
     }
 
     private func swipe(_ items: [SmartItem]) {

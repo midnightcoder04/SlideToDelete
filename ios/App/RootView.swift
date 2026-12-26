@@ -1,3 +1,4 @@
+import SlideCore
 import SwiftUI
 
 struct RootView: View {
@@ -21,6 +22,12 @@ enum AppTab: Hashable { case home, swipe, browse, tools }
 struct MainTabs: View {
     @Environment(AppModel.self) private var model
     @State private var tab = AppTab.home
+    @State private var deck: OpenDeck?
+    @State private var isCleaningUp = false
+    @State private var nothingLeft = false
+    /// Goes up to close everything that covers the tabs.
+    @State private var resets = 0
+    @Namespace private var zoom
 
     var body: some View {
         @Bindable var model = model
@@ -46,9 +53,52 @@ struct MainTabs: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("reviewPill")
         }
+        .id(resets)
         .sheet(isPresented: $model.isReviewing) { ReviewView() }
+        .sheet(isPresented: $isCleaningUp) {
+            NavigationStack {
+                CleanupView().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { isCleaningUp = false } } }
+            }
+        }
+        .swipeCover($deck, in: zoom, app: model)
+        .alert("Everything is sorted", isPresented: $nothingLeft) {}
+        .task(id: Router.shared.route) { await follow() }
         #if DEBUG
         .onAppear { if FrameProbe.isAsked { tab = .swipe } }
+        .task {
+            // "-openLater <link>": as if a widget was tapped while something else is open.
+            guard let link = UserDefaults.standard.string(forKey: "openLater").flatMap(URL.init) else { return }
+            try? await Task.sleep(for: .seconds(9))
+            Router.shared.route = Route(url: link)
+        }
         #endif
+    }
+
+    /// Opens what a widget, Siri or a reminder asked for.
+    private func follow() async {
+        guard let route = Router.shared.route else { return }
+        if isCovered {
+            deck = nil
+            model.isReviewing = false
+            isCleaningUp = false
+            try? await Task.sleep(for: .milliseconds(50))
+            resets += 1
+            for _ in 0..<60 where isCovered { try? await Task.sleep(for: .milliseconds(50)) }
+        }
+        guard !Task.isCancelled else { return }
+        switch route {
+        case .home: tab = .home
+        case .review: model.isReviewing = true
+        case .cleanup: isCleaningUp = true
+        case .deck(let key): if let id = DeckID(key: key) { deck = OpenDeck(DeckEntry(id: id, itemCount: 0, undecidedCount: 0)) }
+        case .round:
+            let count = (try? await model.swipes.startRound(size: model.preferences.roundSize)) ?? 0
+            if count > 0 { deck = OpenDeck(DeckEntry(id: .round, itemCount: count, undecidedCount: count)) } else { nothingLeft = true }
+        }
+        Router.shared.route = nil
+    }
+
+    private var isCovered: Bool {
+        UIApplication.shared.connectedScenes.contains { ($0 as? UIWindowScene)?.keyWindow?.rootViewController?.presentedViewController != nil }
     }
 }

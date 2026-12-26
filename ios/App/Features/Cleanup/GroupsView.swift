@@ -128,7 +128,7 @@ struct GroupsView: View {
     private func stage(_ groups: [Group]) {
         let ids = groups.flatMap(\.items).map(\.id).filter(picked.contains)
         picked = []
-        Task { _ = try? await model.browse.stage(ids) }
+        Task { _ = try? await model.browse.stage(ids, source: .cleanup) }
     }
 }
 

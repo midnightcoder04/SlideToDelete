@@ -1,3 +1,4 @@
+import AppIntents
 import SlideCore
 import SwiftUI
 
@@ -43,6 +44,17 @@ struct ToolsView: View {
                 }
                 Section {
                     NavigationLink { ProtectionView() } label: { Label("Protected favourites and albums", systemImage: "lock") }
+                    NavigationLink { RemindersView() } label: { Label("Reminders", systemImage: "bell") }
+                        .accessibilityIdentifier("reminders")
+                    NavigationLink { StatsView() } label: { Label("Stats", systemImage: "chart.bar") }
+                        .accessibilityIdentifier("stats")
+                }
+                Section {
+                    ShortcutsLink().shortcutsLinkStyle(.automatic)
+                } header: {
+                    Text("Widgets, Siri and Control Center")
+                } footer: {
+                    Text("Hold your Home Screen to add a widget: On this day, your goal, or free space. The quick round button is in Control Center's gallery. You can also say \u{201C}Start a round in SlideToDelete\u{201D}.")
                 }
             }
             .navigationTitle("Tools")

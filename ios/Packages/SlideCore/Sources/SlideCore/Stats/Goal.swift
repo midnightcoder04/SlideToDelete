@@ -52,11 +52,13 @@ public struct StatsStore: Sendable {
 
     public init(_ database: AppDatabase) { self.database = database }
 
-    public func recordCleanup(itemCount: Int, bytes: Int64, at date: Date = .now) async throws {
+    public func recordCleanup(itemCount: Int, bytes: Int64, source: CleanupSource = .swiping, at date: Date = .now) async throws {
         try await database.writer.write { db in
-            try db.execute(sql: "INSERT INTO cleanup_event (at_millis, item_count, bytes) VALUES (?, ?, ?)", arguments: [date.millis, itemCount, bytes])
+            try db.execute(sql: "INSERT INTO cleanup_event (at_millis, item_count, bytes, source) VALUES (?, ?, ?, ?)", arguments: [date.millis, itemCount, bytes, source.rawValue])
         }
     }
+
+    func reader<T: Sendable>(_ read: @escaping @Sendable (Database) throws -> T) async throws -> T { try await database.writer.read(read) }
 
     public func progress() -> AsyncValueObservation<CleanupProgress> {
         ValueObservation.tracking { try Self.fetch($0) }.removeDuplicates().values(in: database.writer)

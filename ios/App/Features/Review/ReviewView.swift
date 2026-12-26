@@ -177,6 +177,7 @@ struct ReviewView: View {
                     guard !targets.isEmpty else { return }
                 }
             }
+            let origins = try await model.stats.origins(of: targets.map(\.id))
             switch try await PhotoLibrary.delete(targets.map(\.assetID)) {
             case .cancelled: break // everything stays on the list
             case .deleted(let ids):
@@ -184,7 +185,7 @@ struct ReviewView: View {
                 let removed = targets.filter { gone.contains($0.assetID) }
                 let bytes = removed.compactMap(\.sizeBytes).reduce(0, +)
                 try await model.library.remove(assetIDs: ids)
-                try await model.stats.recordCleanup(itemCount: removed.count, bytes: bytes)
+                try await model.stats.recordCleanup(of: removed, origins: origins)
                 finished = Finished(count: removed.count, bytes: bytes, unknownSizes: removed.contains { $0.sizeBytes == nil }, left: targets.count - removed.count)
             }
         } catch {

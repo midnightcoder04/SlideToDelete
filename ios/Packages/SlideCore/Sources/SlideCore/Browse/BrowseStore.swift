@@ -101,8 +101,8 @@ public struct BrowseStore: Sendable {
     // MARK: Decisions on many items
 
     /// Puts items on the delete list. Protected ones are refused by the database and counted.
-    public func stage(_ ids: [Int64], at date: Date = .now) async throws -> BulkChange {
-        try await change(ids, to: .staged, at: date)
+    public func stage(_ ids: [Int64], source: CleanupSource = .browsing, at date: Date = .now) async throws -> BulkChange {
+        try await change(ids, to: .staged, at: date, key: source.deckKey)
     }
 
     public func keep(_ ids: [Int64], at date: Date = .now) async throws -> BulkChange {
@@ -120,7 +120,7 @@ public struct BrowseStore: Sendable {
         }
     }
 
-    private func change(_ ids: [Int64], to state: BulkChange.State, at date: Date) async throws -> BulkChange {
+    private func change(_ ids: [Int64], to state: BulkChange.State, at date: Date, key: String = CleanupSource.browsing.deckKey) async throws -> BulkChange {
         try await database.writer.write { db in
             var before: [Int64: BulkChange.State] = [:]
             var changed: [Int64] = []
@@ -129,7 +129,7 @@ public struct BrowseStore: Sendable {
                 guard try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM media_item WHERE id = ?)", arguments: [id]) == true else { continue }
                 let old = try Self.state(id, db)
                 if old == state { continue }
-                try Self.set(id, state, date, db)
+                try Self.set(id, state, date, db, key: key)
                 if try Self.state(id, db) == state {
                     before[id] = old
                     changed.append(id)
@@ -148,13 +148,13 @@ public struct BrowseStore: Sendable {
         return .undecided
     }
 
-    private static func set(_ id: Int64, _ state: BulkChange.State, _ date: Date, _ db: Database) throws {
+    private static func set(_ id: Int64, _ state: BulkChange.State, _ date: Date, _ db: Database, key: String = CleanupSource.browsing.deckKey) throws {
         try db.execute(sql: "DELETE FROM staged_deletion WHERE media_id = ?", arguments: [id])
         try db.execute(sql: "DELETE FROM keep_decision WHERE media_id = ?", arguments: [id])
         switch state {
         case .undecided: break
         case .kept: try db.execute(sql: "INSERT INTO keep_decision VALUES (?, ?, 'browse')", arguments: [id, date.millis])
-        case .staged: try db.execute(sql: "INSERT INTO staged_deletion VALUES (?, ?, 'browse')", arguments: [id, date.millis])
+        case .staged: try db.execute(sql: "INSERT INTO staged_deletion VALUES (?, ?, ?)", arguments: [id, date.millis, key])
         }
     }
 

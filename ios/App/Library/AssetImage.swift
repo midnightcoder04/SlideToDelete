@@ -61,8 +61,8 @@ nonisolated enum ImageLoader {
         }
     }
 
-    /// About 512 pixels, for looking at rather than showing. Falls back to the preview when the photo is only in iCloud.
-    static func small(_ assetID: String) async -> CGImage? {
+    /// About `pixels` on the long side, for the analysis and for widgets. Falls back to the preview when the photo is only in iCloud.
+    static func small(_ assetID: String, pixels: CGFloat = 512) async -> CGImage? {
         for mode in [PHImageRequestOptionsDeliveryMode.highQualityFormat, .fastFormat] {
             let image: UIImage? = await withCheckedContinuation { continuation in
                 queue.async {
@@ -72,7 +72,7 @@ nonisolated enum ImageLoader {
                     options.deliveryMode = mode
                     options.resizeMode = .fast
                     options.isNetworkAccessAllowed = false
-                    PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: 512, height: 512), contentMode: .aspectFit, options: options) { image, _ in
+                    PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: pixels, height: pixels), contentMode: .aspectFit, options: options) { image, _ in
                         continuation.resume(returning: image)
                     }
                 }

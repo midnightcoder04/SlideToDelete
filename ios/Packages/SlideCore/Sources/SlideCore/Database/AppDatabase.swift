@@ -103,7 +103,7 @@ public struct AppDatabase: Sendable {
                 CREATE TABLE custom_deck (deck_key TEXT PRIMARY KEY, name TEXT, spec TEXT NOT NULL);
                 CREATE TABLE protected_album (album_id INTEGER PRIMARY KEY REFERENCES album(id) ON DELETE CASCADE);
                 CREATE TABLE setting (name TEXT PRIMARY KEY, value);
-                CREATE TABLE cleanup_event (id INTEGER PRIMARY KEY AUTOINCREMENT, at_millis INTEGER NOT NULL, item_count INTEGER NOT NULL, bytes INTEGER NOT NULL);
+                CREATE TABLE cleanup_event (id INTEGER PRIMARY KEY AUTOINCREMENT, at_millis INTEGER NOT NULL, item_count INTEGER NOT NULL, bytes INTEGER NOT NULL, source TEXT NOT NULL);
                 """)
             // Whatever code writes here, SQLite itself refuses to list a protected item for deletion.
             try db.execute(sql: """

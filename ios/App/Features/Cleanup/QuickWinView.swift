@@ -55,7 +55,7 @@ struct QuickWinView: View {
     private func finish(_ items: [SmartItem]) {
         preferences.quickWinDone = true
         Task {
-            _ = try? await model.browse.stage(items.map(\.id))
+            _ = try? await model.browse.stage(items.map(\.id), source: .cleanup)
             dismiss()
             model.isReviewing = true
         }

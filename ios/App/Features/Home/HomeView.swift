@@ -5,7 +5,7 @@ import SwiftUI
 struct HomeView: View {
     @Binding var tab: AppTab
     @Environment(AppModel.self) private var model
-    @State private var storage: (free: Int64, total: Int64)?
+    @State private var storage: DeviceStorage?
     @State private var open: OpenDeck?
     @Namespace private var zoom
 
@@ -31,7 +31,7 @@ struct HomeView: View {
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("SlideToDelete")
-            .task(id: model.libraryVersion) { storage = Self.readStorage() }
+            .task(id: model.libraryVersion) { storage = .read() }
         }
         .swipeCover($open, in: zoom, app: model)
     }
@@ -51,8 +51,8 @@ struct HomeView: View {
     }
 
     @ViewBuilder private var storageCard: some View {
-        if let storage, storage.total > 0 {
-            let used = Double(storage.total - storage.free) / Double(storage.total)
+        if let storage {
+            let used = storage.usedFraction
             Card {
                 HStack(spacing: 18) {
                     ZStack {
@@ -96,7 +96,16 @@ struct HomeView: View {
             }
             if model.progress.lifetimeItems > 0 {
                 Divider()
-                Text("Deleted with this app so far: \(model.progress.lifetimeItems) items, \(model.progress.lifetimeBytes.sizeText).").font(.subheadline).foregroundStyle(.secondary)
+                NavigationLink { StatsView() } label: {
+                    HStack {
+                        Label("\(model.progress.lifetimeBytes.sizeText) cleared so far", systemImage: "chart.bar.fill")
+                        Spacer()
+                        Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                    .font(.subheadline.weight(.medium)).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("homeStats")
             }
         }
     }
@@ -111,12 +120,6 @@ struct HomeView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(color.opacity(0.12), in: .rect(cornerRadius: 18))
         .accessibilityElement(children: .combine)
-    }
-
-    private static func readStorage() -> (Int64, Int64)? {
-        guard let values = try? URL.homeDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey]),
-              let free = values.volumeAvailableCapacityForImportantUsage, let total = values.volumeTotalCapacity else { return nil }
-        return (free, Int64(total))
     }
 }
 

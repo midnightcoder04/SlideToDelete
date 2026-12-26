@@ -1,17 +1,6 @@
 import SlideCore
 import SwiftUI
 
-extension Color {
-    init(hex: UInt32) {
-        self.init(.sRGB, red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255)
-    }
-}
-
-extension Color {
-    /// Behind white text. The accent colour itself is pale in dark mode, for text on black.
-    static let brandFill = Color(hex: 0x3A57D5)
-}
-
 /// How each action looks and reads. Colours match the Android app and stay the same in light and dark, because they
 /// are drawn on photos.
 extension SwipeAction {
@@ -161,10 +150,6 @@ extension DeckEntry {
         if itemCount == 0 { return "Empty" }
         return isFinished ? "All sorted" : "\(undecidedCount) left"
     }
-}
-
-extension Int64 {
-    var sizeText: String { formatted(.byteCount(style: .file, spellsOutZero: false)) }
 }
 
 extension MediaItem {

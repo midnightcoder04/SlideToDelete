@@ -92,7 +92,7 @@ struct CopyView: View {
                     let ids = copier.copied
                     copier.clear()
                     Task {
-                        _ = try? await model.browse.stage(ids)
+                        _ = try? await model.browse.stage(ids, source: .copied)
                         if only == nil { model.isReviewing = true } else { dismiss() }
                     }
                 }
