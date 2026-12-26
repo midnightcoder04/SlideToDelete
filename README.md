@@ -1,6 +1,6 @@
 # SlideToDelete
 
-An Android storage-cleanup app: swipe through photos and videos to delete or keep them, find duplicates and other
+A storage-cleanup app for Android, with an iPhone and iPad version in `ios/`: swipe through photos and videos to delete or keep them, find duplicates and other
 clutter, and shrink what you keep. Everything runs on the device. The app requests no network permission, has no
 ads, no account and no in-app purchases.
 
@@ -23,6 +23,13 @@ Kotlin, Jetpack Compose, Material 3. Android 11 (API 30) and later.
 - **Protection:** favourites and albums you choose are never offered for cleanup.
 - **Also:** audio cleanup, unused apps, storage map, goals, stats with a shareable "space freed" card, home-screen
   widget, optional reminders.
+
+## iPhone and iPad
+
+`ios/` holds a native Swift app for iOS 27 and later with the same rules and its own design. `ios/Packages/SlideCore` has the
+rules, the database and the photo work; `ios/App` the screens; `ios/Widgets` the widgets. The only outside dependency is
+GRDB. Building, testing and releasing: [docs/appstore/release-guide.md](docs/appstore/release-guide.md). Privacy policy:
+[docs/appstore/privacy-policy.md](docs/appstore/privacy-policy.md).
 
 ## Flavors
 

@@ -16,3 +16,10 @@ keystore.properties
 
 # Working notes, not part of the project
 PLAN*.md
+
+# iOS
+xcuserdata/
+DerivedData/
+.build/
+.swiftpm/
+ios/Config/Local.xcconfig
