@@ -49,16 +49,7 @@ object SmartAnalysis {
         }.filter { it.removable().isNotEmpty() }
 
         val photos = live.filter { it.isPhoto }
-        val analysed = photos.filter { it.visualState == VisualState.DONE }
-        val similar = clusterer.cluster(
-            analysed.mapNotNull { r -> r.dhash?.let { PhotoSignature(r.media.id, it, r.media.toModel().effectiveDateMillis) } },
-        ).map { ids ->
-            val members = ids.map { item(byId.getValue(it)) }
-            val best = KeeperRules.chooseBest(
-                members.map { QualityCandidate(it.id, byId.getValue(it.id).sharpness, pixels(it)) },
-            )
-            SimilarGroup(ids.first(), members, best, ids.associateWith { byId.getValue(it).sharpness })
-        }
+        val similar = similarGroups(photos, clusterer)
 
         // Lists offer items for removal: kept and protected items never appear in them.
         val listable = live.filter { !it.isKept && !it.isProtected }
@@ -102,7 +93,7 @@ object SmartAnalysis {
 
         return SmartSnapshot(
             photoCount = photos.size,
-            photosAnalyzed = photos.count { it.visualState != null && it.visualState != VisualState.PENDING },
+            photosAnalyzed = photos.count(::isAnalysed),
             duplicates = duplicates,
             duplicatesUnverifiable = DuplicateEligibility.unverifiable(hashEntries).size,
             similar = similar,
@@ -117,6 +108,36 @@ object SmartAnalysis {
             motionUnsupported = live.count { !it.isProtected && it.motionState == MotionState.UNSUPPORTED },
             categories = categories,
             photosCategorised = photos.count { it.isCategorised },
+        )
+    }
+
+    /** Groups of near-identical photos among [photos] (not staged), each with its sharpest shot as the best. */
+    private fun similarGroups(photos: List<SmartRow>, clusterer: SimilarityClusterer): List<SimilarGroup> {
+        val byId = photos.filter { it.visualState == VisualState.DONE }.associateBy { it.media.id }
+        return clusterer.cluster(
+            byId.values.mapNotNull { r -> r.dhash?.let { PhotoSignature(r.media.id, it, r.media.toModel().effectiveDateMillis) } },
+        ).map { ids ->
+            val rows = ids.map(byId::getValue)
+            val members = rows.map { SmartItem(it.media.toModel(), it.isKept, it.isProtected) }
+            val best = KeeperRules.chooseBest(members.zip(rows) { m, r -> QualityCandidate(m.id, r.sharpness, pixels(m)) })
+            SimilarGroup(ids.first(), members, best, rows.associate { it.media.id to it.sharpness })
+        }
+    }
+
+    private fun isAnalysed(row: SmartRow) = row.visualState != null && row.visualState != VisualState.PENDING
+
+    /** Home's line about similar photos, from the rows of `SmartQueries.photoRows`: the same groups as the full snapshot. */
+    fun similarSummary(rows: List<SmartRow>, clusterer: SimilarityClusterer = SimilarityClusterer()): SimilarSummary {
+        val photos = rows.filter { it.isPhoto && !it.isStaged }
+        val groups = similarGroups(photos, clusterer).filter { it.allButBest().isNotEmpty() }
+        val extras = groups.flatMap { it.allButBest() }
+        return SimilarSummary(
+            groups = groups.size,
+            count = extras.size,
+            bytes = extras.sumOf { it.item.sizeBytes },
+            coverUri = groups.lastOrNull()?.let { g -> g.items.first { it.id == g.bestId }.item.uri },
+            complete = photos.all(::isAnalysed),
+            photoCount = photos.size,
         )
     }
 

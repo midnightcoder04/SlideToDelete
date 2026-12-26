@@ -57,6 +57,9 @@ import app.slidetodelete.data.quickwin.QuickWinOffer
 import app.slidetodelete.feature.quickwin.QuickWinCard
 import app.slidetodelete.feature.swipe.OnThisDayCard
 import app.slidetodelete.data.storage.DeviceStorage
+import app.slidetodelete.data.smart.SimilarSummary
+import app.slidetodelete.data.smart.SmartCard
+import app.slidetodelete.ui.components.CoverCard
 import app.slidetodelete.navigation.AppRoute
 import app.slidetodelete.ui.access.rememberAccessRequester
 import app.slidetodelete.ui.components.AccessPrompt
@@ -91,7 +94,7 @@ fun HomeRoute(
     val requestFullAccess = rememberAccessRequester(viewModel.mediaPermissions, viewModel::onPermissionResult)
 
     LifecycleResumeEffect(Unit) {
-        viewModel.refreshStorage()
+        viewModel.refresh()
         onPauseOrDispose { }
     }
 
@@ -200,6 +203,16 @@ fun HomeScreen(
                     OnThisDayCard(today, onClick = { onNavigate(AppRoute.SwipeDeck(today.id.key)) }, Modifier.animateItem())
                 }
             }
+            // Not while a new user is offered the quick win, unless there is something to show already.
+            state.similar?.takeIf { it.worthShowing && (it.count > 0 || quickWin !is QuickWinOffer.Show) }?.let { similar ->
+                item(key = "similar") {
+                    SimilarPhotosCard(
+                        similar,
+                        onClick = { onNavigate(AppRoute.SmartResult(SmartCard.SIMILAR.key, startAnalysis = !similar.complete)) },
+                        Modifier.animateItem(),
+                    )
+                }
+            }
             item(key = "goal") {
                 val goal = state.goal
                 Box(Modifier.animateItem()) {
@@ -229,6 +242,28 @@ fun HomeScreen(
             }
         }
     }
+}
+
+/** The way to the similar photos: how much clearing all but the best shots frees, or an invitation to look for them. */
+@Composable
+private fun SimilarPhotosCard(similar: SimilarSummary, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    CoverCard(
+        title = stringResource(R.string.home_similar_title),
+        body = if (similar.count > 0) {
+            pluralStringResource(
+                R.plurals.home_similar_found,
+                similar.count,
+                NumberFormat.getIntegerInstance().format(similar.count),
+                formatSize(similar.bytes),
+            )
+        } else {
+            stringResource(R.string.home_similar_look)
+        },
+        coverUri = similar.coverUri,
+        icon = R.drawable.ic_content_copy,
+        onClick = onClick,
+        modifier = modifier,
+    )
 }
 
 @Composable

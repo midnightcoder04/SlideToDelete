@@ -112,6 +112,14 @@
     </plurals>
     <!-- Opens a random unfinished month, folder or category -->
     <string name="deck_surprise">Surprise me</string>
+    <!-- Home card for similar photos -->
+    <string name="home_similar_title">Similar photos</string>
+    <!-- %1$s number of photos that are not the best of their group, %2$s their size -->
+    <plurals name="home_similar_found">
+        <item quantity="one">%1$s look-alike to clear · %2$s</item>
+        <item quantity="other">%1$s look-alikes to clear · %2$s</item>
+    </plurals>
+    <string name="home_similar_look">Find shots that look alike and keep only the best</string>
     <string name="deck_on_this_day">On this day</string>
     <plurals name="deck_on_this_day_body">
         <item quantity="one">%1$s item from earlier years</item>
@@ -155,7 +163,7 @@
     <string name="swipe_action_shrink">Shrink</string>
     <string name="swipe_action_none">Nothing</string>
     <string name="swipe_action_change_album">Change album</string>
-    <!-- Short labels under the round buttons -->
+    <!-- Short action labels (introduction) -->
     <string name="swipe_button_share">Share</string>
     <string name="swipe_button_favorite">Favourite</string>
     <string name="swipe_button_album">To album</string>
@@ -584,6 +592,7 @@
     <string name="smart_selected_summary">%1$s selected · %2$s</string>
     <string name="smart_nothing_selected">Select items first.</string>
     <string name="smart_empty_result">Nothing to clean up here right now.</string>
+    <string name="smart_empty_checking">Still checking your photos. What is found appears here.</string>
     <string name="smart_review_hint">Items on the delete list wait in Review; nothing is deleted until you confirm there.</string>
     <string name="smart_go_review">Review</string>
     <plurals name="smart_staged_done">
@@ -603,9 +612,15 @@
     <string name="smart_duplicates_hint">All copies but one are selected. Tap the bookmark on a copy to keep that one instead.</string>
     <!-- %1$s copies count ("3 items"), %2$s size of one copy -->
     <string name="smart_duplicate_group">%1$s · %2$s each</string>
-    <string name="smart_similar_hint">Nothing is selected. Pick shots yourself, or keep only the best of a group.</string>
-    <string name="smart_keep_best_all">Keep best only in every group</string>
-    <string name="smart_keep_best">Keep best only</string>
+    <string name="smart_similar_hint">The sharpest shot of each group is marked Best. Add the rest to the delete list in one go, or tap the shots you don\'t want.</string>
+    <!-- %1$s item count, %2$s size -->
+    <string name="smart_stage_all_similar">Add all but the best to the delete list (%1$s · %2$s)</string>
+    <string name="smart_select_all_but_best">Select all but the best to check them first</string>
+    <!-- Under one group of similar photos -->
+    <plurals name="smart_stage_others">
+        <item quantity="one">Add the other %1$s to the delete list</item>
+        <item quantity="other">Add the other %1$s to the delete list</item>
+    </plurals>
     <string name="smart_compare">Compare</string>
     <!-- %1$s item count -->
     <string name="smart_similar_group">%1$s</string>
@@ -1096,7 +1111,7 @@
     <string name="settings_swipe_reset_body">Left delete, right keep, up decide later, down share, small buttons on the card</string>
     <string name="settings_swipe_buttons">Buttons on the card</string>
     <string name="settings_swipe_buttons_small">Small</string>
-    <string name="settings_swipe_buttons_small_desc">A row of small buttons over the bottom of the photo, one per direction, plus Undo.</string>
+    <string name="settings_swipe_buttons_small_desc">A row of buttons over the bottom of the photo: Keep in the middle, the other directions and Undo around it.</string>
     <string name="settings_swipe_buttons_hidden">Hidden</string>
     <string name="settings_swipe_buttons_hidden_desc">Only Undo stays, so the photo shows almost uncovered. Swipe to decide. TalkBack still offers every action.</string>
     <string name="settings_swipe_sounds">Swipe sounds</string>

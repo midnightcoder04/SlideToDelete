@@ -16,7 +16,7 @@ class SwipeOverlayLayoutTest {
     @Test fun portraitPutsTheButtonsInABottomRow() {
         val spec = SwipeOverlayLayout.spec(SwipeButtons.SMALL, defaults, widthDp = 344f, heightDp = 600f)
         assertEquals(ControlsPlacement.BOTTOM_ROW, spec.placement)
-        assertEquals(defaults.assigned, spec.buttons)
+        assertEquals(defaults.assigned.toSet(), spec.buttons.toSet())
     }
 
     @Test fun landscapePutsThemInAColumnAtTheSide() {
@@ -55,6 +55,47 @@ class SwipeOverlayLayoutTest {
         val map = SwipeActionMap.of(SwipeDirection.RIGHT to SwipeAction.SHRINK, SwipeDirection.UP to SwipeAction.FAVORITE)
         val spec = SwipeOverlayLayout.spec(SwipeButtons.SMALL, map, 344f, 600f)
         assertEquals(listOf(SwipeDirection.UP to SwipeAction.FAVORITE, SwipeDirection.RIGHT to SwipeAction.SHRINK), spec.buttons)
+    }
+
+    private fun actions(map: SwipeActionMap) = SwipeOverlayLayout.order(map.assigned).map { it.second }
+
+    @Test fun keepIsTheMiddleOfTheFiveControls() {
+        // Undo, Delete, Keep, Later, Share.
+        assertEquals(listOf(SwipeAction.DELETE, SwipeAction.KEEP, SwipeAction.LATER, SwipeAction.SHARE), actions(defaults))
+        // On whichever direction it is, and still running that direction.
+        SwipeDirection.entries.forEach { direction ->
+            val map = defaults.assign(direction, SwipeAction.KEEP)
+            val order = SwipeOverlayLayout.order(map.assigned)
+            assertEquals(direction to SwipeAction.KEEP, order[1])
+            assertEquals(map.assigned.toSet(), order.toSet())
+        }
+    }
+
+    @Test fun keepStaysCentralWithFewerDirections() {
+        val three = defaults.assign(SwipeDirection.DOWN, null)
+        assertEquals(listOf(SwipeAction.DELETE, SwipeAction.KEEP, SwipeAction.LATER), actions(three))
+        val two = three.assign(SwipeDirection.UP, null)
+        assertEquals(listOf(SwipeAction.KEEP, SwipeAction.DELETE), actions(two)) // Undo, Keep, Delete
+        assertEquals(listOf(SwipeAction.KEEP), actions(two.assign(SwipeDirection.LEFT, null)))
+    }
+
+    @Test fun withoutKeepTheDirectionsKeepTheirOrder() {
+        val map = defaults.assign(SwipeDirection.RIGHT, SwipeAction.SHRINK)
+        assertEquals(map.assigned, SwipeOverlayLayout.order(map.assigned))
+        assertEquals(-1, SwipeOverlayLayout.spec(SwipeButtons.SMALL, map, 344f, 600f).keepIndex)
+        assertTrue(SwipeOverlayLayout.order(emptyList()).isEmpty())
+    }
+
+    @Test fun keepIsWiderWhereTheRowHasRoomAndNeverUnderATouchTarget() {
+        fun width(card: Float) = SwipeOverlayLayout.spec(SwipeButtons.SMALL, defaults, card, 600f).keepWidthDp
+        assertEquals(SwipeOverlayLayout.KEEP_WIDTH_DP, width(344f))
+        // A 320 dp screen: 304 dp of card. The whole row still fits.
+        assertTrue(width(304f) > SwipeOverlayLayout.TOUCH_TARGET_DP)
+        assertTrue(4 * (SwipeOverlayLayout.TOUCH_TARGET_DP + SwipeOverlayLayout.ROW_GAP_DP) + width(304f) + SwipeOverlayLayout.ROW_PADDING_DP <= 304f)
+        // Narrower still (split screen): the gaps go before the touch targets do.
+        val narrow = SwipeOverlayLayout.spec(SwipeButtons.SMALL, defaults, 262f, 600f)
+        assertTrue(narrow.keepWidthDp >= SwipeOverlayLayout.TOUCH_TARGET_DP)
+        assertEquals(0f, narrow.rowGapDp)
     }
 
     @Test fun albumChipOnlyWhenMoveToAnAlbumIsOnADirection() {

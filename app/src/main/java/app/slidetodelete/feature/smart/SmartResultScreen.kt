@@ -191,7 +191,8 @@ private fun SmartResultScreen(
                 if (state.isEmpty) {
                     header("empty") {
                         // Controls stay above (a filter can empty the list), so this is a message, not a full-screen state.
-                        CenteredMessage(stringResource(R.string.smart_empty_result), Modifier.padding(vertical = Spacing.xl))
+                        val checking = state.card.usesAnalysis && !state.analysisComplete
+                        CenteredMessage(stringResource(if (checking) R.string.smart_empty_checking else R.string.smart_empty_result), Modifier.padding(vertical = Spacing.xl))
                     }
                 }
                 when (state.card) {
@@ -301,9 +302,15 @@ private fun Controls(state: SmartResultUiState, vm: SmartResultViewModel) {
             }
             SmartCard.SIMILAR -> {
                 Hint(stringResource(R.string.smart_similar_hint))
-                if (state.similar.isNotEmpty()) {
-                    OutlinedButton(onClick = vm::keepBestOnlyEverywhere, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.smart_keep_best_all), textAlign = TextAlign.Center)
+                val extras = state.allSimilarExtras
+                if (extras.isNotEmpty()) {
+                    DestructiveButton(
+                        text = stringResource(R.string.smart_stage_all_similar, formatItemCount(extras.size), formatSize(extras.sumOf { it.item.sizeBytes })),
+                        onClick = { vm.stageAllButBest() },
+                        enabled = !state.busy,
+                    )
+                    OutlinedButton(onClick = vm::selectAllButBest, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.smart_select_all_but_best), textAlign = TextAlign.Center)
                     }
                 }
             }
@@ -522,7 +529,14 @@ private fun LazyGridScope.similarGroup(group: SimilarGroup, state: SmartResultUi
             SectionHeader(stringResource(R.string.smart_similar_group, formatItemCount(group.items.size)))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 TextButton(onClick = onCompare) { Text(stringResource(R.string.smart_compare)) }
-                TextButton(onClick = { vm.keepBestOnly(group) }, enabled = !state.busy) { Text(stringResource(R.string.smart_keep_best)) }
+                val others = group.allButBest().size
+                if (others > 0) {
+                    TextButton(
+                        onClick = { vm.stageAllButBest(group) },
+                        enabled = !state.busy,
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.appColors.destructive),
+                    ) { Text(pluralStringResource(R.plurals.smart_stage_others, others, NumberFormat.getIntegerInstance().format(others))) }
+                }
             }
         }
     }

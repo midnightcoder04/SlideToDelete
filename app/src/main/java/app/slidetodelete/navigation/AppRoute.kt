@@ -37,7 +37,7 @@ sealed interface AppRoute {
     @Serializable data object SmartCleanup : AppRoute
 
     /** Result view of one media card; [card] is a `SmartCard.key`, [category] a `PhotoCategory.key` for the category card. */
-    @Serializable data class SmartResult(val card: String, val category: String? = null) : AppRoute
+    @Serializable data class SmartResult(val card: String, val category: String? = null, val startAnalysis: Boolean = false) : AppRoute
 
     /** Result view of a non-media card (downloads, empty folders); [card] is a `SmartCard.key`. */
     @Serializable data class SmartFiles(val card: String) : AppRoute

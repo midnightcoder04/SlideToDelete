@@ -90,9 +90,11 @@ import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.request.transformations
+import app.slidetodelete.ui.components.Bounce
 import app.slidetodelete.ui.components.SoftBlur
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -147,6 +149,9 @@ class SwipeCardState(start: Offset = Offset.Zero) {
             zoomPan = fromPan * left
         }
     }
+
+    /** Pops the stamp when a drag reaches the distance that commits it. */
+    val armed = Bounce()
 
     /** Exactly in the middle, so it covers the cards behind it. */
     val atRest: Boolean get() = offsetX.value == 0f && offsetY.value == 0f
@@ -256,7 +261,14 @@ fun SwipeCardStack(
     LaunchedEffect(topState) {
         snapshotFlow { !topState.returning && topState.indicator.progress >= 1f }
             .distinctUntilChanged()
-            .collect { armed -> if (armed) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }
+            .collectLatest { armed ->
+                if (armed) {
+                    haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                    topState.armed.pop(STAMP_POP)
+                } else {
+                    topState.armed.reset()
+                }
+            }
     }
 
     /** Runs [direction]'s action on the top card: fly out and decide, or spring back and let the screen handle it. */
@@ -539,7 +551,7 @@ private fun BoxScope.SwipeFeedback(
                 .graphicsLayer {
                     val progress = state.indicator.progress
                     alpha = progress
-                    val s = STAMP_MIN_SCALE + (1f - STAMP_MIN_SCALE) * progress
+                    val s = (STAMP_MIN_SCALE + (1f - STAMP_MIN_SCALE) * progress) * state.armed.scale
                     scaleX = s
                     scaleY = s
                 },
@@ -717,5 +729,6 @@ private const val MAX_ROTATION_DEGREES = 15f
 private const val MIN_FLING_DP = 600
 private const val TINT_ALPHA = 0.28f
 private const val STAMP_MIN_SCALE = 0.7f
+private const val STAMP_POP = 1.16f
 private const val BACKDROP_PX = 96
 private val BackdropBlur = SoftBlur(dim = PHOTO_BACKDROP_DIM_ALPHA)

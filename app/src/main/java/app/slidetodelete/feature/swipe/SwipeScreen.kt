@@ -8,7 +8,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
@@ -94,6 +93,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import app.slidetodelete.ui.components.AppInsets
 import app.slidetodelete.ui.components.AppTopBar
+import app.slidetodelete.ui.components.Bounce
+import app.slidetodelete.ui.components.bounceScale
 import app.slidetodelete.ui.components.EmptyState
 import app.slidetodelete.ui.components.LoadingState
 import app.slidetodelete.ui.components.TopBarAction
@@ -241,10 +242,20 @@ fun SwipeScreen(
     // Counts decisions, to show Undo for a moment after each one in full screen; 0 hides it.
     var undoOffer by remember { mutableIntStateOf(0) }
     val haptics = LocalHapticFeedback.current
+    val pulses = remember { ActionPulses() }
     val undo = {
         undoOffer = 0
         haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
         onUndo()
+    }
+    // The delete list in the top bar reacts when something lands on it (not to the count it opens with).
+    val listBounce = remember { Bounce() }
+    var listedBefore by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(state.staged.itemCount, state.loading) {
+        if (state.loading) return@LaunchedEffect
+        val before = listedBefore
+        listedBefore = state.staged.itemCount
+        if (before != null && state.staged.itemCount > before) listBounce.pop() else listBounce.reset()
     }
 
     /**
@@ -253,6 +264,7 @@ fun SwipeScreen(
      */
     fun act(item: MediaItem, action: SwipeAction) {
         val block = blockOf(action, item, album)
+        if (block == null) pulses.fire(action)
         when {
             block != null -> onBlocked(action, block)
             action == SwipeAction.SHARE -> try {
@@ -332,7 +344,7 @@ fun SwipeScreen(
                     subtitle = if (state.deckId != null && !state.loading && !state.invalidDeck) progressLine(state) else null,
                     onBack = onBack,
                     actions = {
-                        if (state.staged.itemCount > 0) ReviewAction(state, onReview)
+                        if (state.staged.itemCount > 0) ReviewAction(state, listBounce, onReview)
                         if (state.deckId != null) {
                             Box {
                                 TopBarAction(R.drawable.ic_more_vert, stringResource(R.string.action_more), { menuOpen = true })
@@ -487,11 +499,15 @@ fun SwipeScreen(
                     canUndo = state.canUndo,
                     album = album,
                     onAct = ::act,
-                    onUndo = onUndo,
+                    onUndo = {
+                        pulses.fireUndo()
+                        onUndo()
+                    },
                     onChangeAlbum = { pickingAlbum = true },
                     onCovered = { covered = it },
                     soundOn = soundOn,
                     onSoundChange = onSoundChange,
+                    pulses = pulses,
                 )
             }
             if (fullScreen) {
@@ -581,9 +597,12 @@ private fun progressLine(state: SwipeUiState): String {
     return stringResource(R.string.swipe_progress_with_staged, remaining, staged)
 }
 
-/** The way to Review from the top bar while something is staged: the delete-list icon with the count on a badge. */
+/**
+ * The way to Review from the top bar while something is staged: the delete-list icon with the count on a badge. Both
+ * swell for a moment with [bounce] when the count goes up.
+ */
 @Composable
-private fun ReviewAction(state: SwipeUiState, onReview: () -> Unit) {
+private fun ReviewAction(state: SwipeUiState, bounce: Bounce, onReview: () -> Unit) {
     val format = NumberFormat.getIntegerInstance()
     val staged = pluralStringResource(
         R.plurals.swipe_staged_counter,
@@ -594,11 +613,15 @@ private fun ReviewAction(state: SwipeUiState, onReview: () -> Unit) {
     // The badge sits outside the button: an IconButton clips its content to a circle, which cut the count off at
     // large font sizes.
     BadgedBox(
-        badge = { Badge { Text(format.format(state.staged.itemCount), maxLines = 1) } },
+        badge = { Badge(Modifier.bounceScale(bounce, strength = 1.5f)) { Text(format.format(state.staged.itemCount), maxLines = 1) } },
         modifier = Modifier.padding(end = Spacing.s),
     ) {
         IconButton(onClick = onReview) {
-            Icon(painterResource(R.drawable.ic_delete), contentDescription = stringResource(R.string.swipe_review_staged, staged))
+            Icon(
+                painterResource(R.drawable.ic_delete),
+                contentDescription = stringResource(R.string.swipe_review_staged, staged),
+                modifier = Modifier.bounceScale(bounce),
+            )
         }
     }
 }
@@ -698,7 +721,7 @@ private fun FullScreenUndo(offer: Int, enabled: Boolean, onUndo: () -> Unit, onT
         }
     }
     AnimatedVisibility(offer > 0 && enabled, modifier, enter = fadeIn(), exit = fadeOut()) {
-        Surface(onClick = onUndo, shape = CircleShape, color = PhotoScrim.copy(alpha = 0.6f), contentColor = OnPhoto) {
+        Surface(onClick = onUndo, shape = MaterialTheme.shapes.medium, color = PhotoScrim.copy(alpha = 0.6f), contentColor = OnPhoto) {
             Row(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m), verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(R.drawable.ic_undo), contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(Spacing.s))

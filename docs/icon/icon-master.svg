@@ -1,0 +1,21 @@
+<!-- SlideToDelete icon master. Canvas: Android's 108-unit adaptive icon; the mark fits the 66-unit safe circle.
+     Square icons (Play, iOS) use the middle 72 units: viewBox="18 18 72 72". Groups: background, mark
+     (card-delete, card-keep, card-photo). Original artwork. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <defs>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="18" y1="18" x2="90" y2="90">
+      <stop offset="0" stop-color="#3F5EE0"/><stop offset="1" stop-color="#1D2C8C"/>
+    </linearGradient>
+  </defs>
+  <g id="background"><rect width="108" height="108" fill="url(#bg)"/></g>
+  <g id="mark" transform="translate(54 54) scale(1.074) translate(-48.659 -54.32)">
+    <g id="card-delete" transform="rotate(-30 54 80)"><path fill="#E53935" d="M45,35h18a5,5 0,0 1,5 5v23a5,5 0,0 1,-5 5h-18a5,5 0,0 1,-5 -5v-23a5,5 0,0 1,5 -5z"/></g>
+    <g id="card-keep" transform="rotate(12 54 80)"><path fill="#2E9D4F" d="M45,35h18a5,5 0,0 1,5 5v23a5,5 0,0 1,-5 5h-18a5,5 0,0 1,-5 -5v-23a5,5 0,0 1,5 -5z"/></g>
+    <g id="card-photo" transform="rotate(-9 54 80)">
+      <path id="card-gap" fill="#2538A4" d="M44,32h20a6.5,6.5 0,0 1,6.5 6.5v31a6.5,6.5 0,0 1,-6.5 6.5h-20a6.5,6.5 0,0 1,-6.5 -6.5v-31a6.5,6.5 0,0 1,6.5 -6.5z"/>
+      <path id="card-paper" fill="#FFFFFF" d="M44,33.5h20a5,5 0,0 1,5 5v31a5,5 0,0 1,-5 5h-20a5,5 0,0 1,-5 -5v-31a5,5 0,0 1,5 -5z"/>
+      <path id="photo-sun" fill="#3A57D5" d="M55.9,44.98a3.5,3.5 0,1 0,7 0a3.5,3.5 0,1 0,-7 0z"/>
+      <path id="photo-hills" fill="#3A57D5" stroke="#3A57D5" stroke-width="1.8" stroke-linejoin="round" d="M43.5,67.12L51,52.36L56.1,60.765L59.4,56.05L64.5,67.12z"/>
+    </g>
+  </g>
+</svg>

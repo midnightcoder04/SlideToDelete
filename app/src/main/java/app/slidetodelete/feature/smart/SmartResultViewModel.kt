@@ -15,6 +15,7 @@ import app.slidetodelete.data.categories.CategoryRegistry
 import app.slidetodelete.data.categories.CategoryThreshold
 import app.slidetodelete.data.categories.PhotoCategory
 import app.slidetodelete.data.compress.CompressionRepository
+import app.slidetodelete.data.prefs.UserPreferencesRepository
 import app.slidetodelete.data.smart.AgePreset
 import app.slidetodelete.data.smart.ChatApp
 import app.slidetodelete.data.smart.ChatDirection
@@ -114,6 +115,9 @@ data class SmartResultUiState(
     val allDuplicateExtras: List<SmartItem>
         get() = duplicates.flatMap { g -> g.removable(keepers[g.hash] ?: g.defaultKeeperId) }
 
+    /** What "all but the best" of every similar group would stage. */
+    val allSimilarExtras: List<SmartItem> get() = similar.flatMap { it.allButBest() }
+
     val analysisComplete: Boolean get() = photosAnalyzed >= photoCount
 }
 
@@ -125,6 +129,7 @@ class SmartResultViewModel @Inject constructor(
     private val compression: CompressionRepository,
     private val moves: app.slidetodelete.data.move.MoveRepository,
     scheduler: MediaAnalysisScheduler,
+    preferences: UserPreferencesRepository,
     private val clock: Clock,
 ) : ViewModel() {
 
@@ -171,6 +176,13 @@ class SmartResultViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SmartResultUiState(card))
 
     init {
+        if (route.startAnalysis) {
+            // Opened from outside the hub, which otherwise starts the analysis these results come from.
+            viewModelScope.launch {
+                preferences.setSmartAnalysisEnabled()
+                scheduler.requestNow()
+            }
+        }
         if (card == SmartCard.DUPLICATES) {
             // "Pre-select all but one per group": every newly found group adds its extra copies to the selection.
             repository.snapshot.filterNotNull().onEach { snapshot ->
@@ -201,10 +213,11 @@ class SmartResultViewModel @Inject constructor(
         selection.update { sel -> sel - group.items.map { it.id }.toSet() + group.removable(keeperId).map { it.id } }
     }
 
-    fun keepBestOnly(group: SimilarGroup) =
-        selection.update { sel -> sel - group.items.map { it.id }.toSet() + group.allButBest().map { it.id } }
-
-    fun keepBestOnlyEverywhere() = uiState.value.similar.forEach(::keepBestOnly)
+    /** Selects everything but the best of every similar group, to look through before adding it to the delete list. */
+    fun selectAllButBest() = selection.update { sel ->
+        val groups = uiState.value.similar
+        sel - groups.flatMap { g -> g.items.map { it.id } }.toSet() + groups.flatMap { g -> g.allButBest().map { it.id } }
+    }
 
     // --- Parameters --------------------------------------------------------------------------------
 
@@ -242,8 +255,13 @@ class SmartResultViewModel @Inject constructor(
     }
 
     /** Stages every duplicate copy except each group's keeper (and anything the user kept). */
-    fun stageAllDuplicates() {
-        val ids = uiState.value.allDuplicateExtras.map { it.id }
+    fun stageAllDuplicates() = stageExtras(uiState.value.allDuplicateExtras)
+
+    /** Stages all but the best of [group], or of every similar group when null. Kept and protected photos stay. */
+    fun stageAllButBest(group: SimilarGroup? = null) = stageExtras(group?.allButBest() ?: uiState.value.allSimilarExtras)
+
+    private fun stageExtras(items: List<SmartItem>) {
+        val ids = items.map { it.id }
         if (ids.isEmpty() || busy.value) return
         launchAction {
             val outcome = repository.stage(ids, card)

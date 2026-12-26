@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withContext
 import java.time.Clock
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -46,6 +47,15 @@ class SmartCleanupRepository @Inject constructor(
             .mapLatest { rows -> SmartAnalysis.compute(rows) }
             .flowOn(Dispatchers.Default)
             .stateIn(scope, SharingStarted.WhileSubscribed(KEEP_ALIVE_MILLIS), null)
+    }
+
+    /**
+     * Similar photos in one figure for Home. Read once per call instead of observed like [snapshot], so nothing is
+     * recomputed for every swipe once the user has moved on.
+     */
+    suspend fun similarSummary(): SimilarSummary = withContext(Dispatchers.Default) {
+        val q = SmartQueries.photoRows()
+        SmartAnalysis.similarSummary(dao.smartRows(SimpleSQLiteQuery(q.sql, q.args.toTypedArray())))
     }
 
     /** Stores [ids] as the result set of [card] and returns its key for a `smartSet` filter. */

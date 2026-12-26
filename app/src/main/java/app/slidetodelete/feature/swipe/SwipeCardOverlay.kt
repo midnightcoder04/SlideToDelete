@@ -2,6 +2,8 @@ package app.slidetodelete.feature.swipe
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,11 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
@@ -27,9 +26,11 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberTooltipState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -47,11 +49,15 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import app.slidetodelete.R
 import app.slidetodelete.data.media.MediaItem
@@ -60,7 +66,10 @@ import app.slidetodelete.data.move.AlbumTarget
 import app.slidetodelete.data.swipe.ActionBlock
 import app.slidetodelete.data.swipe.SwipeAction
 import app.slidetodelete.data.swipe.SwipeDirection
+import app.slidetodelete.ui.components.Bounce
+import app.slidetodelete.ui.components.bounceScale
 import app.slidetodelete.ui.components.formatSize
+import app.slidetodelete.ui.components.rememberPressBounce
 import app.slidetodelete.ui.theme.OnPhoto
 import app.slidetodelete.ui.theme.PHOTO_SCRIM_ALPHA
 import app.slidetodelete.ui.theme.PhotoScrim
@@ -73,8 +82,9 @@ import java.util.Date
 
 /**
  * What floats over the swipe card (see [SwipeOverlayLayout]): the top card's file info, the album chip when "Move to an
- * album" is on a direction, Undo, and (unless hidden in Settings) one small button per direction in the action's
- * colour. Light on a dark scrim, so it reads on any photo in either theme. It does not move with the card; areas
+ * album" is on a direction, Undo, and (unless hidden in Settings) one rounded button per direction in the action's
+ * colour, with Keep as the larger one in the middle. A button's icon pops when its action has run, by tap or by swipe
+ * ([pulses]). Light on a dark scrim, so it reads on any photo in either theme. It does not move with the card; areas
  * without a button or chip pass drags and taps through to the card. [onCovered] gets the part of the card it covers.
  *
  * On a video a sound button ([soundOn], [onSoundChange]) follows the info.
@@ -95,6 +105,7 @@ fun SwipeCardOverlay(
     modifier: Modifier = Modifier,
     soundOn: Boolean = false,
     onSoundChange: (Boolean) -> Unit = {},
+    pulses: ActionPulses = remember { ActionPulses() },
 ) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
@@ -115,7 +126,7 @@ fun SwipeCardOverlay(
     }
 
     val undo = @Composable { onPhoto: Boolean ->
-        UndoButton(enabled = canUndo, onPhoto = onPhoto) {
+        UndoButton(enabled = canUndo, onPhoto = onPhoto, pop = rememberPulseBounce(pulses, null)) {
             haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
             onUndo()
         }
@@ -128,9 +139,11 @@ fun SwipeCardOverlay(
         return
     }
 
-    val directionButtons = @Composable {
-        spec.buttons.forEach { (direction, action) ->
-            DirectionButton(action, blockOf(action, top, album), album) { act(direction, action) }
+    val directionButtons = @Composable { buttons: List<Pair<SwipeDirection, SwipeAction>>, keepSize: DpSize ->
+        buttons.forEach { (direction, action) ->
+            key(direction) {
+                DirectionButton(action, blockOf(action, top, album), album, rememberPulseBounce(pulses, action), keepSize) { act(direction, action) }
+            }
         }
     }
     val info = @Composable { infoModifier: Modifier ->
@@ -170,22 +183,31 @@ fun SwipeCardOverlay(
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
                 info(Modifier.fillMaxWidth())
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.CenterHorizontally)) {
-                    undo(true)
-                    directionButtons()
+                val gap = spec.rowGapDp.dp
+                val keepAt = spec.keepIndex
+                val keepSize = DpSize(spec.keepWidthDp.dp, KEEP_ROW_HEIGHT)
+                if (keepAt < 0) {
+                    // No direction keeps: plain buttons side by side, none of them bigger.
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally)) {
+                        undo(true)
+                        directionButtons(spec.buttons, keepSize)
+                    }
+                } else {
+                    // Two sides of equal width, so Keep is in the middle of the card whatever the other directions do.
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(gap, Alignment.End)) {
+                            undo(true)
+                            directionButtons(spec.buttons.take(keepAt), keepSize)
+                        }
+                        directionButtons(spec.buttons.subList(keepAt, keepAt + 1), keepSize)
+                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(gap, Alignment.Start)) {
+                            directionButtons(spec.buttons.drop(keepAt + 1), keepSize)
+                        }
+                    }
                 }
             }
             ControlsPlacement.END_COLUMN -> {
                 val columnPx = with(density) { (SwipeOverlayLayout.TOUCH_TARGET_DP.dp + Spacing.s * 2).roundToPx() }
-                Column(
-                    Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(horizontal = Spacing.s)
-                        .background(PhotoScrim.copy(alpha = BUTTON_BACKDROP_ALPHA), CircleShape)
-                        .padding(vertical = Spacing.xs),
-                ) {
-                    directionButtons()
-                }
                 Row(
                     Modifier
                         .align(Alignment.BottomStart)
@@ -200,6 +222,16 @@ fun SwipeCardOverlay(
                     info(Modifier.weight(1f))
                     Spacer(Modifier.width(Spacing.xs))
                     undo(true)
+                }
+                // After the info line, whose gradient would otherwise darken the lower buttons.
+                Column(
+                    Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(horizontal = Spacing.s)
+                        .background(PhotoScrim.copy(alpha = BUTTON_BACKDROP_ALPHA), MaterialTheme.shapes.medium)
+                        .padding(vertical = Spacing.xs),
+                ) {
+                    directionButtons(spec.buttons, DpSize(TOUCH_TARGET, TOUCH_TARGET))
                 }
             }
             ControlsPlacement.UNDO_ONLY -> Row(
@@ -253,7 +285,7 @@ private fun AlbumChip(album: AlbumTarget?, onClick: () -> Unit) {
     Row(
         Modifier
             .minimumInteractiveComponentSize()
-            .clip(CircleShape)
+            .clip(MaterialTheme.shapes.small)
             .background(PhotoScrim.copy(alpha = BUTTON_BACKDROP_ALPHA))
             .clickable(onClickLabel = changeLabel, role = Role.Button, onClick = onClick)
             .padding(horizontal = Spacing.m, vertical = Spacing.xs),
@@ -274,10 +306,12 @@ private fun AlbumChip(album: AlbumTarget?, onClick: () -> Unit) {
 
 /**
  * One direction's button in the action's colour. A direction that cannot be used on this card ([block]) is drawn grey
- * and faded but still answers a tap, with the reason in a snackbar (as a swipe that way does).
+ * and faded but still answers a tap, with the reason in a snackbar (as a swipe that way does). Keep is the main button:
+ * it takes [keepSize] and a larger tick.
  */
 @Composable
-private fun DirectionButton(action: SwipeAction, block: ActionBlock?, album: AlbumTarget?, onClick: () -> Unit) {
+private fun DirectionButton(action: SwipeAction, block: ActionBlock?, album: AlbumTarget?, pop: Bounce, keepSize: DpSize, onClick: () -> Unit) {
+    val main = action == SwipeAction.KEEP
     val name = actionName(action, album)
     val label = if (block == null) name else stringResource(R.string.swipe_action_blocked_named, name, stringResource(block.shortLabel))
     OverlayButton(
@@ -287,12 +321,17 @@ private fun DirectionButton(action: SwipeAction, block: ActionBlock?, album: Alb
         content = if (block == null) OnPhoto else OnPhoto.copy(alpha = BLOCKED_ALPHA),
         enabled = true,
         onClick = onClick,
+        pop = pop,
+        size = if (main) keepSize else DpSize(TOUCH_TARGET, TOUCH_TARGET),
+        inset = if (main && keepSize.width > TOUCH_TARGET) 0.dp else BUTTON_INSET,
+        iconSize = if (main) KEEP_ICON_SIZE else ICON_SIZE,
+        shape = if (main) MaterialTheme.shapes.medium else MaterialTheme.shapes.small,
     )
 }
 
 /** Undo: frosted over a photo, theme colours over the deck-finished state. */
 @Composable
-private fun UndoButton(enabled: Boolean, onPhoto: Boolean, onClick: () -> Unit) {
+private fun UndoButton(enabled: Boolean, onPhoto: Boolean, pop: Bounce, onClick: () -> Unit) {
     OverlayButton(
         icon = R.drawable.ic_undo,
         label = stringResource(R.string.swipe_action_undo),
@@ -300,6 +339,7 @@ private fun UndoButton(enabled: Boolean, onPhoto: Boolean, onClick: () -> Unit) 
         content = if (onPhoto) OnPhoto else MaterialTheme.colorScheme.onSecondary,
         enabled = enabled,
         onClick = onClick,
+        pop = pop,
     )
 }
 
@@ -316,35 +356,62 @@ private fun SoundButton(on: Boolean, onClick: () -> Unit) {
     )
 }
 
-/** A 40 dp round icon button in a 48 dp slot (its touch target); a long press shows [label] as a tooltip. */
+/**
+ * An icon on a rounded rectangle. All of [size] (at least 48 dp each way) answers a tap; the visible shape is [inset]
+ * smaller on every side. It shrinks while pressed, and [pop] scales the icon; both only while drawing. A long press
+ * shows [label] as a tooltip.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OverlayButton(icon: Int, label: String, container: Color, content: Color, enabled: Boolean, onClick: () -> Unit) {
-    Box(Modifier.size(SwipeOverlayLayout.TOUCH_TARGET_DP.dp), contentAlignment = Alignment.Center) {
-        TooltipBox(
-            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
-            tooltip = { PlainTooltip { Text(label) } },
-            state = rememberTooltipState(),
+private fun OverlayButton(
+    icon: Int,
+    label: String,
+    container: Color,
+    content: Color,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    pop: Bounce? = null,
+    size: DpSize = DpSize(TOUCH_TARGET, TOUCH_TARGET),
+    inset: Dp = BUTTON_INSET,
+    iconSize: Dp = ICON_SIZE,
+    shape: Shape = MaterialTheme.shapes.small,
+) {
+    val source = remember { MutableInteractionSource() }
+    val press = rememberPressBounce(source)
+    val strength = if (enabled) 1f else DISABLED_ALPHA
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        tooltip = { PlainTooltip { Text(label) } },
+        state = rememberTooltipState(),
+    ) {
+        Box(
+            Modifier
+                .size(size)
+                // The press is shown on the visible shape below, not on the whole touch target.
+                .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = label }
+                .padding(inset)
+                .bounceScale(press)
+                .clip(shape)
+                .background(container.copy(alpha = container.alpha * strength))
+                .indication(source, ripple(color = content)),
+            contentAlignment = Alignment.Center,
         ) {
-            FilledIconButton(
-                onClick = onClick,
-                enabled = enabled,
-                modifier = Modifier.size(BUTTON_SIZE),
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = container,
-                    contentColor = content,
-                    disabledContainerColor = container.copy(alpha = container.alpha * DISABLED_ALPHA),
-                    disabledContentColor = content.copy(alpha = content.alpha * DISABLED_ALPHA),
-                ),
-            ) {
-                Icon(painterResource(icon), contentDescription = label, modifier = Modifier.size(ICON_SIZE))
-            }
+            Icon(
+                painterResource(icon),
+                contentDescription = null,
+                tint = content.copy(alpha = content.alpha * strength),
+                modifier = Modifier.size(iconSize).then(if (pop != null) Modifier.bounceScale(pop) else Modifier),
+            )
         }
     }
 }
 
-private val BUTTON_SIZE = 40.dp
-private val ICON_SIZE = 20.dp
+private val TOUCH_TARGET = SwipeOverlayLayout.TOUCH_TARGET_DP.dp
+private val BUTTON_INSET = 2.dp
+private val ICON_SIZE = 22.dp
+private val KEEP_ROW_HEIGHT = 54.dp
+private val KEEP_ICON_SIZE = 30.dp
 private const val BUTTON_BACKDROP_ALPHA = 0.45f
 private const val FROSTED_ALPHA = 0.22f
 private const val BLOCKED_ALPHA = 0.6f

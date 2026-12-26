@@ -125,6 +125,15 @@ data class SimilarGroup(val key: Long, val items: List<SmartItem>, val bestId: L
     fun allButBest(): List<SmartItem> = items.filter { it.id != bestId && !it.isSpared }
 }
 
+/**
+ * What Home says about similar photos: [count] shots besides the best of their group, taking [bytes]. [coverUri] is the
+ * best shot of the newest group. [complete]: every photo has been checked, so an empty result is final.
+ */
+data class SimilarSummary(val groups: Int, val count: Int, val bytes: Long, val coverUri: String?, val complete: Boolean, val photoCount: Int) {
+    /** There is something to clear, or photos left to check for it. */
+    val worthShowing: Boolean get() = photoCount > 0 && (count > 0 || !complete)
+}
+
 /** [detail] is the photo's sharpness where a ranking needs it as a second signal (dark photos), else null. */
 data class ScoredItem(val item: SmartItem, val score: Double, val detail: Double? = null)
 
