@@ -21,6 +21,7 @@ All notable changes to SlideToDelete. Versions follow `versionName` in `app/buil
 - App icon shortcuts for Continue swiping, Review and Trash. Tapping the current tab again scrolls to the top.
 - Plainer wording: "on the delete list" instead of "staged".
 - Fixed: short messages in Review, Trash and Moves disappeared before they could be read.
+- Edge-to-edge display no longer uses system bar calls deprecated in Android 15.
 
 ## 1.0.0
 

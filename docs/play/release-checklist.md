@@ -34,6 +34,8 @@ is for sideloading and is not intended for Play.
   `MANAGE_EXTERNAL_STORAGE`, no `QUERY_ALL_PACKAGES` and no `INTERNET`.
 - `unzip -p app-play-release.apk 'classes*.dex' | strings | grep -i -E 'MANAGE_EXTERNAL_STORAGE|MANAGE_APP_ALL_FILES'`
   finds nothing.
+- `androidx.activity.EdgeToEdge` is in the dex under its own name, and `dexdump -d` shows no call to
+  `Window.setStatusBarColor` or `setNavigationBarColor` (Play Console flags both; see `proguard-rules.pro`).
 - Play Console declarations filled from `permission-declarations.md`; Data safety from `data-safety.md`; privacy
   policy (`privacy-policy.md`, placeholders filled) published at a public URL.
 - targetSdk is 36 (compileSdk 37.2). Raise targetSdk only after testing the newer platform's behaviour changes.

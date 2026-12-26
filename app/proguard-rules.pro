@@ -38,3 +38,14 @@
 # looks up the wrapper and tensor classes and their fields by name. The package is small (about 30 classes), so it is
 # kept whole rather than relying on the library's @UsedByReflection annotations alone.
 -keep class org.tensorflow.lite.** { *; }
+
+# Edge-to-edge, for Play Console's release checks. Play looks for the enableEdgeToEdge() helper in the bundle, so it is
+# not renamed or inlined away. The library also calls two setters deprecated in Android 15: the calls are dropped, and
+# themes.xml gives Android 11 to 14 the same transparent bars.
+-keep class androidx.activity.EdgeToEdge {
+    public static void enable(...);
+}
+-assumenosideeffects class android.view.Window {
+    public void setStatusBarColor(int);
+    public void setNavigationBarColor(int);
+}

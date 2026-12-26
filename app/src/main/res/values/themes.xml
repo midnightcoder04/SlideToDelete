@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Window-level theme only; all in-app styling comes from the Compose Material 3 theme. -->
-    <style name="Theme.SlideToDelete" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- The bar colours are for Android 11 to 14 (later versions ignore them): R8 removes the calls that would set them,
+         see proguard-rules.pro. -->
+    <style name="Theme.SlideToDelete" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
 
     <!-- Launch theme for the SplashScreen API (core-splashscreen backports it to Android 11). -->
     <style name="Theme.SlideToDelete.Starting" parent="Theme.SplashScreen">

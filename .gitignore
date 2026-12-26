@@ -15,4 +15,4 @@ build/
 keystore.properties
 
 # Working notes, not part of the project
-PLAN.md
+PLAN*.md
