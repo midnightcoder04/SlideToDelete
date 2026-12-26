@@ -19,7 +19,7 @@ import app.slidetodelete.ui.theme.SwipeLaterColor
 import app.slidetodelete.ui.theme.SwipeShareColor
 import app.slidetodelete.ui.theme.SwipeShrinkColor
 
-/** Fixed colour of an action, used over photos (stamps), on the round buttons and in the hint. */
+/** Fixed colour of an action, used over photos (stamps), on the buttons and in the hint. */
 val SwipeAction.color: Color
     get() = when (this) {
         SwipeAction.DELETE -> SwipeDeleteColor
