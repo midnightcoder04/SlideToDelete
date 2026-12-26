@@ -1,0 +1,86 @@
+import Foundation
+import GRDB
+
+/// The app's own database: an index of the photo library plus the user's decisions. Never touches a photo.
+public struct AppDatabase: Sendable {
+    let writer: any DatabaseWriter
+
+    public init(path: String) throws {
+        try self.init(DatabasePool(path: path))
+    }
+
+    public static func inMemory() throws -> AppDatabase { try AppDatabase(DatabaseQueue()) }
+
+    private init(_ writer: any DatabaseWriter) throws {
+        self.writer = writer
+        try Self.migrator.migrate(writer)
+    }
+
+    /// Released migrations are never edited; every change is a new one.
+    private static var migrator: DatabaseMigrator {
+        var migrator = DatabaseMigrator()
+        migrator.registerMigration("v1") { db in
+            try db.execute(sql: """
+                CREATE TABLE media_item (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    asset_id TEXT NOT NULL UNIQUE,
+                    media_type TEXT NOT NULL,
+                    is_screenshot INTEGER NOT NULL,
+                    is_screen_recording INTEGER NOT NULL,
+                    is_live INTEGER NOT NULL,
+                    is_animated INTEGER NOT NULL,
+                    file_name TEXT,
+                    size_bytes INTEGER,
+                    details_read INTEGER NOT NULL DEFAULT 0,
+                    created_millis INTEGER NOT NULL,
+                    added_millis INTEGER NOT NULL,
+                    modified_millis INTEGER NOT NULL,
+                    width INTEGER NOT NULL,
+                    height INTEGER NOT NULL,
+                    duration_millis INTEGER,
+                    is_favorite INTEGER NOT NULL,
+                    burst_id TEXT
+                );
+                CREATE INDEX media_created ON media_item(created_millis);
+                CREATE INDEX media_size ON media_item(size_bytes);
+                CREATE INDEX media_details ON media_item(details_read) WHERE details_read = 0;
+
+                CREATE TABLE album (id INTEGER PRIMARY KEY AUTOINCREMENT, collection_id TEXT NOT NULL UNIQUE, title TEXT NOT NULL);
+                CREATE TABLE album_member (
+                    album_id INTEGER NOT NULL REFERENCES album(id) ON DELETE CASCADE,
+                    media_id INTEGER NOT NULL REFERENCES media_item(id) ON DELETE CASCADE,
+                    PRIMARY KEY (album_id, media_id)
+                ) WITHOUT ROWID;
+                CREATE INDEX album_member_media ON album_member(media_id);
+
+                CREATE TABLE staged_deletion (media_id INTEGER PRIMARY KEY, staged_at_millis INTEGER NOT NULL, deck_key TEXT NOT NULL);
+                CREATE TABLE keep_decision (media_id INTEGER PRIMARY KEY, decided_at_millis INTEGER NOT NULL, deck_key TEXT NOT NULL);
+                CREATE TABLE shrink_request (media_id INTEGER PRIMARY KEY, queued_at_millis INTEGER NOT NULL, started INTEGER NOT NULL DEFAULT 0);
+                CREATE TABLE swipe_action (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    deck_key TEXT NOT NULL,
+                    media_id INTEGER NOT NULL,
+                    decision TEXT NOT NULL,
+                    created_at_millis INTEGER NOT NULL,
+                    collection_id TEXT,
+                    changed_library INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE INDEX swipe_action_deck ON swipe_action(deck_key, id);
+                CREATE INDEX swipe_action_media ON swipe_action(media_id);
+                CREATE TABLE swipe_session (deck_key TEXT PRIMARY KEY, started_at_millis INTEGER NOT NULL, random_seed INTEGER NOT NULL);
+
+                CREATE TABLE id_set_member (set_key TEXT NOT NULL, media_id INTEGER NOT NULL, PRIMARY KEY (set_key, media_id)) WITHOUT ROWID;
+                CREATE TABLE protected_album (album_id INTEGER PRIMARY KEY REFERENCES album(id) ON DELETE CASCADE);
+                CREATE TABLE setting (name TEXT PRIMARY KEY, value) WITHOUT ROWID;
+                CREATE TABLE cleanup_event (id INTEGER PRIMARY KEY AUTOINCREMENT, at_millis INTEGER NOT NULL, item_count INTEGER NOT NULL, bytes INTEGER NOT NULL);
+                """)
+            // Whatever code writes here, SQLite itself refuses to list a protected item for deletion.
+            try db.execute(sql: """
+                CREATE TRIGGER staged_deletion_refuse_protected BEFORE INSERT ON staged_deletion
+                WHEN EXISTS (SELECT 1 FROM media_item m WHERE m.id = NEW.media_id AND \(DeckQueries.isProtected))
+                BEGIN SELECT RAISE(IGNORE); END
+                """)
+        }
+        return migrator
+    }
+}

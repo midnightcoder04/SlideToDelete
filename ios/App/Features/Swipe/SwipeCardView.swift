@@ -1,0 +1,317 @@
+import Photos
+import PhotosUI
+import SlideCore
+import SwiftUI
+
+/// One card. Moving it only changes this view's transform; the picture itself is not redrawn.
+struct SwipeCardView: View {
+    let card: CardState
+    let model: SwipeModel
+    let size: CGSize
+    let isTop: Bool
+
+    @State private var armed: SwipeDirection?
+    @State private var zoomStart: CGFloat?
+    @State private var panStart: CGSize?
+    @State private var showsLive = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var isFull: Bool { model.isFullScreen }
+
+    var body: some View {
+        CardPicture(item: card.item, size: size, isFullScreen: isFull)
+            .overlay { if isTop, card.item.type == .video { VideoOverlay(item: card.item, video: model.video) } }
+            .overlay { if showsLive { LivePhotoPlayer(assetID: card.item.assetID, size: size) } }
+            .scaleEffect(card.zoom)
+            .offset(card.pan)
+            .overlay(alignment: .bottom) { if !isFull { CardInfo(item: card.item) } }
+            .overlay { StampOverlay(card: card, model: model, size: size) }
+            .frame(width: size.width, height: size.height)
+            .clipShape(.rect(cornerRadius: isFull ? 0 : 30, style: .continuous))
+            .contentShape(.rect)
+            .modifier(CardMotion(card: card, width: size.width, reduceMotion: reduceMotion))
+            .gesture(drag, isEnabled: isTop)
+            .gesture(MultiTap(taps: isFull ? 2 : 1, isEnabled: isTop) { tapped() })
+            .gesture(MultiTap(fingers: 2, isEnabled: isTop && isFull) { model.undo(in: size) })
+            .gesture(Hold(isEnabled: isTop) { held($0) })
+            .simultaneousGesture(magnify, isEnabled: isTop && isFull)
+            .allowsHitTesting(isTop)
+            .sensoryFeedback(.selection, trigger: armed) { _, new in new != nil }
+            .accessibilityElement()
+            .accessibilityHidden(!isTop)
+            .accessibilityLabel(card.item.spokenText)
+            .accessibilityAddTraits(.isImage)
+            .accessibilityIdentifier(isTop ? "topCard" : "")
+            .accessibilityActions {
+                ForEach(model.actions.assigned, id: \.direction) { entry in
+                    Button { model.swipe(entry.direction, in: size) } label: { Text(entry.action.title) }
+                }
+                if model.canUndo { Button("Undo") { model.undo(in: size) } }
+                Button(isFull ? "Exit full screen" : "Full screen") { tapped() }
+            }
+    }
+
+    private func tapped() {
+        guard !model.showsTutorial else { return }
+        withAnimation(.smooth(duration: 0.3)) {
+            card.zoom = 1
+            card.pan = .zero
+            model.isFullScreen.toggle()
+        }
+    }
+
+    private func held(_ on: Bool) {
+        if card.item.type == .video {
+            model.video.isFast = on
+        } else if card.item.isLivePhoto {
+            showsLive = on
+        }
+    }
+
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 6, coordinateSpace: .global)
+            .onChanged { value in
+                if card.zoom > 1.01 {
+                    let start = panStart ?? card.pan
+                    panStart = start
+                    card.pan = CGSize(width: start.width + value.translation.width, height: start.height + value.translation.height)
+                    return
+                }
+                card.offset = value.translation
+                let now = SwipeThreshold.indicator(offset: value.translation, card: size, active: model.actions.activeDirections)
+                let next = now.progress >= 1 ? now.direction : nil
+                if next != armed { armed = next }
+            }
+            .onEnded { value in
+                armed = nil
+                if panStart != nil || card.zoom > 1.01 {
+                    panStart = nil
+                    settleZoom()
+                    return
+                }
+                let direction = SwipeThreshold.decide(offset: value.translation, velocity: value.velocity, card: size, active: model.actions.activeDirections)
+                if let direction { model.swipe(direction, velocity: value.velocity, in: size) } else { model.springBack() }
+            }
+    }
+
+    private var magnify: some Gesture {
+        MagnifyGesture()
+            .onChanged { value in
+                let start = zoomStart ?? card.zoom
+                zoomStart = start
+                card.offset = .zero
+                card.zoom = min(6, max(0.8, start * value.magnification))
+            }
+            .onEnded { _ in
+                zoomStart = nil
+                settleZoom()
+            }
+    }
+
+    /// Back to fitting when zoomed out, and never panned past the picture's edge.
+    private func settleZoom() {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+            if card.zoom <= 1.05 {
+                card.zoom = 1
+                card.pan = .zero
+            } else {
+                let x = size.width * (card.zoom - 1) / 2, y = size.height * (card.zoom - 1) / 2
+                card.pan = CGSize(width: min(x, max(-x, card.pan.width)), height: min(y, max(-y, card.pan.height)))
+            }
+        }
+    }
+}
+
+/// Reads the drag offset on its own, so the card's contents are not evaluated again for every frame.
+private struct CardMotion: ViewModifier {
+    let card: CardState
+    let width: CGFloat
+    let reduceMotion: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .rotationEffect(.degrees(reduceMotion ? 0 : Double(card.offset.width / max(1, width)) * 9), anchor: .bottom)
+            .offset(card.offset)
+            .opacity(reduceMotion && card.isLeaving ? 0 : 1)
+    }
+}
+
+/// The label and tint that show what letting go would do.
+private struct StampOverlay: View {
+    let card: CardState
+    let model: SwipeModel
+    let size: CGSize
+
+    var body: some View {
+        let now = SwipeThreshold.indicator(offset: card.offset, card: size, active: model.actions.activeDirections)
+        if let direction = now.direction, let action = model.actions.action(for: direction) {
+            ZStack(alignment: alignment(direction)) {
+                action.color.opacity(0.38 * now.progress)
+                Label { Text(action.stamp) } icon: { Image(systemName: action.symbol) }
+                    .font(.title2.weight(.heavy))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 11)
+                    .background(action.color, in: .capsule)
+                    .scaleEffect(now.progress >= 1 ? 1.12 : 0.85 + 0.15 * now.progress)
+                    .animation(.spring(response: 0.22, dampingFraction: 0.55), value: now.progress >= 1)
+                    .opacity(min(1, now.progress * 1.6))
+                    .padding(28)
+                    .padding(.vertical, model.isFullScreen ? 48 : 0)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    /// Opposite the way the card moves, so it stays in view.
+    private func alignment(_ direction: SwipeDirection) -> Alignment {
+        switch direction {
+        case .left: .topTrailing
+        case .right: .topLeading
+        case .up: .center
+        case .down: .top
+        }
+    }
+}
+
+private struct CardPicture: View {
+    let item: MediaItem
+    let size: CGSize
+    let isFullScreen: Bool
+
+    @State private var image: UIImage?
+    @State private var backdrop: UIImage?
+    @State private var onlyInCloud = false
+    @State private var downloading = false
+    @Environment(\.displayScale) private var scale
+
+    var body: some View {
+        ZStack {
+            Color(white: isFullScreen ? 0 : 0.11)
+            if let backdrop, !isFullScreen {
+                Image(uiImage: backdrop).resizable().interpolation(.medium).scaledToFill().frame(width: size.width, height: size.height)
+            }
+            if let image {
+                Image(uiImage: image).resizable().scaledToFit().frame(width: size.width, height: size.height)
+            } else {
+                ProgressView().tint(.white)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .overlay(alignment: .topLeading) {
+            if onlyInCloud, item.type == .image {
+                Button {
+                    downloading = true
+                } label: {
+                    Label(downloading ? "Loading" : "Load full quality", systemImage: "icloud.and.arrow.down").font(.footnote.weight(.semibold))
+                }
+                .buttonStyle(.glass)
+                .disabled(downloading)
+                .padding(16)
+            }
+        }
+        // The size is left out on purpose: turning the phone must not load every picture again.
+        .task(id: "\(item.id)-\(item.modifiedMillis)-\(downloading)") {
+            let side = max(size.width, size.height) * scale
+            for await result in ImageLoader.images(assetID: item.assetID, pixels: CGSize(width: side, height: side), fill: false, allowDownload: downloading) {
+                image = result.image
+                if backdrop == nil { backdrop = await Self.makeBackdrop(result.image) }
+            }
+            if downloading {
+                downloading = false
+                onlyInCloud = false
+            } else if item.type == .image {
+                onlyInCloud = await ImageLoader.isOnlyInCloud(item.assetID)
+            }
+        }
+    }
+
+    @concurrent private static func makeBackdrop(_ image: UIImage) async -> UIImage? { ImageLoader.backdrop(from: image) }
+}
+
+/// Size, date and kind on a soft shade at the bottom of the card.
+private struct CardInfo: View {
+    let item: MediaItem
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Text(item.sizeText).fontWeight(.bold)
+                if item.isFavorite { Image(systemName: "heart.fill") }
+                if item.isLivePhoto { Image(systemName: "livephoto") }
+                if let duration = item.durationText { Label(duration, systemImage: "play.fill").labelStyle(.titleAndIcon) }
+            }
+            .font(.title3)
+            Text(verbatim: "\(item.date.formatted(date: .abbreviated, time: .shortened)) · \(item.width) × \(item.height)")
+                .font(.subheadline)
+                .opacity(0.9)
+        }
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 22)
+        .padding(.bottom, 20)
+        .padding(.top, 56)
+        .background(LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .top, endPoint: .bottom))
+        .allowsHitTesting(false)
+    }
+}
+
+private struct VideoOverlay: View {
+    let item: MediaItem
+    let video: VideoController
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            if video.itemID == item.id {
+                if video.isReady {
+                    PlayerView(player: video.player)
+                    Capsule().fill(.white.opacity(0.3)).frame(height: 3)
+                        .overlay { Capsule().fill(.white).scaleEffect(x: video.progress, anchor: .leading) }
+                        .padding(.horizontal, 22)
+                        .padding(.bottom, 10)
+                } else if video.needsDownload {
+                    Button { Task { await video.download(item) } } label: {
+                        Label(video.isDownloading ? "Loading" : "Play from iCloud", systemImage: "icloud.and.arrow.down")
+                    }
+                    .buttonStyle(.glass)
+                    .disabled(video.isDownloading)
+                    .frame(maxHeight: .infinity)
+                }
+                if video.isFast {
+                    Text("2× speed").font(.headline).foregroundStyle(.white)
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(.black.opacity(0.55), in: .capsule)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .padding(.top, 70)
+                }
+            }
+        }
+    }
+}
+
+private struct LivePhotoPlayer: UIViewRepresentable {
+    let assetID: String
+    let size: CGSize
+
+    func makeUIView(context: Context) -> PHLivePhotoView {
+        let view = PHLivePhotoView()
+        view.contentMode = .scaleAspectFit
+        view.isUserInteractionEnabled = false
+        view.isMuted = true
+        if let asset = PhotoLibrary.asset(assetID) {
+            let options = PHLivePhotoRequestOptions()
+            options.deliveryMode = .highQualityFormat
+            let scale = view.traitCollection.displayScale
+            PHImageManager.default().requestLivePhoto(for: asset, targetSize: CGSize(width: size.width * scale, height: size.height * scale), contentMode: .aspectFit, options: options) { photo, _ in
+                MainActor.assumeIsolated {
+                    view.livePhoto = photo
+                    view.startPlayback(with: .full)
+                }
+            }
+        }
+        return view
+    }
+
+    func updateUIView(_ view: PHLivePhotoView, context: Context) {}
+}
