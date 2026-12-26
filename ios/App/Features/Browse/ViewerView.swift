@@ -42,7 +42,7 @@ struct ViewerView: View {
         .environment(\.colorScheme, .dark)
         .sheet(isPresented: $showsInfo) { ItemInfo(id: position.id, store: model.store) }
         .sheet(item: $reading) { TextSheet(assetID: $0.id) }
-        .fullScreenCover(item: $trimming) { TrimView(target: $0) }
+        .fullScreenCover(item: $trimming) { TrimView(target: $0).inApp(app) }
         .alert("A smaller copy is on its way", isPresented: $hasQueued) {} message: { Text("See Save space in Tools. The original goes on the delete list once the copy has been checked.") }
         .task(id: position.id) { isLive = (try? await model.store.item(position.id))?.isLivePhoto ?? false }
         .sheet(item: $sharing) { ShareSheet(assetIDs: $0.assetIDs) }
