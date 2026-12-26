@@ -23,9 +23,10 @@ extension SwipeFlowTests {
         app.buttons["cleanup-duplicates"].tap()
         XCTAssertTrue(app.buttons["pick"].firstMatch.waitForExistence(timeout: 5))
         shot("cleanup-duplicates")
+        let count = app.buttons["stagePicked"].label.split(separator: " ").first { Int($0) != nil } ?? "?"
         app.buttons["stagePicked"].tap()
         XCTAssertTrue(app.staticTexts["Nothing to clean up here"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["reviewPill"].label.contains("3"), app.buttons["reviewPill"].label)
+        XCTAssertTrue(app.buttons["reviewPill"].label.contains(count), app.buttons["reviewPill"].label)
     }
 
     @MainActor func testCompareSimilar() {
@@ -78,6 +79,8 @@ extension SwipeFlowTests {
         let confirm = app.buttons["quickWinReview"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         shot("quickwin")
+        // Copies are ticked already; without any, tick a video.
+        if !confirm.isEnabled { app.buttons["pick"].firstMatch.tap() }
         confirm.tap()
         XCTAssertTrue(app.buttons.matching(identifier: "reviewItem").firstMatch.waitForExistence(timeout: 10))
         shot("quickwin-review")

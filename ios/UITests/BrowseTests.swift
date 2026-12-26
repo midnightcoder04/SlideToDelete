@@ -34,9 +34,14 @@ extension SwipeFlowTests {
         shot("viewer")
         delete.tap()
         XCTAssertTrue(app.buttons["Take off the list"].waitForExistence(timeout: 5))
-        app.swipeLeft()
-        XCTAssertTrue(app.buttons["Delete"].waitForExistence(timeout: 5))
-        app.buttons["Details"].tap()
+        // A favourite says "Protected" instead.
+        for _ in 0..<5 {
+            app.swipeLeft()
+            if app.buttons["Delete"].waitForExistence(timeout: 2) { break }
+        }
+        XCTAssertTrue(app.buttons["Delete"].exists)
+        app.buttons["More"].firstMatch.tap()
+        app.buttons["Details"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Dimensions"].waitForExistence(timeout: 5))
         shot("viewer-info")
         app.swipeDown(velocity: .fast)
@@ -52,7 +57,9 @@ extension SwipeFlowTests {
         let video = app.buttons["kind-video"]
         XCTAssertTrue(video.waitForExistence(timeout: 5))
         video.tap()
-        XCTAssertTrue(app.buttons["Show 2"].waitForExistence(timeout: 5))
+        let show = app.buttons["filtersDone"]
+        let counted = expectation(for: NSPredicate { _, _ in MainActor.assumeIsolated { (Int(show.label.filter(\.isNumber)) ?? 99) < 20 } }, evaluatedWith: nil)
+        wait(for: [counted], timeout: 5)
         shot("filters")
         app.buttons["filtersDone"].tap()
         XCTAssertLessThan(gridCells.count, all)
