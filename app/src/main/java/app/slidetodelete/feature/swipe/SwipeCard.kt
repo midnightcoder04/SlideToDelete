@@ -13,12 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import android.os.Build
-import androidx.annotation.RequiresApi
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -32,6 +27,7 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -93,6 +89,8 @@ import app.slidetodelete.ui.theme.SwipeBlockedColor
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
+import coil3.request.transformations
+import app.slidetodelete.ui.components.SoftBlur
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -149,6 +147,9 @@ class SwipeCardState(start: Offset = Offset.Zero) {
             zoomPan = fromPan * left
         }
     }
+
+    /** Exactly in the middle, so it covers the cards behind it. */
+    val atRest: Boolean get() = offsetX.value == 0f && offsetY.value == 0f
 
     val indicator: SwipeIndicator
         get() = SwipeThreshold.indicator(offsetX.value, offsetY.value, width, height, active)
@@ -429,8 +430,6 @@ fun SwipeCardStack(
                 if (index == 0) {
                     TopCard(item, topState, playVideo, audioPlayer, actions, album, contentPadding, fullScreen, soundOn)
                 } else {
-                    val lift by remember(topState) { derivedStateOf { topState.indicator.progress } }
-                    val depth = index - if (index == 1) lift else 0f
                     MediaCard(
                         item = item,
                         isTop = false,
@@ -438,6 +437,12 @@ fun SwipeCardStack(
                         contentPadding = contentPadding,
                         fullScreen = fullScreen,
                         modifier = Modifier.graphicsLayer {
+                            // Read here, not in composition, so a drag only redraws.
+                            val next = index == 1
+                            // Hidden cards are loaded but not drawn: nothing shows behind a resting top card, and the
+                            // third one is always covered by the second.
+                            alpha = if (next && !topState.atRest) 1f else 0f
+                            val depth = index - if (next) topState.indicator.progress else 0f
                             val s = 1f - BEHIND_SCALE_STEP * depth
                             scaleX = s
                             scaleY = s
@@ -485,46 +490,60 @@ private fun TopCard(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
-        val indicator = state.indicator
-        val direction = indicator.direction
-        val action = direction?.let(actions::actionFor)
-        if (direction != null && action != null && indicator.progress > 0f) {
-            val block = blockOf(action, item, album)
-            val color = if (block != null) SwipeBlockedColor else action.color
-            // A wash of the action colour over the photo, stronger as the drag nears the commit distance.
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .clip(if (fullScreen) RectangleShape else MaterialTheme.shapes.extraLarge)
-                    .drawBehind { drawRect(color.copy(alpha = TINT_ALPHA * indicator.progress)) },
-            )
-            ActionStamp(
-                action = action,
-                direction = direction,
-                color = color,
-                label = when {
-                    block != null -> stringResource(block.shortLabel)
-                    action == SwipeAction.MOVE_TO_ALBUM && album != null -> album.name
-                    else -> stringResource(action.stampLabel)
-                },
-                modifier = Modifier
-                    .align(
-                        when (direction) {
-                            SwipeDirection.LEFT -> Alignment.TopEnd
-                            SwipeDirection.RIGHT -> Alignment.TopStart
-                            SwipeDirection.UP -> Alignment.Center
-                            SwipeDirection.DOWN -> Alignment.Center
-                        },
-                    )
-                    .padding(28.dp)
-                    .graphicsLayer {
-                        alpha = indicator.progress
-                        val s = STAMP_MIN_SCALE + (1f - STAMP_MIN_SCALE) * indicator.progress
-                        scaleX = s
-                        scaleY = s
+        // Recomposes only when the direction changes; how far the drag is only matters for drawing.
+        val direction by remember(state) { derivedStateOf { state.indicator.takeIf { it.progress > 0f }?.direction } }
+        SwipeFeedback(direction, item, state, actions, album, fullScreen)
+    }
+}
+
+/** The colour wash and stamp of the action a drag towards [direction] would run. */
+@Composable
+private fun BoxScope.SwipeFeedback(
+    direction: SwipeDirection?,
+    item: MediaItem,
+    state: SwipeCardState,
+    actions: SwipeActionMap,
+    album: AlbumTarget?,
+    fullScreen: Boolean,
+) {
+    val action = direction?.let(actions::actionFor)
+    if (direction != null && action != null) {
+        val block = blockOf(action, item, album)
+        val color = if (block != null) SwipeBlockedColor else action.color
+        // A wash of the action colour over the photo, stronger as the drag nears the commit distance.
+        Box(
+            Modifier
+                .matchParentSize()
+                .clip(if (fullScreen) RectangleShape else MaterialTheme.shapes.extraLarge)
+                .drawBehind { drawRect(color.copy(alpha = TINT_ALPHA * state.indicator.progress)) },
+        )
+        ActionStamp(
+            action = action,
+            direction = direction,
+            color = color,
+            label = when {
+                block != null -> stringResource(block.shortLabel)
+                action == SwipeAction.MOVE_TO_ALBUM && album != null -> album.name
+                else -> stringResource(action.stampLabel)
+            },
+            modifier = Modifier
+                .align(
+                    when (direction) {
+                        SwipeDirection.LEFT -> Alignment.TopEnd
+                        SwipeDirection.RIGHT -> Alignment.TopStart
+                        SwipeDirection.UP -> Alignment.Center
+                        SwipeDirection.DOWN -> Alignment.Center
                     },
-            )
-        }
+                )
+                .padding(28.dp)
+                .graphicsLayer {
+                    val progress = state.indicator.progress
+                    alpha = progress
+                    val s = STAMP_MIN_SCALE + (1f - STAMP_MIN_SCALE) * progress
+                    scaleX = s
+                    scaleY = s
+                },
+        )
     }
 }
 
@@ -560,8 +579,7 @@ private fun ActionStamp(action: SwipeAction, direction: SwipeDirection, color: C
 
 /**
  * One card: the photo (or the playing video for the top card), whole and never cropped. Around a picture that does not
- * fill the card, a blurred, darkened enlargement of it fills the rest (Android 12+; plain black on Android 11, which
- * cannot blur). Audio gets its own card (artwork or a large icon, title and artist, and play controls on the top card
+ * fill the card, a blurred, darkened enlargement of it fills the rest. Audio gets its own card (artwork or a large icon, title and artist, and play controls on the top card
  * when [audioPlayer] is given), kept clear of [contentPadding]. In [fullScreen] the photo or video is alone on black,
  * with square corners. A video is silent unless [soundOn].
  */
@@ -587,7 +605,7 @@ fun MediaCard(
             .clip(if (fullScreen) RectangleShape else MaterialTheme.shapes.extraLarge)
             .background(if (fullScreen) Color.Black else PhotoScrim),
     ) {
-        if (!fullScreen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) BlurredBackdrop(item.uri)
+        if (!fullScreen) BlurredBackdrop(item.uri)
         if (item.type == MediaType.VIDEO && isTop) {
             LoopingVideo(item.uri, muted = !soundOn, playing = playVideo, modifier = Modifier.fillMaxSize(), speed = videoSpeed)
         } else {
@@ -603,24 +621,17 @@ fun MediaCard(
 
 /**
  * The picture enlarged to fill the card, blurred and darkened, behind the fitted picture. Loaded from MediaStore's
- * small thumbnail: it is blurred anyway, and a thumbnail costs a few milliseconds where a second full decode would not.
+ * small thumbnail: it is blurred anyway, and a thumbnail costs a few milliseconds where a second full decode would not. The blur and the darkening are part of the loaded picture (see [SoftBlur]).
  */
-@RequiresApi(Build.VERSION_CODES.S)
 @Composable
 private fun BlurredBackdrop(uri: String) {
     val context = LocalPlatformContext.current
-    val request = remember(uri) { ImageRequest.Builder(context).data(MediaThumbnail(uri)).size(BACKDROP_PX).build() }
+    val request = remember(uri) { ImageRequest.Builder(context).data(MediaThumbnail(uri)).size(BACKDROP_PX).transformations(BackdropBlur).build() }
     AsyncImage(
         model = request,
         contentDescription = null,
         contentScale = ContentScale.Crop,
-        modifier = Modifier
-            .fillMaxSize()
-            .blur(BACKDROP_BLUR, BlurredEdgeTreatment.Rectangle)
-            .drawWithContent {
-                drawContent()
-                drawRect(PhotoScrim.copy(alpha = PHOTO_BACKDROP_DIM_ALPHA))
-            },
+        modifier = Modifier.fillMaxSize(),
     )
 }
 
@@ -707,4 +718,4 @@ private const val MIN_FLING_DP = 600
 private const val TINT_ALPHA = 0.28f
 private const val STAMP_MIN_SCALE = 0.7f
 private const val BACKDROP_PX = 96
-private val BACKDROP_BLUR = 28.dp
+private val BackdropBlur = SoftBlur(dim = PHOTO_BACKDROP_DIM_ALPHA)

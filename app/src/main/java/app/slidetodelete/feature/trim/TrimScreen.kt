@@ -77,6 +77,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.compose.ContentFrame
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
+import app.slidetodelete.feature.swipe.keepScreenSmooth
 import app.slidetodelete.R
 import app.slidetodelete.data.compress.FailReason
 import app.slidetodelete.data.compress.JobState
@@ -172,6 +173,7 @@ private fun TrimScreen(state: TrimUiState, snackbar: SnackbarHostState, onBack: 
             val context = LocalContext.current
             val player = remember(item.uri) {
                 ExoPlayer.Builder(context).build().apply {
+                    keepScreenSmooth()
                     setMediaItem(PlayerMediaItem.fromUri(item.uri))
                     prepare()
                 }

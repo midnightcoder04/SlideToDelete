@@ -14,6 +14,10 @@ All notable changes to SlideToDelete. Versions follow `versionName` in `app/buil
 - A finished deck shows what was sorted, kept and put on the delete list, with a short burst of confetti.
 - Optional swipe sounds, off by default (Settings, Swipe actions).
 
+### Smoothness
+- Videos no longer ask the screen to slow down to the video's own frame rate, so swiping over them stays smooth.
+- Dragging a card does less work per frame, and the main screens are precompiled at install.
+
 ## 1.1.0
 
 ### Swiping

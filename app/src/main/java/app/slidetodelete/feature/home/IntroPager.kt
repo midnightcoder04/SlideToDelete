@@ -42,6 +42,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.FrameRateCategory
+import androidx.compose.ui.preferredFrameRate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -220,6 +222,7 @@ private fun SwipeDemoCard(actions: SwipeActionMap, animate: Boolean) {
             modifier = Modifier
                 .widthIn(min = 120.dp, max = 220.dp)
                 .heightIn(min = 150.dp)
+                .preferredFrameRate(FrameRateCategory.High)
                 .graphicsLayer {
                     translationX = x.value
                     translationY = y.value

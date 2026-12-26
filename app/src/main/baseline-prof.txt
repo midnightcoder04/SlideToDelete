@@ -1,0 +1,12 @@
+# Compiled ahead of time when the app is installed, so the first launch does not start out interpreted and choppy.
+# The libraries (Compose, Coil, Media3) bring their own profiles.
+HSPLapp/slidetodelete/*;->**(**)**
+HSPLapp/slidetodelete/data/**->**(**)**
+HSPLapp/slidetodelete/di/**->**(**)**
+HSPLapp/slidetodelete/feature/browse/**->**(**)**
+HSPLapp/slidetodelete/feature/home/**->**(**)**
+HSPLapp/slidetodelete/feature/swipe/**->**(**)**
+HSPLapp/slidetodelete/navigation/**->**(**)**
+HSPLapp/slidetodelete/ui/**->**(**)**
+HSPLapp/slidetodelete/util/**->**(**)**
+Lapp/slidetodelete/**;

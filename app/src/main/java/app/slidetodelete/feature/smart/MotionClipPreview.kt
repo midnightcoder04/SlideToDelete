@@ -39,6 +39,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.compose.ContentFrame
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
+import app.slidetodelete.feature.swipe.keepScreenSmooth
 import app.slidetodelete.R
 import app.slidetodelete.data.media.MediaItem as LibraryItem
 import app.slidetodelete.ui.components.formatSize
@@ -55,6 +56,7 @@ fun MotionClipDialog(item: LibraryItem, clipBytes: Long, onDismiss: () -> Unit) 
     val clipStart = (item.sizeBytes - clipBytes).coerceAtLeast(0L)
     val player = remember(item.id) {
         ExoPlayer.Builder(context).build().apply {
+            keepScreenSmooth()
             val source = ProgressiveMediaSource.Factory(OffsetDataSource.Factory(context, clipStart, clipBytes))
                 .createMediaSource(MediaItem.fromUri(item.uri))
             setMediaSource(source)

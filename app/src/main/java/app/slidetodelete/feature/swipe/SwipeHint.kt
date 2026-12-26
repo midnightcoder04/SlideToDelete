@@ -42,6 +42,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.FrameRateCategory
+import androidx.compose.ui.preferredFrameRate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -172,15 +174,15 @@ fun SwipeTutorialOverlay(
  */
 @Composable
 private fun GestureCue(step: TutorialStep, animate: Boolean, modifier: Modifier = Modifier) {
-    val phase = if (animate) {
+    // Kept as state and only read while drawing, so the cue does not recompose for every frame.
+    val phaseState = if (animate) {
         val transition = rememberInfiniteTransition(label = "tutorial cue")
-        val value by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(tween(CUE_MILLIS, easing = FastOutSlowInEasing), RepeatMode.Restart),
             label = "tutorial cue phase",
         )
-        value
     } else {
         null
     }
@@ -193,7 +195,8 @@ private fun GestureCue(step: TutorialStep, animate: Boolean, modifier: Modifier 
                     icon = R.drawable.ic_arrow_upward,
                     color = action.color,
                     rotation = direction.arrowRotation,
-                    modifier = Modifier.graphicsLayer {
+                    modifier = Modifier.preferredFrameRate(FrameRateCategory.High).graphicsLayer {
+                        val phase = phaseState?.value
                         val travel = (start + CUE_TRAVEL * (phase ?: STATIC_PHASE)).toPx()
                         val (x, y) = when (direction) {
                             SwipeDirection.LEFT -> -travel to 0f
@@ -212,7 +215,8 @@ private fun GestureCue(step: TutorialStep, animate: Boolean, modifier: Modifier 
                 icon = R.drawable.ic_undo,
                 color = PhotoScrim.copy(alpha = UNDO_CUE_ALPHA),
                 rotation = 0f,
-                modifier = Modifier.graphicsLayer {
+                modifier = Modifier.preferredFrameRate(FrameRateCategory.High).graphicsLayer {
+                    val phase = phaseState?.value
                     val s = 1f + PULSE * (phase?.let { sin(it * PI).toFloat() } ?: 0f)
                     scaleX = s
                     scaleY = s

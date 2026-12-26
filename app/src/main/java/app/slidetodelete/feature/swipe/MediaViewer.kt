@@ -74,6 +74,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.Player
+import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.compose.ContentFrame
@@ -109,6 +110,7 @@ fun LoopingVideo(uri: String, muted: Boolean, modifier: Modifier = Modifier, pla
     val context = LocalContext.current
     val player = remember(uri) {
         ExoPlayer.Builder(context).build().apply {
+            keepScreenSmooth()
             setMediaItem(PlayerMediaItem.fromUri(uri))
             repeatMode = Player.REPEAT_MODE_ONE
             prepare()
@@ -136,6 +138,15 @@ fun LoopingVideo(uri: String, muted: Boolean, modifier: Modifier = Modifier, pla
             AsyncImage(model = uri, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
         },
     )
+}
+
+/**
+ * By default the player asks the phone to match the video's frame rate. The video is drawn inside the app's own window, so
+ * a 25 or 30 fps video could slow the whole screen, gestures and buttons included, to that rate.
+ */
+@OptIn(UnstableApi::class)
+internal fun ExoPlayer.keepScreenSmooth() {
+    videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
 }
 
 /** What was decided about an item so far, as the viewer's Delete and Keep buttons show it. */
