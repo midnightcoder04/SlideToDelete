@@ -39,6 +39,8 @@ extension SwipeFlowTests {
         shot("review")
         app.buttons["Close"].firstMatch.tap()
 
+        // Scrolling up brings the full tab bar back.
+        app.swipeDown(); app.swipeDown()
         app.buttons["Tools"].firstMatch.tap()
         app.buttons["cleanup"].firstMatch.tap()
         sleep(1)
@@ -47,6 +49,7 @@ extension SwipeFlowTests {
         sleep(3)
         shot("similar")
         app.navigationBars.buttons.firstMatch.tap()
+        sleep(1)
         app.navigationBars.buttons.firstMatch.tap()
         app.buttons["saveSpace"].firstMatch.tap()
         sleep(2)

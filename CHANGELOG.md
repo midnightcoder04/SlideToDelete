@@ -1,6 +1,22 @@
 # Changelog
 
-All notable changes to SlideToDelete. Versions follow `versionName` in `app/build.gradle.kts`.
+All notable changes to SlideToDelete. Android versions follow `versionName` in `app/build.gradle.kts`, iOS versions
+`MARKETING_VERSION` in `ios/Config/App.xcconfig`.
+
+## iOS 1.0.0 (not released yet)
+
+The first version for iPhone and iPad (iOS 27 and later), written in Swift.
+
+- Swipe decks with all seven actions, unlimited undo, full screen without buttons, quick rounds, a month checklist and
+  "On this day". Keep is the wide button in the middle.
+- Review before anything is deleted; iOS asks once more and keeps items in Recently Deleted.
+- Browse with filters, saved filters, a viewer, and protected favourites and albums.
+- Smart cleanup: duplicates, similar photos with a side-by-side view, blurry and dark photos, old screenshots, recordings
+  and large videos. Similar photos are also on Home, with "Keep best".
+- Only on iOS: the "Biggest on this device" deck, and copying text from a screenshot before deleting it.
+- Smaller copies of photos and videos, trimming, and stills from Live Photos.
+- Copies to a USB drive with a byte check, and duplicate and large files in a folder.
+- Widgets, a Control Center button, Siri and Shortcuts, reminders, goals and stats with a card to share.
 
 ## 2.0.0
 
