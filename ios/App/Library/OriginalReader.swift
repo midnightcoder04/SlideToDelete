@@ -48,6 +48,27 @@ nonisolated enum OriginalReader {
         }
     }
 
+    /// Sends every byte of a resource to `sink`, in order. Stops at the sink's first error.
+    static func stream(_ resource: PHAssetResource, mayDownload: Bool, to sink: @escaping @Sendable (Data) throws -> Void) async throws {
+        final class Problem: @unchecked Sendable {
+            private let lock = NSLock()
+            private var error: (any Error)?
+            var first: (any Error)? { lock.withLock { error } }
+            func note(_ e: any Error) { lock.withLock { error = error ?? e } }
+        }
+        let problem = Problem()
+        let options = PHAssetResourceRequestOptions()
+        options.isNetworkAccessAllowed = mayDownload
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            PHAssetResourceManager.default().requestData(for: resource, options: options) { data in
+                guard problem.first == nil else { return }
+                do { try sink(data) } catch { problem.note(error) }
+            } completionHandler: { error in
+                if let error = problem.first ?? error { continuation.resume(throwing: error) } else { continuation.resume() }
+            }
+        }
+    }
+
     private final class Reading: @unchecked Sendable {
         private let lock = NSLock()
         private var digest = SHA256()

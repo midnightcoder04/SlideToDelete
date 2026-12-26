@@ -11,6 +11,7 @@ struct BrowseView: View {
     @State private var open: OpenDeck?
     @State private var saved: [SavedFilter] = []
     @State private var managing = false
+    @State private var copying: SharedItems?
     @AppStorage("browse.level") private var level = 1
     @Namespace private var zoom
 
@@ -42,6 +43,7 @@ struct BrowseView: View {
         }
         .sheet(isPresented: $filtering) { FilterSheet(filter: $model.query.filter, count: model.rows?.count ?? 0) }
         .sheet(isPresented: $managing) { SavedFiltersSheet(saved: saved) { load($0) } }
+        .sheet(item: $copying) { items in NavigationStack { CopyView(only: Set(items.assetIDs)) } }
         .sheet(item: $model.sharing) { ShareSheet(assetIDs: $0.assetIDs) }
         .alert("Save filter", isPresented: $saving) {
             TextField("Name", text: $name)
@@ -127,6 +129,7 @@ struct BrowseView: View {
             }
             .disabled(ids.isEmpty || ids.count > SharedItems.limit)
         }
+        ToolbarItem(placement: .bottomBar) { Button("Copy to a drive", systemImage: "externaldrive") { copying = SharedItems(assetIDs: ids.compactMap { model.row($0)?.assetID }) }.disabled(ids.isEmpty) }
         ToolbarSpacer(.flexible, placement: .bottomBar)
         ToolbarItem(placement: .bottomBar) { Button("Keep") { finish { model.keep(ids) } }.disabled(ids.isEmpty) }
         ToolbarSpacer(.flexible, placement: .bottomBar)

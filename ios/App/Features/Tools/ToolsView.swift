@@ -26,6 +26,14 @@ struct ToolsView: View {
                 } footer: {
                     Text("Smaller copies of videos and photos, and shorter videos.")
                 }
+                Section {
+                    NavigationLink { CopyView() } label: { Label("Copy to a drive", systemImage: "externaldrive").badge(model.copier.isRunning ? Text("Working") : nil) }
+                        .accessibilityIdentifier("copyToDrive")
+                    NavigationLink { FilesView() } label: { Label("Clean up a folder", systemImage: "folder") }
+                        .accessibilityIdentifier("cleanFolder")
+                } footer: {
+                    Text("Put originals on a USB drive before you delete them, and find duplicate and large files in Files.")
+                }
                 Section("Swiping") {
                     NavigationLink { SwipeActionsView() } label: { Label("Swipe actions", systemImage: "hand.draw") }
                     Toggle(isOn: $preferences.showsButtons) { Label("Buttons under the card", systemImage: "circle.grid.2x1.fill") }

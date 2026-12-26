@@ -11,6 +11,7 @@ final class AppModel {
     let browse: BrowseStore
     let smartStore: SmartStore
     let shrinker: Shrinker
+    let copier = DriveCopier()
     let preferences = Preferences()
 
     private(set) var access = PhotoLibrary.access

@@ -16,7 +16,7 @@ final class Shrinker {
     @ObservationIgnored private let library: LibraryStore
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var current: Task<ShrinkOutcome, any Error>?
-    @ObservationIgnored private var background: BGContinuedProcessingTask?
+    @ObservationIgnored private var background: BackgroundWork?
     @ObservationIgnored private var finished = 0
     @ObservationIgnored private var isStarted = false
     @ObservationIgnored private var isRecovered = false
@@ -72,7 +72,7 @@ final class Shrinker {
                 }
                 if !hasAsked {
                     hasAsked = true
-                    askForBackground()
+                    background = BackgroundWork(String(localized: "Making smaller copies")) { self.pause() }
                 }
                 progress = 0
                 report()
@@ -92,7 +92,7 @@ final class Shrinker {
             }
             progress = 0
             current = nil
-            background?.setTaskCompleted(success: true)
+            background?.end()
             background = nil
             work = nil
         }
@@ -124,29 +124,9 @@ final class Shrinker {
 
     // MARK: Going on in the background
 
-    private func askForBackground() {
-        let id = "\(Bundle.main.bundleIdentifier ?? "").shrink.\(UUID().uuidString)"
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: id, using: .main) { [weak self] task in
-            nonisolated(unsafe) let task = task
-            MainActor.assumeIsolated {
-                guard let self, let task = task as? BGContinuedProcessingTask, self.work != nil else { return task.setTaskCompleted(success: true) }
-                task.expirationHandler = { [weak self] in Task { @MainActor in self?.pause() } }
-                self.background = task
-                self.report()
-            }
-        }
-        let request = BGContinuedProcessingTaskRequest(identifier: id, title: String(localized: "Making smaller copies"), subtitle: String(localized: "Starting"))
-        request.strategy = .fail
-        // Not available everywhere. Without it the work goes on while the app is open.
-        Task { do { try await BGTaskScheduler.shared.submitTaskRequest(request) } catch { print("No background time: \(error)") } }
-    }
-
     private func report() {
-        guard let background else { return }
         let total = finished + queue.queuedCount + 1
-        background.progress.totalUnitCount = Int64(total * 100)
-        background.progress.completedUnitCount = Int64((Double(finished) + progress) * 100)
-        background.updateTitle(String(localized: "Making smaller copies"), subtitle: String(localized: "\(min(total, finished + 1)) of \(total)"))
+        background?.update((Double(finished) + progress) / Double(total), String(localized: "\(min(total, finished + 1)) of \(total)"))
     }
 
     // MARK: At night
