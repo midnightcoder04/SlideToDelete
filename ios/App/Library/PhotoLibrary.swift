@@ -76,17 +76,27 @@ nonisolated enum PhotoLibrary {
         return albums
     }
 
-    /// Writes the file people would expect to share (the edited version if there is one) to a temporary folder.
-    /// Downloads it from iCloud if needed: only call this for something the user asked for.
-    @concurrent static func exportForSharing(_ id: String) async throws -> URL {
+    /// Writes the files people would expect to share (the edited version if there is one) to a temporary folder.
+    /// Downloads them from iCloud if needed: only call this for something the user asked for.
+    @concurrent static func exportForSharing(_ ids: [String]) async throws -> [URL] {
+        let folder = URL.temporaryDirectory.appending(path: "share", directoryHint: .isDirectory)
+        try? FileManager.default.removeItem(at: folder)
+        var urls: [URL] = []
+        for (i, id) in ids.enumerated() {
+            try Task.checkCancellation()
+            // A folder each, because two photos can have the same name.
+            urls.append(try await export(id, to: folder.appending(path: "\(i)", directoryHint: .isDirectory)))
+        }
+        return urls
+    }
+
+    private static func export(_ id: String, to folder: URL) async throws -> URL {
         guard let asset = asset(id) else { throw CocoaError(.fileNoSuchFile) }
         let resources = PHAssetResource.assetResources(for: asset)
         let wanted: [PHAssetResourceType] = asset.mediaType == .video ? [.fullSizeVideo, .video] : [.fullSizePhoto, .photo]
         guard let resource = wanted.lazy.compactMap({ type in resources.first { $0.type == type } }).first ?? resources.first else {
             throw CocoaError(.fileNoSuchFile)
         }
-        let folder = URL.temporaryDirectory.appending(path: "share", directoryHint: .isDirectory)
-        try? FileManager.default.removeItem(at: folder)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(path: resource.filename ?? "item")
         let options = PHAssetResourceRequestOptions()

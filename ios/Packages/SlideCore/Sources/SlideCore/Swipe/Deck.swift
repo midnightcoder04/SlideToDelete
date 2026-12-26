@@ -1,13 +1,23 @@
 import Foundation
 
-public enum DeckOrder: String, Codable, Sendable { case newest, oldest, largest, random }
+public enum DeckOrder: String, Codable, Sendable { case newest, oldest, largest, smallest, longest, name, random }
 
 /// Which items a deck contains. Every field is an independent restriction; nil and empty mean "no restriction".
 /// Lower bounds are inclusive, upper bounds exclusive.
 public struct MediaFilter: Hashable, Sendable {
     public var type: MediaType?
     public var screenshotsOnly = false
-    public var albumID: Int64?
+    /// OR-ed.
+    public var albumIDs: Set<Int64> = []
+    public var kinds: Set<MediaKind> = []
+    public var minSize: Int64?
+    public var maxSize: Int64?
+    public var minDuration: Int64?
+    public var maxDuration: Int64?
+    public var resolution: ResolutionRule?
+    public var nameContains: String?
+    public var hidesKept = false
+    public var hidesStaged = false
     public var dateRanges: [Range<Int64>] = []
     public var setKey: String?
 
@@ -29,6 +39,8 @@ public enum DeckID: Hashable, Sendable {
     case round
     /// Taken on today's day and month in an earlier year. Its session starts over each day.
     case onThisDay
+    /// A filter from Browse: "saved:<uuid>" or "filter:<hash>". What it holds is looked up in the database.
+    case custom(String)
 
     static let roundSetKey = "round"
 
@@ -44,6 +56,7 @@ public enum DeckID: Hashable, Sendable {
         case .album(let id): "album:\(id)"
         case .round: "round"
         case .onThisDay: "on_this_day"
+        case .custom(let name): "custom:" + name
         case .month(let year, let month): "month:" + pad(year, 4) + "-" + pad(month, 2)
         }
     }
@@ -53,6 +66,8 @@ public enum DeckID: Hashable, Sendable {
             self = fixed
         } else if key.hasPrefix("album:"), let id = Int64(key.dropFirst(6)) {
             self = .album(id)
+        } else if key.hasPrefix("custom:"), key.count > 7 {
+            self = .custom(String(key.dropFirst(7)))
         } else if key.hasPrefix("month:") {
             let parts = key.dropFirst(6).split(separator: "-", omittingEmptySubsequences: false)
             guard parts.count == 2, parts[0].count == 4, parts[1].count == 2,
@@ -76,7 +91,9 @@ public enum DeckID: Hashable, Sendable {
             order = .largest
         case .largest: order = .largest
         case .random: order = .random
-        case .album(let id): filter.albumID = id
+        case .album(let id): filter.albumIDs = [id]
+        // Matches nothing, which is right for a deck that was removed. `SwipeStore.definition` finds the real one.
+        case .custom: filter.setKey = key
         case .round:
             filter.setKey = Self.roundSetKey
             order = .random

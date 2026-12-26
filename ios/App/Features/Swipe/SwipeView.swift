@@ -49,7 +49,7 @@ struct SwipeView: View {
         }
         .sheet(isPresented: $reviewing, onDismiss: { Task { await model.reloadAfterReview() } }) { ReviewView() }
         .sheet(isPresented: $model.isPickingAlbum) { AlbumPicker() }
-        .sheet(item: $model.sharing) { ShareSheet(item: $0) }
+        .sheet(item: $model.sharing) { ShareSheet(assetIDs: [$0.assetID]) }
         .alert("Something didn't work", isPresented: Binding { model.notice != nil } set: { if !$0 { model.notice = nil } }) {} message: { Text(model.notice ?? "") }
         .interactiveDismissDisabled()
     }

@@ -16,13 +16,14 @@ public struct MonthGroup: Equatable, Sendable, Identifiable {
 public struct ArrangedDecks: Equatable, Sendable {
     public let onThisDay: DeckEntry?
     public let builtIns: [DeckEntry]
+    public let saved: [DeckEntry]
     public let albums: [DeckEntry]
     public let months: [MonthGroup]
     /// Months with nothing left to sort, out of `monthsTotal`; hidden ones count too.
     public let monthsDone: Int
     public let monthsTotal: Int
 
-    public var isEmpty: Bool { onThisDay == nil && builtIns.isEmpty && albums.isEmpty && months.isEmpty }
+    public var isEmpty: Bool { onThisDay == nil && builtIns.isEmpty && saved.isEmpty && albums.isEmpty && months.isEmpty }
 }
 
 public enum DeckArranger {
@@ -50,6 +51,7 @@ public enum DeckArranger {
         return ArrangedDecks(
             onThisDay: shelf.onThisDay.flatMap { isShown($0) ? $0 : nil },
             builtIns: shelf.builtIns.filter(isShown),
+            saved: shelf.saved.filter(isShown),
             albums: sorted(shelf.albums.filter(isShown), by: sort, title: title),
             months: groups,
             monthsDone: shelf.months.count(where: \.isFinished),

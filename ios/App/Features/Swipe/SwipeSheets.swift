@@ -67,16 +67,16 @@ struct AlbumPicker: View {
     }
 }
 
-/// Prepares the original file, then shows the system share sheet.
+/// Prepares the original files, then shows the system share sheet.
 struct ShareSheet: View {
-    let item: MediaItem
-    @State private var url: URL?
+    let assetIDs: [String]
+    @State private var urls: [URL]?
     @State private var failed = false
 
     var body: some View {
         Group {
-            if let url {
-                ActivityView(url: url).ignoresSafeArea()
+            if let urls {
+                ActivityView(urls: urls).ignoresSafeArea()
             } else if failed {
                 ContentUnavailableView("Can't share this item", systemImage: "exclamationmark.triangle", description: Text("The original could not be loaded. If it is in iCloud, check your connection."))
             } else {
@@ -84,12 +84,12 @@ struct ShareSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
-        .task { do { url = try await PhotoLibrary.exportForSharing(item.assetID) } catch { failed = true } }
+        .task { do { urls = try await PhotoLibrary.exportForSharing(assetIDs) } catch { failed = true } }
     }
 
     private struct ActivityView: UIViewControllerRepresentable {
-        let url: URL
-        func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: [url], applicationActivities: nil) }
+        let urls: [URL]
+        func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: urls, applicationActivities: nil) }
         func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
     }
 }

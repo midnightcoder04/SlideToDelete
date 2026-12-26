@@ -82,8 +82,10 @@ public struct LibraryStore: Sendable {
         try db.execute(sql: "DELETE FROM media_item WHERE id = ?", arguments: [id])
     }
 
-    static func unstageProtected(_ db: Database) throws {
+    @discardableResult
+    static func unstageProtected(_ db: Database) throws -> Int {
         try db.execute(sql: "DELETE FROM staged_deletion WHERE media_id IN (SELECT m.id FROM media_item m WHERE \(DeckQueries.isProtected))")
+        return db.changesCount
     }
 
     // MARK: Sizes

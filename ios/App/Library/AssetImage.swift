@@ -61,6 +61,22 @@ nonisolated enum ImageLoader {
         }
     }
 
+    /// Prepares pictures that are about to scroll in. The size has to be the one that is asked for later.
+    static func preload(_ assetIDs: [String], pixels: CGSize, start: Bool) {
+        queue.async {
+            var assets: [PHAsset] = []
+            PHAsset.fetchAssets(withLocalIdentifiers: assetIDs, options: nil).enumerateObjects { asset, _, _ in assets.append(asset) }
+            let options = PHImageRequestOptions()
+            options.deliveryMode = .opportunistic
+            options.resizeMode = .fast
+            if start {
+                manager.startCachingImages(for: assets, targetSize: pixels, contentMode: .aspectFill, options: options)
+            } else {
+                manager.stopCachingImages(for: assets, targetSize: pixels, contentMode: .aspectFill, options: options)
+            }
+        }
+    }
+
     private static let context = CIContext()
 
     /// A small, already blurred and darkened copy, so nothing has to be blurred while a card moves.

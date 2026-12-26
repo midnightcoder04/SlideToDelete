@@ -17,13 +17,10 @@ struct ToolsView: View {
                         .disabled(!preferences.tutorialSeen)
                 }
                 Section {
-                    Toggle(isOn: $preferences.protectsFavorites) { Label("Protect favourites", systemImage: "heart") }
-                } footer: {
-                    Text("Favourites never appear in a deck and can't be put on the delete list.")
+                    NavigationLink { ProtectionView() } label: { Label("Protected favourites and albums", systemImage: "lock") }
                 }
             }
             .navigationTitle("Tools")
-            .onChange(of: preferences.protectsFavorites) { _, on in Task { try? await model.library.setProtectFavorites(on) } }
         }
     }
 }

@@ -119,6 +119,7 @@ extension DeckID {
         case .random: "Random"
         case .round: "Quick round"
         case .onThisDay: "On this day"
+        case .custom: "Filter"
         case .album: "Album"
         case .month(let year, let month): "\(Self.date(year, month).formatted(.dateTime.month(.wide).year()))"
         }
@@ -134,6 +135,7 @@ extension DeckID {
         case .album: "rectangle.stack"
         case .round: "bolt.fill"
         case .onThisDay: "calendar.badge.clock"
+        case .custom: "line.3.horizontal.decrease.circle"
         case .month: "calendar"
         }
     }
@@ -148,8 +150,9 @@ extension DeckID {
 
 extension DeckEntry {
     var title: String {
-        guard case .album = id else { return String(localized: id.title) }
-        return name.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Untitled album")
+        if let name, !name.isEmpty { return name }
+        if case .album = id { return String(localized: "Untitled album") }
+        return String(localized: id.title)
     }
 
     var statusText: LocalizedStringResource {

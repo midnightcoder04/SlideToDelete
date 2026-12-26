@@ -57,6 +57,8 @@ final class SwipeModel {
 
     @ObservationIgnored private let app: AppModel
     @ObservationIgnored private var seed: Int64 = 0
+    /// Looked up on opening: a deck from Browse has its filter in the database.
+    @ObservationIgnored private var definition: DeckDefinition
     @ObservationIgnored private var tail: Task<Void, Never>?
     @ObservationIgnored private var hintTask: Task<Void, Never>?
     @ObservationIgnored private var refilling = false
@@ -76,11 +78,13 @@ final class SwipeModel {
     init(deck: DeckID, title: String, app: AppModel) {
         self.deck = deck
         self.title = title
+        definition = deck.definition()
         self.app = app
     }
 
     func open() async {
         do {
+            definition = try await app.swipes.definition(of: deck)
             seed = try await app.swipes.session(for: deck).seed
             await load()
         } catch { fail(error) }
@@ -94,14 +98,14 @@ final class SwipeModel {
     private func load() async {
         do {
             await tail?.value
-            cards = try await app.swipes.queue(deck.definition(), seed: seed, limit: Self.page).map(CardState.init)
+            cards = try await app.swipes.queue(definition, seed: seed, limit: Self.page).map(CardState.init)
             try await refreshCounts()
             phase = cards.isEmpty ? .finished : .swiping
         } catch { fail(error) }
     }
 
     private func refreshCounts() async throws {
-        stats = try await app.swipes.stats(deck.definition())
+        stats = try await app.swipes.stats(definition)
         canUndo = try await app.swipes.historyCount(deck) > 0
         if cards.isEmpty { recap = try await app.swipes.recap(deck) }
     }
@@ -208,7 +212,7 @@ final class SwipeModel {
         do {
             if cards.count < 12 {
                 let known = Set(cards.map(\.id)).union(leaving.map(\.id))
-                let more = try await app.swipes.queue(deck.definition(), seed: seed, limit: Self.page + known.count)
+                let more = try await app.swipes.queue(definition, seed: seed, limit: Self.page + known.count)
                 // Swipes made in the meantime may not be saved yet, so the answer can still contain them.
                 cards += more.filter { !known.contains($0.id) && !unsaved.contains($0.id) }.map(CardState.init)
             }

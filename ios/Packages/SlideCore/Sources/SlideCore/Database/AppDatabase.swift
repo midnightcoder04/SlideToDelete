@@ -71,6 +71,7 @@ public struct AppDatabase: Sendable {
                 CREATE TABLE swipe_session (deck_key TEXT PRIMARY KEY, started_at_millis INTEGER NOT NULL, random_seed INTEGER NOT NULL);
 
                 CREATE TABLE id_set_member (set_key TEXT NOT NULL, media_id INTEGER NOT NULL, PRIMARY KEY (set_key, media_id));
+                CREATE TABLE custom_deck (deck_key TEXT PRIMARY KEY, name TEXT, spec TEXT NOT NULL);
                 CREATE TABLE protected_album (album_id INTEGER PRIMARY KEY REFERENCES album(id) ON DELETE CASCADE);
                 CREATE TABLE setting (name TEXT PRIMARY KEY, value);
                 CREATE TABLE cleanup_event (id INTEGER PRIMARY KEY AUTOINCREMENT, at_millis INTEGER NOT NULL, item_count INTEGER NOT NULL, bytes INTEGER NOT NULL);

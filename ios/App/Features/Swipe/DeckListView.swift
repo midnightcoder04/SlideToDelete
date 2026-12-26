@@ -71,6 +71,12 @@ struct DeckListView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 300 : 158), spacing: 14)], spacing: 14) {
                     ForEach(decks.builtIns) { deck in tile(deck) }
                 }
+                if !decks.saved.isEmpty {
+                    SectionTitle("Saved filters")
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 300 : 158), spacing: 14)], spacing: 14) {
+                        ForEach(decks.saved) { deck in tile(deck) }
+                    }
+                }
                 if !decks.albums.isEmpty {
                     SectionTitle("Albums")
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 300 : 158), spacing: 14)], spacing: 14) {

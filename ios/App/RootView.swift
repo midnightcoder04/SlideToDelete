@@ -27,7 +27,7 @@ struct MainTabs: View {
         TabView(selection: $tab) {
             Tab("Home", systemImage: "house.fill", value: .home) { HomeView(tab: $tab) }
             Tab("Swipe", systemImage: "hand.draw.fill", value: .swipe) { DeckListView() }
-            Tab("Browse", systemImage: "square.grid.2x2.fill", value: .browse) { BrowsePlaceholder() }
+            Tab("Browse", systemImage: "square.grid.2x2.fill", value: .browse) { BrowseView(app: model) }
             Tab("Tools", systemImage: "slider.horizontal.3", value: .tools) { ToolsView() }
         }
         .tabViewStyle(.sidebarAdaptable)
@@ -50,14 +50,5 @@ struct MainTabs: View {
         #if DEBUG
         .onAppear { if FrameProbe.isAsked { tab = .swipe } }
         #endif
-    }
-}
-
-struct BrowsePlaceholder: View {
-    var body: some View {
-        NavigationStack {
-            ContentUnavailableView("Browse is coming", systemImage: "square.grid.2x2", description: Text("Filters, sorting and selecting many items arrive in a later build stage."))
-                .navigationTitle("Browse")
-        }
     }
 }

@@ -24,10 +24,29 @@ enum DeckQueries {
             arguments += [type.rawValue]
         }
         if filter.screenshotsOnly { parts.append("m.is_screenshot = 1") }
-        if let album = filter.albumID {
-            parts.append("EXISTS (SELECT 1 FROM album_member am WHERE am.album_id = ? AND am.media_id = m.id)")
-            arguments += [album]
+        if !filter.kinds.isEmpty { parts.append("(" + filter.kinds.map(\.sql).sorted().joined(separator: " OR ") + ")") }
+        if !filter.albumIDs.isEmpty {
+            let ids = filter.albumIDs.sorted()
+            parts.append("EXISTS (SELECT 1 FROM album_member am WHERE am.album_id IN (\(ids.map { _ in "?" }.joined(separator: ","))) AND am.media_id = m.id)")
+            arguments += StatementArguments(ids)
         }
+        // An unknown size or length matches no size or length rule.
+        for (column, low, high) in [("m.size_bytes", filter.minSize, filter.maxSize), ("m.duration_millis", filter.minDuration, filter.maxDuration)] {
+            if let low { parts.append("\(column) >= ?"); arguments += [low] }
+            if let high { parts.append("\(column) < ?"); arguments += [high] }
+        }
+        switch filter.resolution {
+        case .video4K: parts.append("(m.media_type = 'VIDEO' AND MAX(m.width, m.height) >= 3840)")
+        case .largePhoto: parts.append("(m.media_type = 'IMAGE' AND m.width * m.height >= 20000000)")
+        case .smallImage: parts.append("(m.media_type = 'IMAGE' AND m.width * m.height < 1000000)")
+        case nil: break
+        }
+        if let text = filter.nameContains {
+            parts.append("m.file_name LIKE ? ESCAPE '\\'")
+            arguments += ["%" + text.replacing("\\", with: "\\\\").replacing("%", with: "\\%").replacing("_", with: "\\_") + "%"]
+        }
+        if filter.hidesKept { parts.append("NOT EXISTS (SELECT 1 FROM keep_decision k WHERE k.media_id = m.id)") }
+        if filter.hidesStaged { parts.append("NOT EXISTS (SELECT 1 FROM staged_deletion s WHERE s.media_id = m.id)") }
         if !filter.dateRanges.isEmpty {
             parts.append("(" + filter.dateRanges.map { _ in "(m.created_millis >= ? AND m.created_millis < ?)" }.joined(separator: " OR ") + ")")
             for range in filter.dateRanges { arguments += [range.lowerBound, range.upperBound] }
@@ -45,6 +64,9 @@ enum DeckQueries {
         case .oldest: ("m.created_millis ASC, m.id ASC", [])
         // Unknown sizes are NULL, which SQLite puts last here.
         case .largest: ("m.size_bytes DESC, m.id DESC", [])
+        case .smallest: ("m.size_bytes IS NULL, m.size_bytes, m.id", [])
+        case .longest: ("m.duration_millis DESC, m.id DESC", [])
+        case .name: ("m.file_name IS NULL, m.file_name COLLATE NOCASE, m.id", [])
         // id * k mod p is a stable shuffle that differs per k.
         case .random: ("((m.id * ?) % 2147483647), m.id", [multiplier(seed)])
         }

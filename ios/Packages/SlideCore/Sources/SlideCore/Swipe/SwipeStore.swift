@@ -59,6 +59,17 @@ public struct SwipeStore: Sendable {
         }
     }
 
+    /// What a deck holds. A filter that was removed gives a deck that matches nothing.
+    public func definition(of deck: DeckID) async throws -> DeckDefinition {
+        try await database.writer.read { try Self.definition(of: deck, $0) }
+    }
+
+    static func definition(of deck: DeckID, _ db: Database, today: Date = .now) throws -> DeckDefinition {
+        guard case .custom = deck, let json = try String.fetchOne(db, sql: "SELECT spec FROM custom_deck WHERE deck_key = ?", arguments: [deck.key]),
+              let query = BrowseQuery(json: json) else { return deck.definition(today: today) }
+        return DeckDefinition(id: deck, filter: query.filter.mediaFilter(now: today, calendar: .decks), order: query.order)
+    }
+
     /// Picks up to `size` random undecided items as the new contents of the round deck and starts its session over.
     /// Decisions from earlier rounds stay. Returns how many items the round has; zero leaves the last round alone.
     public func startRound(size: Int, seed: Int64 = .random(in: 0..<Int64(Int32.max))) async throws -> Int {

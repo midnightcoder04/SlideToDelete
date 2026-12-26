@@ -8,6 +8,7 @@ final class AppModel {
     let library: LibraryStore
     let swipes: SwipeStore
     let stats: StatsStore
+    let browse: BrowseStore
     let preferences = Preferences()
 
     private(set) var access = PhotoLibrary.access
@@ -33,6 +34,7 @@ final class AppModel {
         library = LibraryStore(database)
         swipes = SwipeStore(database)
         stats = StatsStore(database)
+        browse = BrowseStore(database)
     }
 
     static func live() -> AppModel {
