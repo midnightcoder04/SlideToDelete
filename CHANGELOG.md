@@ -14,6 +14,17 @@ All notable changes to SlideToDelete. Versions follow `versionName` in `app/buil
 - A finished deck shows what was sorted, kept and put on the delete list, with a short burst of confetti.
 - Optional swipe sounds, off by default (Settings, Swipe actions).
 
+- Keep is now the large green tick in the middle of the buttons, and all buttons are rounded rectangles.
+- Small reactions: buttons give when pressed, an icon pops when its action runs, the stamp pops when a swipe will count,
+  and the delete list in the top bar swells when something lands on it. Off when the phone's animations are off.
+
+### Similar photos
+- Home has a Similar photos card with what clearing them would free. It starts the search if it has not run yet.
+- "Add all but the best to the delete list", for one group or all of them. As before, nothing is deleted until Review.
+
+### App icon
+- New icon: a photo card swiped off a red and a green card. Also as a themed icon.
+
 ### Smoothness
 - Videos no longer ask the screen to slow down to the video's own frame rate, so swiping over them stays smooth.
 - Dragging a card does less work per frame, and the main screens are precompiled at install.
