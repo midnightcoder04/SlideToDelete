@@ -47,6 +47,12 @@ class SmartQueriesTest {
         assertEquals(listOf(2L), db.longs(DeckQueryBuilder.queue(deck, 0, 10)))
     }
 
+    @Test fun photoRowsLeaveOutVideos() {
+        db.media(1)
+        db.media(2, type = MediaType.VIDEO)
+        assertEquals(listOf(1L), db.longs(SmartQueries.photoRows()))
+    }
+
     @Test fun smartSetArgFollowsPlaceholderOrder() {
         val clause = DeckQueryBuilder.filterClause(MediaFilter(minSizeBytes = 5, nameContains = "a", smartSetKey = "smart:x"))
         assertEquals(listOf<Any>(5L, "%a%", "smart:x"), clause.args)
@@ -170,6 +176,32 @@ class SmartAnalysisTest {
         assertEquals(listOf(1L, 2L, 3L), group.items.map { it.id })
         assertEquals(2L, group.bestId)
         assertEquals(listOf(1L), group.allButBest().map { it.id })
+    }
+
+    @Test fun homeSummaryCountsWhatAllButTheBestWouldStage() {
+        val rows = listOf(
+            row(dhash = 0L, sharpness = 10.0, taken = 1000),
+            row(dhash = 1L, sharpness = 90.0, taken = 2000),
+            row(dhash = 3L, sharpness = 40.0, taken = 3000, kept = true),
+            row(dhash = 0L, sharpness = 50.0, taken = 9_000_000), // alone
+            row(photo = false, screenshot = true, dhash = 0L, taken = 1500), // screenshots are not compared
+        )
+        val summary = SmartAnalysis.similarSummary(rows)
+        val staged = SmartAnalysis.compute(rows).similar.flatMap { it.allButBest() }
+        assertEquals(listOf(1L), staged.map { it.id })
+        assertEquals(1, summary.groups)
+        assertEquals(staged.size, summary.count)
+        assertEquals(staged.sumOf { it.item.sizeBytes }, summary.bytes)
+        assertTrue(summary.complete)
+        assertTrue(summary.worthShowing)
+    }
+
+    @Test fun homeSummaryInvitesUntilEveryPhotoIsChecked() {
+        val pending = SmartAnalysis.similarSummary(listOf(row(visual = VisualState.PENDING)))
+        assertFalse(pending.complete)
+        assertTrue(pending.worthShowing)
+        assertFalse(SmartAnalysis.similarSummary(listOf(row(dhash = 0L))).worthShowing) // checked, nothing found
+        assertFalse(SmartAnalysis.similarSummary(emptyList()).worthShowing) // no photos at all
     }
 
     @Test fun rankingsThresholdsAndExclusions() {

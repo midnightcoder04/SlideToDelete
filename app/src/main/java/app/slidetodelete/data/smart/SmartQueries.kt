@@ -52,4 +52,8 @@ object SmartQueries {
             "WHERE ${MediaSql.IS_VISUAL}",
         listOf(categoryVersion, categoryVersion, categoryVersion),
     )
+
+    /** The photos of [rows] only: all that similar-photo groups are made of. */
+    fun photoRows(categoryVersion: Int = CategoryRegistry.version): SqlQuery =
+        rows(categoryVersion).let { it.copy(sql = "${it.sql} AND $IS_PHOTO") }
 }

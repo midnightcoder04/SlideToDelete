@@ -24,6 +24,7 @@ import app.slidetodelete.data.quickwin.QuickWinOffer
 import app.slidetodelete.data.quickwin.QuickWinProgress
 import app.slidetodelete.data.quickwin.QuickWinRules
 import app.slidetodelete.data.quickwin.QuickWinStatus
+import app.slidetodelete.data.smart.SimilarSummary
 import app.slidetodelete.data.smart.SmartCleanupRepository
 import app.slidetodelete.data.suggestions.SuggestionStrip
 import app.slidetodelete.data.suggestions.SuggestionsRepository
@@ -39,6 +40,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -61,10 +65,12 @@ data class HomeUiState(
     val quickWin: QuickWinOffer = QuickWinOffer.Hidden,
     /** "On this day" while it has something to sort. */
     val onThisDay: DeckEntry? = null,
+    /** Similar photos to clear, or not yet looked for; null until read. */
+    val similar: SimilarSummary? = null,
 )
 
 /** The parts of [HomeUiState] that come from the app's own data. */
-private data class HomeExtras(val goal: GoalProgress?, val suggestions: SuggestionStrip, val quickWin: QuickWinOffer, val onThisDay: DeckEntry?)
+private data class HomeExtras(val goal: GoalProgress?, val suggestions: SuggestionStrip, val quickWin: QuickWinOffer, val onThisDay: DeckEntry?, val similar: SimilarSummary?)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -114,7 +120,19 @@ class HomeViewModel @Inject constructor(
         }
         .distinctUntilChanged()
 
-    private val extras = combine(goal, suggestionsRepository.observe(), quickWin, onThisDay.entry, ::HomeExtras)
+    /** Counts visits to Home; each one reads the similar photos again. */
+    private val visits = MutableStateFlow(0)
+
+    /** Read on each visit and when a scan starts or ends, never per swipe (see SmartCleanupRepository.similarSummary). */
+    private val similar: Flow<SimilarSummary?> = combine(
+        visits,
+        indexScheduler.indexingState.map { it.running }.distinctUntilChanged(),
+        analysisScheduler.state.map { it.running }.distinctUntilChanged(),
+    ) { visit, indexing, analysing -> Triple(visit, indexing, analysing) }
+        .mapLatest { smartCleanup.similarSummary() }
+        .onStart<SimilarSummary?> { emit(null) }
+
+    private val extras = combine(goal, suggestionsRepository.observe(), quickWin, onThisDay.entry, similar, ::HomeExtras)
 
     private val storage = MutableStateFlow<DeviceStorage?>(null)
 
@@ -142,13 +160,15 @@ class HomeViewModel @Inject constructor(
             suggestions = extras.suggestions,
             quickWin = extras.quickWin,
             onThisDay = extras.onThisDay,
+            similar = extras.similar,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     val mediaPermissions: Array<String> = accessRepository.permissionsFor(AccessTier.MEDIA)
 
-    /** Called on every resume; free space changes outside the app. */
-    fun refreshStorage() {
+    /** Called on every resume; free space changes outside the app, and photos may have been sorted since. */
+    fun refresh() {
+        visits.update { it + 1 }
         viewModelScope.launch { storage.value = storageRepository.read() }
     }
 

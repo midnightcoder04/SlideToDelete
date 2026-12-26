@@ -63,6 +63,9 @@ data class CategoryCountRow(val category: String, val count: Int)
 interface AnalysisDao {
 
     @RawQuery
+    suspend fun smartRows(query: SupportSQLiteQuery): List<SmartRow>
+
+    @RawQuery
     suspend fun analysisTargets(query: SupportSQLiteQuery): List<AnalysisTargetRow>
 
     @Query("SELECT * FROM media_analysis")
