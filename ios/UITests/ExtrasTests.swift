@@ -43,10 +43,10 @@ extension SwipeFlowTests {
     }
 
     @MainActor func testLinkOpensReviewOverADeck() {
-        app.launchArguments += ["-openLater", "slidetodelete://open/review"]
+        app.launchArguments += ["-openLater", "slidetodelete://open/review", "-openLaterAfter", "20"]
         openDeck("all")
         app.buttons["action-delete"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["reviewConfirm"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["reviewConfirm"].waitForExistence(timeout: 30))
         sleep(1)
         shot("link-review")
         app.buttons["Close"].firstMatch.tap()

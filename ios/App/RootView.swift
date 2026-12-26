@@ -68,7 +68,8 @@ struct MainTabs: View {
         .task {
             // "-openLater <link>": as if a widget was tapped while something else is open.
             guard let link = UserDefaults.standard.string(forKey: "openLater").flatMap(URL.init) else { return }
-            try? await Task.sleep(for: .seconds(9))
+            let wait = UserDefaults.standard.integer(forKey: "openLaterAfter")
+            try? await Task.sleep(for: .seconds(wait > 0 ? wait : 9))
             Router.shared.route = Route(url: link)
         }
         #endif

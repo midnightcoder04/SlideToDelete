@@ -239,6 +239,18 @@ struct PhotoShrinkerTests {
         #expect(!exists(f("o.mov")))
     }
 
+    @Test func stoppingAtAnyMomentCleansUp() async throws {
+        let f = try Folder()
+        try await clip(f("a.mov"))
+        let input = f("a.mov"), output = f("b.mov")
+        for step in 0..<20 {
+            let task = Task { try await VideoShrinker.shrink(input, to: output, preset: .smaller) { _ in } }
+            try await Task.sleep(for: .milliseconds(step * 12))
+            task.cancel()
+            if (try? await task.value) == nil { #expect(!exists(output)) }
+        }
+    }
+
     @Test func stoppingLeavesNothingBehind() async throws {
         let f = try Folder()
         try await clip(f("a.mov"))
@@ -246,6 +258,33 @@ struct PhotoShrinkerTests {
         let task = Task { try await VideoShrinker.shrink(input, to: output, preset: .balanced) { _ in withUnsafeCurrentTask { $0?.cancel() } } }
         await #expect(throws: CancellationError.self) { try await task.value }
         #expect(!exists(output) && exists(input))
+    }
+}
+
+struct PatienceTests {
+    @Test func givesUpOnWorkThatNeverAnswers() async {
+        await #expect(throws: FailReason.encoder) {
+            try await withPatience(3, tick: .milliseconds(20), orThrow: FailReason.encoder) { beat in
+                beat()
+                // Never resumed, like an encoder that has stalled. It cannot even be cancelled.
+                return await withUnsafeContinuation { (_: UnsafeContinuation<Int, Never>) in }
+            }
+        }
+    }
+
+    @Test func waitsWhileThereIsProgress() async throws {
+        let value = try await withPatience(10, tick: .milliseconds(20), orThrow: FailReason.encoder) { beat in
+            for _ in 0..<40 { try await Task.sleep(for: .milliseconds(20)); beat() }
+            return 7
+        }
+        #expect(value == 7)
+    }
+
+    @Test func passesErrorsAndCancellingOn() async {
+        await #expect(throws: SkipReason.notWorthIt) { try await withPatience(50, orThrow: FailReason.encoder) { _ -> Int in throw SkipReason.notWorthIt } }
+        let task = Task { try await withPatience(50, orThrow: FailReason.encoder) { _ in try await Task.sleep(for: .seconds(30)); return 1 } }
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
     }
 }
 
