@@ -10,6 +10,7 @@ struct SwipeView: View {
     @Environment(Preferences.self) private var preferences
     @Environment(\.dismiss) private var dismiss
     @Environment(\.verticalSizeClass) private var height
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(deck: DeckID, title: String, app: AppModel) { _model = State(initialValue: SwipeModel(deck: deck, title: title, app: app)) }
 
@@ -49,6 +50,7 @@ struct SwipeView: View {
         }
         .sheet(isPresented: $reviewing, onDismiss: { Task { await model.reloadAfterReview() } }) { ReviewView() }
         .sheet(isPresented: $model.isPickingAlbum) { AlbumPicker() }
+        .sheet(item: $model.readingText) { TextSheet(assetID: $0.assetID) }
         .sheet(item: $model.sharing) { ShareSheet(assetIDs: [$0.assetID]) }
         .alert("Something didn't work", isPresented: Binding { model.notice != nil } set: { if !$0 { model.notice = nil } }) {} message: { Text(model.notice ?? "") }
         .interactiveDismissDisabled()
@@ -63,6 +65,7 @@ struct SwipeView: View {
                         .zIndex(Double(-index))
                         // Only the next card can show behind the top one; the others are loading ahead.
                         .opacity(card.isLeaving || index <= model.leaving.count + 1 ? 1 : 0)
+                        .transition(.asymmetric(insertion: entrance(card, width: geometry.size.width), removal: .identity))
                 }
             }
             .overlay(alignment: .top) { if model.showsTutorial { TutorialPanel(model: model) } }
@@ -72,6 +75,12 @@ struct SwipeView: View {
         .padding(.vertical, isFull ? 0 : 6)
         .frame(maxWidth: isFull ? .infinity : 900)
         .ignoresSafeArea(edges: isFull ? .all : [])
+    }
+
+    private func entrance(_ card: CardState, width: CGFloat) -> AnyTransition {
+        guard let from = card.entersFrom else { return .identity }
+        let tilt = reduceMotion ? 0 : Double(from.width / max(1, width)) * 11
+        return .modifier(active: Entrance(offset: from, tilt: tilt), identity: Entrance(offset: .zero, tilt: 0))
     }
 
     private var header: some View {
@@ -164,6 +173,16 @@ struct SwipeView: View {
     private func toggleSound() {
         preferences.videoSoundOn.toggle()
         model.video.setSound(preferences.videoSoundOn)
+    }
+}
+
+/// An undone card on its way back to the pile.
+private struct Entrance: ViewModifier {
+    let offset: CGSize
+    let tilt: Double
+
+    func body(content: Content) -> some View {
+        content.rotationEffect(.degrees(tilt), anchor: .bottom).offset(offset)
     }
 }
 

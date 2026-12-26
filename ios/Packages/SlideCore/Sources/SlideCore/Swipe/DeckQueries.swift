@@ -64,6 +64,7 @@ enum DeckQueries {
         case .oldest: ("m.created_millis ASC, m.id ASC", [])
         // Unknown sizes are NULL, which SQLite puts last here.
         case .largest: ("m.size_bytes DESC, m.id DESC", [])
+        case .largestHere: ("(COALESCE((SELECT place FROM media_place p WHERE p.media_id = m.id), 0) = 2), m.size_bytes DESC, m.id DESC", [])
         case .smallest: ("m.size_bytes IS NULL, m.size_bytes, m.id", [])
         case .longest: ("m.duration_millis DESC, m.id DESC", [])
         case .name: ("m.file_name IS NULL, m.file_name COLLATE NOCASE, m.id", [])

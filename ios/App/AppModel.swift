@@ -9,6 +9,7 @@ final class AppModel {
     let swipes: SwipeStore
     let stats: StatsStore
     let browse: BrowseStore
+    let smartStore: SmartStore
     let preferences = Preferences()
 
     private(set) var access = PhotoLibrary.access
@@ -17,10 +18,20 @@ final class AppModel {
     private(set) var progress = CleanupProgress()
     /// Nil until it has been read once.
     private(set) var shelf: DeckShelf?
+    /// What the analysis found. Nil until it has been read once.
+    private(set) var smart: SmartSnapshot?
+    private(set) var analysis = AnalysisState()
+    var isReviewing = false
     /// While a deck covers the lists, they wait: counting and redrawing them would cost the swiping frames.
     var isDeckOpen = false {
-        didSet { if isDeckOpen { shelfTask?.cancel() } else if oldValue { observeShelf() } }
+        didSet {
+            guard isDeckOpen != oldValue else { return }
+            if isDeckOpen { [shelfTask, smartTask].forEach { $0?.cancel() } } else { observeLists() }
+            Task { [isDeckOpen] in await analyzer?.setPaused(isDeckOpen) }
+        }
     }
+    @ObservationIgnored private var smartTask: Task<Void, Never>?
+    @ObservationIgnored private var analyzer: LibraryAnalyzer?
     @ObservationIgnored private var shelfTask: Task<Void, Never>?
     @ObservationIgnored private var shelfDay = Date.now
     /// Goes up after every sync, so open screens can drop items that are gone.
@@ -35,6 +46,7 @@ final class AppModel {
         swipes = SwipeStore(database)
         stats = StatsStore(database)
         browse = BrowseStore(database)
+        smartStore = SmartStore(database)
     }
 
     static func live() -> AppModel {
@@ -67,7 +79,7 @@ final class AppModel {
         guard canUseLibrary else { return }
         observe()
         // "On this day" moves on at midnight.
-        if !isDeckOpen, !Calendar.current.isDateInToday(shelfDay) { observeShelf() }
+        if !isDeckOpen, !Calendar.current.isDateInToday(shelfDay) { observeLists() }
         if sync == nil {
             sync = LibrarySync(store: library) { [weak self] in await self?.didSync() }
         }
@@ -79,7 +91,11 @@ final class AppModel {
     private func didSync() {
         hasSynced = true
         libraryVersion += 1
+        if analyzer == nil { analyzer = LibraryAnalyzer(store: smartStore) { [weak self] in await self?.didReport($0) } }
+        Task(priority: .utility) { [analyzer] in await analyzer?.run() }
     }
+
+    private func didReport(_ state: AnalysisState) { if analysis != state { analysis = state } }
 
     private func observe() {
         guard !observing else { return }
@@ -93,10 +109,21 @@ final class AppModel {
         Task {
             do { for try await value in stats.progress() { progress = value } } catch { print("Progress stopped: \(error)") }
         }
-        observeShelf()
+        observeLists()
     }
 
-    private func observeShelf() {
+    private func observeLists() {
+        smartTask?.cancel()
+        smartTask = Task {
+            do {
+                for try await value in smartStore.snapshots() {
+                    if Task.isCancelled { return }
+                    smart = value
+                    // The analysis saves often, and each look goes through the whole library.
+                    try await Task.sleep(for: .seconds(1))
+                }
+            } catch is CancellationError {} catch { print("Findings stopped: \(error)") }
+        }
         shelfTask?.cancel()
         shelfDay = .now
         shelfTask = Task {
@@ -115,6 +142,8 @@ final class Preferences {
     var deckSort: DeckSort { didSet { store.set(deckSort.rawValue, forKey: "decks.sort") } }
     var hidesFinished: Bool { didSet { store.set(hidesFinished, forKey: "decks.hideFinished") } }
     var roundSize: Int { didSet { store.set(roundSize, forKey: "round.size") } }
+    /// Home's first offer was used or closed.
+    var quickWinDone: Bool { didSet { store.set(quickWinDone, forKey: "quickWin.done") } }
     var tutorialSeen: Bool { didSet { store.set(tutorialSeen, forKey: "swipe.tutorialSeen") } }
     var protectsFavorites: Bool { didSet { store.set(protectsFavorites, forKey: "protect.favorites") } }
     /// The album "Add to album" uses, as a PhotoKit identifier.
@@ -131,6 +160,7 @@ final class Preferences {
         deckSort = DeckSort(rawValue: store.string(forKey: "decks.sort") ?? "") ?? .standard
         hidesFinished = store.bool(forKey: "decks.hideFinished")
         roundSize = store.integer(forKey: "round.size")
+        quickWinDone = store.bool(forKey: "quickWin.done")
         tutorialSeen = store.bool(forKey: "swipe.tutorialSeen")
         protectsFavorites = store.bool(forKey: "protect.favorites")
         albumID = store.string(forKey: "swipe.albumID")

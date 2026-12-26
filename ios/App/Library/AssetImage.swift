@@ -61,6 +61,27 @@ nonisolated enum ImageLoader {
         }
     }
 
+    /// About 512 pixels, for looking at rather than showing. Falls back to the preview when the photo is only in iCloud.
+    static func small(_ assetID: String) async -> CGImage? {
+        for mode in [PHImageRequestOptionsDeliveryMode.highQualityFormat, .fastFormat] {
+            let image: UIImage? = await withCheckedContinuation { continuation in
+                queue.async {
+                    guard let asset = PhotoLibrary.asset(assetID) else { return continuation.resume(returning: nil) }
+                    let options = PHImageRequestOptions()
+                    // Exactly one answer in both modes.
+                    options.deliveryMode = mode
+                    options.resizeMode = .fast
+                    options.isNetworkAccessAllowed = false
+                    PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: 512, height: 512), contentMode: .aspectFit, options: options) { image, _ in
+                        continuation.resume(returning: image)
+                    }
+                }
+            }
+            if let picture = image?.cgImage { return picture }
+        }
+        return nil
+    }
+
     /// Prepares pictures that are about to scroll in. The size has to be the one that is asked for later.
     static func preload(_ assetIDs: [String], pixels: CGSize, start: Bool) {
         queue.async {

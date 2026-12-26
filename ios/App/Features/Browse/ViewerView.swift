@@ -18,6 +18,7 @@ struct ViewerView: View {
     @State private var showsBars = true
     @State private var showsInfo = false
     @State private var sharing: SharedItems?
+    @State private var reading: SharedItems?
     @Environment(Preferences.self) private var preferences
     @Environment(\.dismiss) private var dismiss
 
@@ -36,6 +37,7 @@ struct ViewerView: View {
         .task { await model.observe() }
         .environment(\.colorScheme, .dark)
         .sheet(isPresented: $showsInfo) { ItemInfo(id: position.id, store: model.store) }
+        .sheet(item: $reading) { TextSheet(assetID: $0.id) }
         .sheet(item: $sharing) { ShareSheet(assetIDs: $0.assetIDs) }
         .sensoryFeedback(.selection, trigger: row?.isStaged)
         .onChange(of: row == nil) { _, gone in
@@ -57,6 +59,7 @@ struct ViewerView: View {
                 .shadow(radius: 3)
             }
             Spacer()
+            if let row, !row.isVideo { Button("Copy text", systemImage: "text.viewfinder") { reading = SharedItems(assetIDs: [row.assetID]) } }
             Button("Details", systemImage: "info") { showsInfo = true }
         }
         .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)

@@ -21,9 +21,9 @@ enum AppTab: Hashable { case home, swipe, browse, tools }
 struct MainTabs: View {
     @Environment(AppModel.self) private var model
     @State private var tab = AppTab.home
-    @State private var reviewing = false
 
     var body: some View {
+        @Bindable var model = model
         TabView(selection: $tab) {
             Tab("Home", systemImage: "house.fill", value: .home) { HomeView(tab: $tab) }
             Tab("Swipe", systemImage: "hand.draw.fill", value: .swipe) { DeckListView() }
@@ -33,7 +33,7 @@ struct MainTabs: View {
         .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
         .tabViewBottomAccessory(isEnabled: model.staged.count > 0) {
-            Button { reviewing = true } label: {
+            Button { model.isReviewing = true } label: {
                 HStack {
                     Image(systemName: "trash.fill").foregroundStyle(.red)
                     Text("Review \(model.staged.count)").fontWeight(.semibold)
@@ -46,7 +46,7 @@ struct MainTabs: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("reviewPill")
         }
-        .sheet(isPresented: $reviewing) { ReviewView() }
+        .sheet(isPresented: $model.isReviewing) { ReviewView() }
         #if DEBUG
         .onAppear { if FrameProbe.isAsked { tab = .swipe } }
         #endif

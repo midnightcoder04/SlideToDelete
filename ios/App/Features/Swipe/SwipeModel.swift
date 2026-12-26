@@ -11,6 +11,8 @@ final class CardState: Identifiable {
     var isLeaving = false
     /// Under the finger: slightly lifted off the pile.
     var isHeld = false
+    /// Where an undone card flies in from.
+    var entersFrom: CGSize?
 
     var id: Int64 { item.id }
 
@@ -48,6 +50,7 @@ final class SwipeModel {
     var showsUndoHint = false
     var isPickingAlbum = false
     var sharing: MediaItem?
+    var readingText: MediaItem?
     var notice: String?
     var tutorialIndex = 0
 
@@ -62,6 +65,7 @@ final class SwipeModel {
     @ObservationIgnored private var tail: Task<Void, Never>?
     @ObservationIgnored private var hintTask: Task<Void, Never>?
     @ObservationIgnored private var refilling = false
+    @ObservationIgnored private var placesTask: Task<Void, Never>?
     /// Swiped, but not written to the database yet.
     @ObservationIgnored private var unsaved: Set<Int64> = []
     @ObservationIgnored private let sounds = SwipeSounds()
@@ -86,11 +90,32 @@ final class SwipeModel {
         do {
             definition = try await app.swipes.definition(of: deck)
             seed = try await app.swipes.session(for: deck).seed
+            if deck == .biggestHere { await findPlaces() }
             await load()
         } catch { fail(error) }
     }
 
+    /// Looks where the biggest originals are: the first ones before the deck opens, the others while it is used.
+    private func findPlaces() async {
+        let start = Date.now.addingTimeInterval(-24 * 3600)
+        let store = app.smartStore
+        func check(_ limit: Int) async throws -> Bool {
+            let targets = try await store.needingPlace(limit: limit, notSince: start)
+            var places: [Int64: SmartStore.Place] = [:]
+            for target in targets { places[target.id] = await OriginalReader.place(target.assetID) }
+            try await store.save(places)
+            return !targets.isEmpty
+        }
+        _ = try? await check(40)
+        placesTask = Task(priority: .utility) { while !Task.isCancelled, (try? await check(10)) == true {} }
+    }
+
+    func place(of item: MediaItem) async -> SmartStore.Place {
+        deck == .biggestHere ? (try? await app.smartStore.place(of: item.id)) ?? .unknown : .unknown
+    }
+
     func close() {
+        placesTask?.cancel()
         video.stop()
         hintTask?.cancel()
     }
@@ -211,8 +236,8 @@ final class SwipeModel {
         defer { refilling = false }
         do {
             if cards.count < 12 {
+                let more = try await app.swipes.queue(definition, seed: seed, limit: Self.page + cards.count + leaving.count)
                 let known = Set(cards.map(\.id)).union(leaving.map(\.id))
-                let more = try await app.swipes.queue(definition, seed: seed, limit: Self.page + known.count)
                 // Swipes made in the meantime may not be saved yet, so the answer can still contain them.
                 cards += more.filter { !known.contains($0.id) && !unsaved.contains($0.id) }.map(CardState.init)
             }
@@ -246,15 +271,16 @@ final class SwipeModel {
             cards.removeAll { $0.id == undone.item.id }
             let card = CardState(undone.item)
             let from = (actions.direction(of: undone.decision) ?? .left).vector
-            card.offset = CGSize(width: from.width * size.width * 1.4, height: from.height * size.height * 1.2)
-            cards.insert(card, at: 0)
-            phase = .swiping
+            card.entersFrom = CGSize(width: from.width * size.width * 1.4, height: from.height * size.height * 1.2)
+            if phase != .swiping {
+                // The pile has to be on screen before a card can fly onto it.
+                phase = .swiping
+                try? await Task.sleep(for: .milliseconds(34))
+            }
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.62)) { cards.insert(card, at: 0) }
             celebrates = false
             showsUndoHint = false
             undoCount += 1
-            // One frame at the start position first, so there is something to animate from.
-            try? await Task.sleep(for: .milliseconds(16))
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.62)) { card.offset = .zero }
             try await refreshCounts()
         }
     }

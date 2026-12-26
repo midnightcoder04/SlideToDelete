@@ -9,6 +9,15 @@ struct ToolsView: View {
         @Bindable var preferences = preferences
         NavigationStack {
             Form {
+                Section {
+                    NavigationLink { CleanupView() } label: {
+                        Label("Clean up", systemImage: "sparkles")
+                            .badge(model.smart.map { s in Text(SmartSnapshot.bytes(CleanupTopic.duplicates.items(in: s) + CleanupTopic.largeVideos.items(in: s)).sizeText) })
+                    }
+                    .accessibilityIdentifier("cleanup")
+                } footer: {
+                    Text("Duplicates, similar and blurry photos, old screenshots and large videos.")
+                }
                 Section("Swiping") {
                     NavigationLink { SwipeActionsView() } label: { Label("Swipe actions", systemImage: "hand.draw") }
                     Toggle(isOn: $preferences.showsButtons) { Label("Buttons under the card", systemImage: "circle.grid.2x1.fill") }

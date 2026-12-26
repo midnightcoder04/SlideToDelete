@@ -1,6 +1,6 @@
 import Foundation
 
-public enum DeckOrder: String, Codable, Sendable { case newest, oldest, largest, smallest, longest, name, random }
+public enum DeckOrder: String, Codable, Sendable { case newest, oldest, largest, smallest, longest, name, random, largestHere }
 
 /// Which items a deck contains. Every field is an independent restriction; nil and empty mean "no restriction".
 /// Lower bounds are inclusive, upper bounds exclusive.
@@ -33,6 +33,8 @@ public struct DeckDefinition: Equatable, Sendable {
 /// Stable identity of a deck. `key` is persisted, so existing formats must never change meaning.
 public enum DeckID: Hashable, Sendable {
     case all, screenshots, videos, largest, random
+    /// Largest first, with originals that are really on this device before those only in iCloud.
+    case biggestHere
     case album(Int64)
     case month(year: Int, month: Int)
     /// A few random items, picked by `SwipeStore.startRound`.
@@ -44,7 +46,7 @@ public enum DeckID: Hashable, Sendable {
 
     static let roundSetKey = "round"
 
-    public static let builtIns: [DeckID] = [.all, .screenshots, .videos, .largest, .random]
+    public static let builtIns: [DeckID] = [.all, .screenshots, .videos, .largest, .biggestHere, .random]
 
     public var key: String {
         switch self {
@@ -53,6 +55,7 @@ public enum DeckID: Hashable, Sendable {
         case .videos: "videos"
         case .largest: "largest"
         case .random: "random"
+        case .biggestHere: "biggest_here"
         case .album(let id): "album:\(id)"
         case .round: "round"
         case .onThisDay: "on_this_day"
@@ -91,6 +94,7 @@ public enum DeckID: Hashable, Sendable {
             order = .largest
         case .largest: order = .largest
         case .random: order = .random
+        case .biggestHere: order = .largestHere
         case .album(let id): filter.albumIDs = [id]
         // Matches nothing, which is right for a deck that was removed. `SwipeStore.definition` finds the real one.
         case .custom: filter.setKey = key

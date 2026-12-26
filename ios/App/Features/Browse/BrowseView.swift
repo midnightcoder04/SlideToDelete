@@ -186,7 +186,7 @@ extension DeckOrder {
         switch self {
         case .newest: "Newest first"
         case .oldest: "Oldest first"
-        case .largest: "Largest first"
+        case .largest, .largestHere: "Largest first"
         case .smallest: "Smallest first"
         case .longest: "Longest videos first"
         case .name: "Name"

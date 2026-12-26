@@ -51,9 +51,11 @@ extension SwipeFlowTests {
         shot("decks-search")
         august.tap()
         XCTAssertTrue(card.waitForExistence(timeout: 10))
-        waitFor(2)
+        // The delete tests remove pictures for good, so the month does not always hold the same number.
+        let start = left
+        XCTAssertGreaterThan(start, 0)
         XCTAssertTrue(app.staticTexts["August 2025"].exists)
-        for i in [1, 0] {
+        for i in (0..<start).reversed() {
             app.buttons["action-keep"].firstMatch.tap()
             if i > 0 { waitFor(i) }
         }

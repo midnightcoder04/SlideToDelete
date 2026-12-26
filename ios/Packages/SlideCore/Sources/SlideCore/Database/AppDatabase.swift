@@ -71,6 +71,17 @@ public struct AppDatabase: Sendable {
                 CREATE TABLE swipe_session (deck_key TEXT PRIMARY KEY, started_at_millis INTEGER NOT NULL, random_seed INTEGER NOT NULL);
 
                 CREATE TABLE id_set_member (set_key TEXT NOT NULL, media_id INTEGER NOT NULL, PRIMARY KEY (set_key, media_id));
+                -- visual_state: 0 to do, 1 done, 2 could not be read. hash_state: 0 fine, 2 original only in iCloud, 3 unreadable.
+                CREATE TABLE media_analysis (
+                    media_id INTEGER PRIMARY KEY REFERENCES media_item(id) ON DELETE CASCADE,
+                    modified_millis INTEGER NOT NULL,
+                    visual_state INTEGER NOT NULL DEFAULT 0,
+                    dhash INTEGER, sharpness REAL, luminance REAL,
+                    category TEXT, category_score REAL, category_version INTEGER NOT NULL DEFAULT 0,
+                    hash_state INTEGER NOT NULL DEFAULT 0, partial_hash TEXT, full_hash TEXT
+                );
+                CREATE INDEX media_analysis_partial ON media_analysis(partial_hash);
+                CREATE TABLE media_place (media_id INTEGER PRIMARY KEY REFERENCES media_item(id) ON DELETE CASCADE, place INTEGER NOT NULL, checked_at INTEGER NOT NULL);
                 CREATE TABLE custom_deck (deck_key TEXT PRIMARY KEY, name TEXT, spec TEXT NOT NULL);
                 CREATE TABLE protected_album (album_id INTEGER PRIMARY KEY REFERENCES album(id) ON DELETE CASCADE);
                 CREATE TABLE setting (name TEXT PRIMARY KEY, value);

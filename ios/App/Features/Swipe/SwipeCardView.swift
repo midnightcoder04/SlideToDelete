@@ -24,7 +24,14 @@ struct SwipeCardView: View {
             .overlay { if showsLive { LivePhotoPlayer(assetID: card.item.assetID, size: size) } }
             .scaleEffect(card.zoom)
             .offset(card.pan)
-            .overlay(alignment: .bottom) { if !isFull { CardInfo(item: card.item) } }
+            .overlay(alignment: .bottom) { if !isFull { CardInfo(item: card.item, model: model) } }
+            .overlay(alignment: .topTrailing) {
+                if !isFull, card.item.isScreenshot {
+                    Button("Copy text", systemImage: "text.viewfinder") { model.readingText = card.item }
+                        .font(.footnote.weight(.semibold)).buttonStyle(.glass).padding(16)
+                        .accessibilityIdentifier("copyText")
+                }
+            }
             .overlay { StampOverlay(card: card, model: model, size: size) }
             .frame(width: size.width, height: size.height)
             .clipShape(.rect(cornerRadius: isFull ? 0 : 30, style: .continuous))
@@ -46,6 +53,7 @@ struct SwipeCardView: View {
                 ForEach(model.actions.assigned, id: \.direction) { entry in
                     Button { model.swipe(entry.direction, in: size) } label: { Text(entry.action.title) }
                 }
+                if card.item.isScreenshot { Button("Copy text") { model.readingText = card.item } }
                 if model.canUndo { Button("Undo") { model.undo(in: size) } }
                 Button(isFull ? "Exit full screen" : "Full screen") { tapped() }
             }
@@ -242,9 +250,18 @@ private struct CardPicture: View {
 /// Size, date and kind on a soft shade at the bottom of the card.
 private struct CardInfo: View {
     let item: MediaItem
+    let model: SwipeModel
+    @State private var place = SmartStore.Place.unknown
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
+            if place != .unknown {
+                Label(place == .here ? "On this device" : "Only in iCloud", systemImage: place == .here ? "iphone" : "icloud")
+                    .font(.footnote.weight(.semibold))
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(place == .here ? AnyShapeStyle(SwipeAction.keep.color) : AnyShapeStyle(.black.opacity(0.5)), in: .capsule)
+                    .padding(.bottom, 4)
+            }
             HStack(spacing: 6) {
                 Text(item.sizeText).fontWeight(.bold)
                 if item.isFavorite { Image(systemName: "heart.fill") }
@@ -263,6 +280,7 @@ private struct CardInfo: View {
         .padding(.top, 56)
         .background(LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .top, endPoint: .bottom))
         .allowsHitTesting(false)
+        .task { place = await model.place(of: item) }
     }
 }
 

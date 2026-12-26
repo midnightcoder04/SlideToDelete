@@ -20,6 +20,7 @@ struct HomeView: View {
                         DeckRow(deck: today, caption: "From earlier years") { open = OpenDeck(today) }
                             .matchedTransitionSource(id: today.id.key, in: zoom)
                     }
+                    QuickWinCard()
                     GoalCard()
                     libraryCard
                 }
