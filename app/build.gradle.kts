@@ -28,9 +28,9 @@ android {
         applicationId = "com.madorithm.slidetodelete"
         minSdk = 30
         targetSdk = 36
-        // First release. Bump versionCode by one for every upload to Play (it must only ever increase).
-        versionCode = 1
-        versionName = "1.0.0"
+        // Bump versionCode by one for every upload to Play (it must only ever increase).
+        versionCode = 2
+        versionName = "1.1.0"
     }
 
     flavorDimensions += "distribution"
@@ -61,6 +61,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Installs beside the Play version instead of clashing with it; its name comes from src/debug/res.
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
             // R8 full mode + resource shrinking. Keep rules: proguard-rules.pro plus the consumer rules shipped by
             // Room, Hilt, WorkManager, Media3, Glance, Navigation and kotlinx.serialization.

@@ -77,6 +77,8 @@ import java.util.Date
  * colour. Light on a dark scrim, so it reads on any photo in either theme. It does not move with the card; areas
  * without a button or chip pass drags and taps through to the card. [onCovered] gets the part of the card it covers.
  *
+ * On a video a sound button ([soundOn], [onSoundChange]) follows the info.
+ *
  * With no card left (deck finished) only Undo remains, in theme colours over the empty state.
  */
 @Composable
@@ -91,6 +93,8 @@ fun SwipeCardOverlay(
     onChangeAlbum: () -> Unit,
     onCovered: (PaddingValues) -> Unit,
     modifier: Modifier = Modifier,
+    soundOn: Boolean = false,
+    onSoundChange: (Boolean) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
@@ -138,6 +142,7 @@ fun SwipeCardOverlay(
         ) {
             InfoText(top)
             if (spec.albumChip) AlbumChip(album, onChangeAlbum)
+            if (top.type == MediaType.VIDEO) SoundButton(soundOn) { onSoundChange(!soundOn) }
         }
     }
 
@@ -294,6 +299,19 @@ private fun UndoButton(enabled: Boolean, onPhoto: Boolean, onClick: () -> Unit) 
         container = if (onPhoto) OnPhoto.copy(alpha = FROSTED_ALPHA) else MaterialTheme.colorScheme.secondary,
         content = if (onPhoto) OnPhoto else MaterialTheme.colorScheme.onSecondary,
         enabled = enabled,
+        onClick = onClick,
+    )
+}
+
+/** Shows whether videos have sound; tapping it mutes or unmutes this and the following videos. */
+@Composable
+private fun SoundButton(on: Boolean, onClick: () -> Unit) {
+    OverlayButton(
+        icon = if (on) R.drawable.ic_volume_up else R.drawable.ic_volume_off,
+        label = stringResource(if (on) R.string.swipe_sound_mute else R.string.swipe_sound_unmute),
+        container = PhotoScrim.copy(alpha = BUTTON_BACKDROP_ALPHA),
+        content = OnPhoto,
+        enabled = true,
         onClick = onClick,
     )
 }

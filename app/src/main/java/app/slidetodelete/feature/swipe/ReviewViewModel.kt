@@ -1,5 +1,9 @@
 package app.slidetodelete.feature.swipe
 
+import java.time.Clock
+import app.slidetodelete.data.delete.TrashedItem
+import app.slidetodelete.data.delete.RestoreJustTrashed
+import app.slidetodelete.data.delete.DeletionPlanner
 import android.app.PendingIntent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -68,6 +72,9 @@ sealed interface ReviewMessage {
     data class Cancelled(val removedCount: Int, val stillStaged: Int, val files: FileCommitOutcome? = null) : ReviewMessage
 
     data object Failed : ReviewMessage
+
+    /** After "Restore these": [restored] items are back, [stillInTrash] are not (cancelled or refused). */
+    data class Restored(val restored: Int, val stillInTrash: Int) : ReviewMessage
 }
 
 data class ReviewUiState(
@@ -80,6 +87,8 @@ data class ReviewUiState(
     val message: ReviewMessage? = null,
     /** Set once a commit removed something: the screen shows a success state instead of the (now stale) grid. */
     val completed: ReviewMessage.Done? = null,
+    /** "Restore these" is running. */
+    val restoring: Boolean = false,
 ) {
     val selected: List<ReviewItem> get() = items.filter { it.selected }
     val selectedFiles: List<ReviewFile> get() = files.filter { it.selected }
@@ -101,6 +110,7 @@ class ReviewViewModel @Inject constructor(
     private val filesRepository: FilesRepository,
     preferences: UserPreferencesRepository,
     private val moves: MoveRepository,
+    private val clock: Clock,
     favorites: FavoriteRequester,
     albumMoves: AlbumMoveEngine,
 ) : ViewModel() {
@@ -152,7 +162,11 @@ class ReviewViewModel @Inject constructor(
     /** Files un-staged on this screen, by location, so they can be re-selected unchanged. */
     private val unstagedFilesHere = MutableStateFlow<Map<String, StagedFileEntity>>(emptyMap())
 
-    /** Items un-staged on this screen, kept so a second tap (or "select all") can restage them unchanged. */
+    /**
+     * Items un-staged on this screen, kept so a second tap (or "select all") can restage them unchanged. Restaging
+     * leaves the entry here: [items] prefers the staged row, and dropping the entry before Room reports that row would
+     * make the item (or, if it is the only one, the whole list) vanish for a moment. [start] drops them.
+     */
     private val unstagedHere = MutableStateFlow<Map<Long, StagedMedia>>(emptyMap())
     private val commit = MutableStateFlow(CommitState())
 
@@ -161,6 +175,7 @@ class ReviewViewModel @Inject constructor(
         val request: PendingIntent? = null,
         val message: ReviewMessage? = null,
         val completed: ReviewMessage.Done? = null,
+        val restoring: Boolean = false,
     )
 
     private val items = combine(repository.observeStagedMedia(), unstagedHere) { staged, unstaged ->
@@ -178,7 +193,7 @@ class ReviewViewModel @Inject constructor(
     }
 
     val uiState: StateFlow<ReviewUiState> = combine(items, files, preferences.deletionSettings, commit) { items, files, settings, c ->
-        ReviewUiState(false, items, files, settings, c.phase, c.request, c.message, c.completed)
+        ReviewUiState(false, items, files, settings, c.phase, c.request, c.message, c.completed, c.restoring)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReviewUiState())
 
     // Commit bookkeeping. Lives only in memory: if the process dies while a system dialog is open,
@@ -192,6 +207,17 @@ class ReviewViewModel @Inject constructor(
     private var vanishedCount = 0
     private var fileOutcome: FileCommitOutcome? = null
 
+    // What the last commit moved to the trash, for "Restore these" on the page that follows it.
+    private var startedMillis = 0L
+    private val trashedIds = HashSet<Long>()
+    private var trashedFiles: List<StagedFileEntity> = emptyList()
+
+    /** Media being restored; null when no restore is running. */
+    private var restoreTargets: List<TrashedItem>? = null
+    private val restorePending = ArrayDeque<List<TrashedItem>>()
+    private var restoredFiles = 0
+    private var filesLeft = 0
+
     fun toggle(item: ReviewItem) {
         if (uiState.value.busy) return
         viewModelScope.launch {
@@ -200,7 +226,6 @@ class ReviewViewModel @Inject constructor(
                 repository.unstage(listOf(item.item.id))
             } else {
                 repository.restage(listOf(item.row))
-                unstagedHere.update { it - item.item.id }
             }
         }
     }
@@ -213,7 +238,6 @@ class ReviewViewModel @Inject constructor(
                 filesRepository.unstage(listOf(file.row.location))
             } else {
                 filesRepository.restage(listOf(file.row))
-                unstagedFilesHere.update { it - file.row.location }
             }
         }
     }
@@ -223,9 +247,7 @@ class ReviewViewModel @Inject constructor(
         viewModelScope.launch {
             val rows = unstagedHere.value.values.map { it.row }
             repository.restage(rows)
-            unstagedHere.value = emptyMap()
             filesRepository.restage(unstagedFilesHere.value.values)
-            unstagedFilesHere.value = emptyMap()
         }
     }
 
@@ -269,6 +291,10 @@ class ReviewViewModel @Inject constructor(
 
     fun onRequestResult(confirmed: Boolean) {
         viewModelScope.launch {
+            if (restoreTargets != null) {
+                if (confirmed && restorePending.isNotEmpty()) nextRestore() else finishRestore()
+                return@launch
+            }
             val batch = current
             if (batch == null) {
                 // Process was recreated while the dialog was open: reconcile everything still staged.
@@ -281,6 +307,7 @@ class ReviewViewModel @Inject constructor(
             val outcome = engine.settle(batch, mode)
             removedCount += outcome.removedCount
             removedBytes += outcome.removedBytes
+            trashedIds += outcome.removedIds
             updateProgress()
             when {
                 !confirmed -> finish(ReviewMessage.Cancelled(removedCount, outcome.remainingIds.size + pending.sumOf { it.size }))
@@ -294,8 +321,74 @@ class ReviewViewModel @Inject constructor(
         commit.update { it.copy(message = null) }
     }
 
+    // --- Restoring what was just trashed --------------------------------------------------------------------
+
+    /** "Restore these" on the page after a commit: takes back exactly what that commit moved to the trash. */
+    fun restoreJustTrashed() {
+        val state = commit.value
+        if (state.restoring || state.completed?.mode != RemovalMode.TRASH) return
+        commit.update { it.copy(restoring = true) }
+        viewModelScope.launch {
+            restoredFiles = 0
+            filesLeft = 0
+            if (trashedFiles.isNotEmpty()) {
+                // The app trash needs no system dialog.
+                val records = RestoreJustTrashed.files(fileEngine.observeTrashed().first(), trashedFiles, startedMillis)
+                val outcome = fileEngine.restore(records)
+                restoredFiles = outcome.doneCount
+                filesLeft = outcome.failedCount
+                if (outcome.doneCount > 0) filesRepository.invalidate()
+            }
+            val targets = RestoreJustTrashed.media(loadTrashOrNull().orEmpty(), trashedIds)
+            restoreTargets = targets
+            restorePending.clear()
+            restorePending.addAll(targets.chunked(DeletionPlanner.MAX_BATCH))
+            if (restorePending.isEmpty()) finishRestore() else nextRestore()
+        }
+    }
+
+    private suspend fun nextRestore() {
+        val batch = restorePending.removeFirst()
+        try {
+            val request = engine.restoreRequest(batch)
+            commit.update { it.copy(request = request) }
+        } catch (_: SecurityException) {
+            finishRestore()
+        } catch (_: IllegalArgumentException) {
+            finishRestore()
+        }
+    }
+
+    /** Re-reads the trash and reports what really left it, whatever the system dialog returned. */
+    private suspend fun finishRestore() {
+        val targets = restoreTargets.orEmpty()
+        restoreTargets = null
+        restorePending.clear()
+        val trash = loadTrashOrNull()
+        val stillTrashed = trash?.mapTo(HashSet()) { it.id }
+        // Unreadable trash: claim nothing.
+        val back = if (stillTrashed == null) emptyList() else targets.filter { it.id !in stillTrashed }
+        if (back.isNotEmpty()) {
+            engine.settleLeftTrash(back)
+            engine.finish()
+            trashedIds -= back.mapTo(HashSet()) { it.id }
+        }
+        val message = ReviewMessage.Restored(back.size + restoredFiles, trashedIds.size + filesLeft)
+        // Everything is back: nothing left to be done with. Otherwise the page stays, so it can be tried again.
+        commit.update { CommitState(message = message, completed = it.completed.takeIf { message.stillInTrash > 0 }) }
+    }
+
+    private suspend fun loadTrashOrNull(): List<TrashedItem>? = try {
+        engine.loadTrash()
+    } catch (_: SecurityException) {
+        null
+    }
+
     private fun start(m: RemovalMode) {
         mode = m
+        startedMillis = clock.millis()
+        trashedIds.clear()
+        trashedFiles = emptyList()
         pending.clear()
         current = null
         removedCount = 0
@@ -304,6 +397,9 @@ class ReviewViewModel @Inject constructor(
         fileOutcome = null
         val ids = uiState.value.selected.map { it.item.id }
         val stagedFiles = uiState.value.selectedFiles.map { it.row }
+        // What is about to be removed must not reappear as "kept" once its staged row is gone.
+        unstagedHere.update { it - ids.toSet() }
+        unstagedFilesHere.update { map -> map - stagedFiles.map { it.location }.toSet() }
         commit.value = CommitState(phase = CommitPhase.Working(0, ids.size + stagedFiles.size))
         viewModelScope.launch {
             // Files first: they need no system dialog. Skip trash was confirmed in-app before start().
@@ -312,6 +408,7 @@ class ReviewViewModel @Inject constructor(
                     commit.update { it.copy(phase = CommitPhase.Working(done, ids.size + stagedFiles.size)) }
                 }
                 fileOutcome = outcome
+                if (outcome.doneCount > 0) trashedFiles = stagedFiles
                 if (outcome.doneCount > 0) filesRepository.invalidate()
             }
             if (ids.isEmpty()) {
@@ -359,7 +456,7 @@ class ReviewViewModel @Inject constructor(
         val full = when (message) {
             is ReviewMessage.Done -> message.copy(files = files)
             is ReviewMessage.Cancelled -> message.copy(files = files)
-            ReviewMessage.Failed -> message
+            ReviewMessage.Failed, is ReviewMessage.Restored -> message
         }
         val removedAnything = full is ReviewMessage.Done && (full.removedCount > 0 || (files?.doneCount ?: 0) > 0)
         if (removedAnything) {

@@ -43,7 +43,7 @@ access is only asked for when you open the Audio screen.
 
 PROTECT WHAT MATTERS
 Favourites are protected by default, and you can protect whole albums. Protected items are never suggested for
-cleanup or compression and can't be staged by accident.
+cleanup or compression and can't end up on the delete list by accident.
 
 BROWSE AND FILTER
 Filter by type, size, date, folder and video length, sort, multi-select, and turn any filter into a swipe deck.
@@ -99,3 +99,16 @@ graphic is Roboto (SIL Open Font License). No personal photos appear in them.
 ## Privacy policy URL
 
 https://github.com/midnightcoder04/SlideToDelete/blob/main/docs/play/privacy-policy.md
+
+## Release notes (1.1.0)
+
+```
+Swipe full screen without buttons: tap a photo, double tap to go back.
+Undo with a two-finger tap. Hold a video for 2x speed.
+Videos start muted; press a volume key for sound.
+Hold an item in Review to see it large, and restore a batch right after deleting it.
+Swipe between photos in Browse, with Delete and Keep buttons.
+Continue your last deck in one tap.
+Shorter tutorial and clearer wording.
+Fixed messages that disappeared too quickly.
+```

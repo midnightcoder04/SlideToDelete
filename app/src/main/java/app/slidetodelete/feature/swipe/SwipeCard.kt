@@ -1,7 +1,10 @@
 package app.slidetodelete.feature.swipe
 
+import app.slidetodelete.ui.theme.OnPhoto
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -21,6 +24,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -49,10 +57,13 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
@@ -82,15 +93,26 @@ import app.slidetodelete.ui.theme.SwipeBlockedColor
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
-/** Position of the top card. One instance per card (keyed by item id), so a new card always starts centred. */
+/**
+ * Position of the top card. One instance per card (keyed by item id), so a new card starts centred, or at [start] when
+ * undo brings it back from the side it left by (then call [returnToCentre]).
+ */
 @Stable
-class SwipeCardState {
-    val offsetX = Animatable(0f)
-    val offsetY = Animatable(0f)
+class SwipeCardState(start: Offset = Offset.Zero) {
+    val offsetX = Animatable(start.x)
+    val offsetY = Animatable(start.y)
+
+    /** On its way back in after an undo. */
+    var returning by mutableStateOf(start != Offset.Zero)
+        private set
+
+    /** The video is held down and plays at double speed. */
+    var fastForward by mutableStateOf(false)
 
     /** Card size in px, set by the stack once laid out. */
     var width by mutableFloatStateOf(0f)
@@ -103,6 +125,31 @@ class SwipeCardState {
     var committed by mutableStateOf(false)
         private set
 
+    /** Pinch zoom in full screen: held only while two fingers are down, so one finger always swipes. */
+    var zoom by mutableFloatStateOf(1f)
+        private set
+    var zoomPan by mutableStateOf(Offset.Zero)
+        private set
+
+    /** Zooms by [change] around [focus] (relative to the card's centre), keeping the card's edges off the screen. */
+    fun zoomBy(change: Float, focus: Offset, pan: Offset) {
+        val next = (zoom * change).coerceIn(1f, MAX_ZOOM)
+        val moved = focus - (focus - zoomPan) * (next / zoom) + pan
+        val maxX = width * (next - 1f) / 2f
+        val maxY = height * (next - 1f) / 2f
+        zoom = next
+        zoomPan = Offset(moved.x.coerceIn(-maxX, maxX), moved.y.coerceIn(-maxY, maxY))
+    }
+
+    suspend fun resetZoom() {
+        val fromZoom = zoom
+        val fromPan = zoomPan
+        animate(1f, 0f, animationSpec = tween(ZOOM_RESET_MILLIS)) { left, _ ->
+            zoom = 1f + (fromZoom - 1f) * left
+            zoomPan = fromPan * left
+        }
+    }
+
     val indicator: SwipeIndicator
         get() = SwipeThreshold.indicator(offsetX.value, offsetY.value, width, height, active)
 
@@ -114,6 +161,18 @@ class SwipeCardState {
     suspend fun springBack() = coroutineScope {
         launch { offsetX.animateTo(0f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium)) }
         launch { offsetY.animateTo(0f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium)) }
+    }
+
+    /** Slides in from the start position after an undo; a drag that grabs the card on its way takes over. */
+    suspend fun returnToCentre() {
+        try {
+            coroutineScope {
+                launch { offsetX.animateTo(0f, spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow)) }
+                launch { offsetY.animateTo(0f, spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow)) }
+            }
+        } finally {
+            returning = false
+        }
     }
 
     /** Marks the card committed and animates it off screen. Returns false if it was already committed. */
@@ -136,6 +195,8 @@ class SwipeCardState {
     private companion object {
         const val FLY_DISTANCE = 1.5f
         const val FLY_MILLIS = 220
+        const val MAX_ZOOM = 6f
+        const val ZOOM_RESET_MILLIS = 180
     }
 }
 
@@ -152,6 +213,10 @@ class SwipeCardState {
  * there instead: nothing is decided. [contentPadding] is the part of the card covered by the overlay (info line and
  * buttons); only the audio card, whose own controls sit at the bottom, keeps clear of it. Photos and videos fill the
  * whole card.
+ *
+ * In [fullScreen] the cards are edge to edge on plain black. Swipes work the same, a double tap
+ * (instead of a tap) calls [onExitFullScreen], a pinch zooms until the fingers lift and a two-finger tap calls [onUndo]
+ * (null when there is nothing to undo). Videos are silent unless [soundOn], and play at double speed while held down.
  */
 @Composable
 fun SwipeCardStack(
@@ -167,6 +232,10 @@ fun SwipeCardStack(
     onChangeAlbum: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     onPracticeSwipe: ((SwipeDirection) -> Unit)? = null,
+    fullScreen: Boolean = false,
+    onExitFullScreen: () -> Unit = {},
+    soundOn: Boolean = false,
+    onUndo: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
@@ -176,12 +245,15 @@ fun SwipeCardStack(
     val latestOnAct = rememberUpdatedState(onAct)
     val latestActions = rememberUpdatedState(actions)
     val latestAlbum = rememberUpdatedState(album)
+    val latestOnOpen = rememberUpdatedState(onOpen)
+    val latestOnExit = rememberUpdatedState(onExitFullScreen)
     val latestPractice = rememberUpdatedState(onPracticeSwipe)
+    val latestUndo = rememberUpdatedState(onUndo)
     topState.active = actions.assigned.mapTo(HashSet()) { it.first }
 
     // Haptic tick when a drag crosses the commit distance.
     LaunchedEffect(topState) {
-        snapshotFlow { topState.indicator.progress >= 1f }
+        snapshotFlow { !topState.returning && topState.indicator.progress >= 1f }
             .distinctUntilChanged()
             .collect { armed -> if (armed) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }
     }
@@ -223,7 +295,12 @@ fun SwipeCardStack(
             if (onChangeAlbum != null && actions.directionOf(SwipeAction.MOVE_TO_ALBUM) != null) {
                 add(stringResource(R.string.swipe_action_change_album) to { onChangeAlbum(); true })
             }
-            add(stringResource(R.string.swipe_action_open) to { latestTop.value?.let(onOpen); true })
+            if (fullScreen) {
+                add(stringResource(R.string.swipe_action_exit_full_screen) to { onExitFullScreen(); true })
+                if (onUndo != null) add(stringResource(R.string.swipe_action_undo) to { onUndo(); true })
+            } else {
+                add(stringResource(R.string.swipe_action_open) to { latestTop.value?.let(onOpen); true })
+            }
         }
     }
 
@@ -231,6 +308,76 @@ fun SwipeCardStack(
         modifier = modifier
             .semantics {
                 if (top != null) customActions = accessibilityActions.map { (label, run) -> CustomAccessibilityAction(label) { run() } }
+            }
+            .pointerInput(topState, fullScreen) {
+                if (!fullScreen) return@pointerInput
+                var reset: Job? = null
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    var pinching = false
+                    // For telling a two-finger tap from a pinch or a swipe.
+                    val starts = hashMapOf(down.id to down.position)
+                    var moved = 0f
+                    var upMillis = down.uptimeMillis
+                    do {
+                        // Initial pass: a pinch is consumed before the swipe and tap detectors see it, which cancels them.
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        event.changes.forEach {
+                            moved = maxOf(moved, (it.position - starts.getOrPut(it.id) { it.position }).getDistance())
+                            upMillis = maxOf(upMillis, it.uptimeMillis)
+                        }
+                        if (!pinching && !topState.committed && event.changes.count { it.pressed } > 1) {
+                            pinching = true
+                            reset?.cancel()
+                        }
+                        if (pinching) {
+                            val centroid = event.calculateCentroid(useCurrent = false)
+                            if (centroid != Offset.Unspecified && event.changes.count { it.pressed } > 1) {
+                                val centre = Offset(size.width / 2f, size.height / 2f)
+                                topState.zoomBy(event.calculateZoom(), centroid - centre, event.calculatePan())
+                            }
+                            event.changes.forEach { it.consume() }
+                        }
+                    } while (event.changes.any { it.pressed })
+                    if (pinching) {
+                        reset = scope.launch { topState.resetZoom() }
+                        if (TwoFingerTap.isTap(starts.size, upMillis - down.uptimeMillis, moved, viewConfiguration.touchSlop)) {
+                            latestUndo.value?.invoke()
+                        }
+                    }
+                }
+            }
+            // Holding a video plays it fast until the finger lifts or starts a swipe. Watches only, so swipes still work,
+            // except that the release after a hold is consumed: it must not count as a tap.
+            .pointerInput(topState) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    if (latestTop.value?.type != MediaType.VIDEO || latestPractice.value != null) return@awaitEachGesture
+
+                    /** Waits for the finger to lift (true) or to move or be joined by another one (false). */
+                    suspend fun AwaitPointerEventScope.awaitLift(): Boolean {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: return false
+                            if (event.changes.size > 1) return false
+                            if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) return false
+                            if (!change.pressed) {
+                                if (topState.fastForward) change.consume()
+                                return true
+                            }
+                        }
+                    }
+                    val ended = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { awaitLift() }
+                    if (ended == null && !topState.committed) {
+                        topState.fastForward = true
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        try {
+                            awaitLift()
+                        } finally {
+                            topState.fastForward = false
+                        }
+                    }
+                }
             }
             // Gestures are read on this fixed box, not the moving card, so positions and velocity stay in
             // one coordinate space.
@@ -260,8 +407,13 @@ fun SwipeCardStack(
                     scope.launch { topState.dragBy(amount.x, amount.y) }
                 }
             }
-            .pointerInput(Unit) {
-                detectTapGestures(onTap = { latestTop.value?.let(onOpen) })
+            // Keyed on the mode, so outside full screen a tap opens at once instead of waiting for a second one.
+            .pointerInput(fullScreen) {
+                if (fullScreen) {
+                    detectTapGestures(onDoubleTap = { latestOnExit.value() })
+                } else {
+                    detectTapGestures(onTap = { latestTop.value?.let(latestOnOpen.value) })
+                }
             },
     ) {
         val w = constraints.maxWidth.toFloat()
@@ -275,7 +427,7 @@ fun SwipeCardStack(
             val item = visible[index]
             key(item.id) {
                 if (index == 0) {
-                    TopCard(item, topState, playVideo, audioPlayer, actions, album, contentPadding)
+                    TopCard(item, topState, playVideo, audioPlayer, actions, album, contentPadding, fullScreen, soundOn)
                 } else {
                     val lift by remember(topState) { derivedStateOf { topState.indicator.progress } }
                     val depth = index - if (index == 1) lift else 0f
@@ -284,6 +436,7 @@ fun SwipeCardStack(
                         isTop = false,
                         playVideo = false,
                         contentPadding = contentPadding,
+                        fullScreen = fullScreen,
                         modifier = Modifier.graphicsLayer {
                             val s = 1f - BEHIND_SCALE_STEP * depth
                             scaleX = s
@@ -307,15 +460,31 @@ private fun TopCard(
     actions: SwipeActionMap,
     album: AlbumTarget?,
     contentPadding: PaddingValues,
+    fullScreen: Boolean,
+    soundOn: Boolean,
 ) {
     Box(
         Modifier.graphicsLayer {
-            translationX = state.offsetX.value
-            translationY = state.offsetY.value
+            translationX = state.offsetX.value + state.zoomPan.x
+            translationY = state.offsetY.value + state.zoomPan.y
+            scaleX = state.zoom
+            scaleY = state.zoom
             rotationZ = if (state.width > 0f) state.offsetX.value / state.width * MAX_ROTATION_DEGREES else 0f
         },
     ) {
-        MediaCard(item = item, isTop = true, playVideo = playVideo, audioPlayer = audioPlayer, contentPadding = contentPadding)
+        MediaCard(item = item, isTop = true, playVideo = playVideo, audioPlayer = audioPlayer, contentPadding = contentPadding, fullScreen = fullScreen, soundOn = soundOn, videoSpeed = if (state.fastForward) FAST_SPEED else 1f)
+        if (state.fastForward) {
+            Text(
+                stringResource(R.string.swipe_video_fast),
+                color = OnPhoto,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 48.dp)
+                    .background(PhotoScrim.copy(alpha = 0.6f), CircleShape)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
         val indicator = state.indicator
         val direction = indicator.direction
         val action = direction?.let(actions::actionFor)
@@ -326,7 +495,7 @@ private fun TopCard(
             Box(
                 Modifier
                     .matchParentSize()
-                    .clip(MaterialTheme.shapes.extraLarge)
+                    .clip(if (fullScreen) RectangleShape else MaterialTheme.shapes.extraLarge)
                     .drawBehind { drawRect(color.copy(alpha = TINT_ALPHA * indicator.progress)) },
             )
             ActionStamp(
@@ -393,7 +562,8 @@ private fun ActionStamp(action: SwipeAction, direction: SwipeDirection, color: C
  * One card: the photo (or the playing video for the top card), whole and never cropped. Around a picture that does not
  * fill the card, a blurred, darkened enlargement of it fills the rest (Android 12+; plain black on Android 11, which
  * cannot blur). Audio gets its own card (artwork or a large icon, title and artist, and play controls on the top card
- * when [audioPlayer] is given), kept clear of [contentPadding].
+ * when [audioPlayer] is given), kept clear of [contentPadding]. In [fullScreen] the photo or video is alone on black,
+ * with square corners. A video is silent unless [soundOn].
  */
 @Composable
 fun MediaCard(
@@ -403,6 +573,9 @@ fun MediaCard(
     modifier: Modifier = Modifier,
     audioPlayer: AudioPlayerState? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    fullScreen: Boolean = false,
+    soundOn: Boolean = false,
+    videoSpeed: Float = 1f,
 ) {
     if (item.type == MediaType.AUDIO) {
         AudioCard(item, if (isTop) audioPlayer else null, contentPadding, modifier)
@@ -411,12 +584,12 @@ fun MediaCard(
     Box(
         modifier
             .fillMaxSize()
-            .clip(MaterialTheme.shapes.extraLarge)
-            .background(PhotoScrim),
+            .clip(if (fullScreen) RectangleShape else MaterialTheme.shapes.extraLarge)
+            .background(if (fullScreen) Color.Black else PhotoScrim),
     ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) BlurredBackdrop(item.uri)
+        if (!fullScreen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) BlurredBackdrop(item.uri)
         if (item.type == MediaType.VIDEO && isTop) {
-            LoopingVideo(item.uri, muted = true, playing = playVideo, modifier = Modifier.fillMaxSize())
+            LoopingVideo(item.uri, muted = !soundOn, playing = playVideo, modifier = Modifier.fillMaxSize(), speed = videoSpeed)
         } else {
             AsyncImage(
                 model = item.uri,
@@ -526,6 +699,7 @@ private fun AudioCard(item: MediaItem, player: AudioPlayerState?, contentPadding
     }
 }
 
+private const val FAST_SPEED = 2f
 private const val STACK_DEPTH = 3
 private const val BEHIND_SCALE_STEP = 0.05f
 private const val MAX_ROTATION_DEGREES = 15f

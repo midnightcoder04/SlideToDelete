@@ -1,5 +1,8 @@
 package app.slidetodelete
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import androidx.lifecycle.lifecycleScope
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -38,7 +41,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Held only until access and preferences are read (no network, typically a few milliseconds).
         splash.setKeepOnScreenCondition { viewModel.uiState.value is RootUiState.Loading }
-        if (savedInstanceState == null) handleOpenRequest(intent)
+        if (savedInstanceState == null) {
+            handleOpenRequest(intent)
+            lifecycleScope.launch(Dispatchers.Default) { AppShortcuts.publish(applicationContext) }
+        }
         setContent {
             val appearance by viewModel.appearance.collectAsStateWithLifecycle()
             val dark = when (appearance.theme) {
@@ -89,7 +95,7 @@ class MainActivity : ComponentActivity() {
         intent.removeExtra(EXTRA_OPEN)
         intent.removeExtra(EXTRA_REMINDER)
         intent.removeExtra(EXTRA_DECK)
-        if (route != null) viewModel.openRoute(route)
+        if (open == OPEN_CONTINUE) viewModel.openLastDeck() else if (route != null) viewModel.openRoute(route)
     }
 
     override fun onResume() {
@@ -110,6 +116,11 @@ class MainActivity : ComponentActivity() {
         const val OPEN_DUPLICATE_FILES = "duplicate_files"
         const val OPEN_SMART = "smart"
         const val OPEN_DECK = "deck"
+        const val OPEN_REVIEW = "review"
+        const val OPEN_TRASH = "trash"
+
+        /** The deck swiped last; which one that is gets looked up when it is opened. */
+        const val OPEN_CONTINUE = "continue"
 
         /** Maps an [EXTRA_OPEN] value to a screen. Deck keys are validated so a stale key cannot open a broken deck. */
         fun routeFor(open: String, deckKey: String?): AppRoute? = when (open) {
@@ -118,6 +129,8 @@ class MainActivity : ComponentActivity() {
             OPEN_SWIPE -> AppRoute.Swipe
             OPEN_MOVES -> AppRoute.Moves()
             OPEN_DUPLICATE_FILES -> AppRoute.DuplicateFiles
+            OPEN_REVIEW -> AppRoute.Review
+            OPEN_TRASH -> AppRoute.Trash
             OPEN_SMART -> AppRoute.SmartCleanup
             OPEN_DECK -> deckKey?.takeIf { DeckId.parse(it) != null }?.let { AppRoute.SwipeDeck(it) } ?: AppRoute.Swipe
             else -> null

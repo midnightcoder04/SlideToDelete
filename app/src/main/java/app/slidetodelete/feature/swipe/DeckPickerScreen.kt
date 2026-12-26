@@ -1,5 +1,9 @@
 package app.slidetodelete.feature.swipe
 
+import app.slidetodelete.navigation.glideToTop
+import app.slidetodelete.navigation.ScrollToTopEffect
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -58,7 +62,8 @@ fun DeckPickerRoute(
     viewModel: DeckPickerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    DeckPickerScreen(state, onOpenDeck)
+    val lastDeck by viewModel.lastDeck.collectAsStateWithLifecycle()
+    DeckPickerScreen(state, onOpenDeck, lastDeck)
 }
 
 /** The Swipe tab: pick what to swipe through. Staged items are reached through the app-wide Review pill. */
@@ -67,8 +72,11 @@ fun DeckPickerRoute(
 fun DeckPickerScreen(
     state: DeckPickerUiState,
     onOpenDeck: (DeckId) -> Unit,
+    lastDeck: DeckEntry? = null,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val listState = rememberLazyListState()
+    ScrollToTopEffect(scrollBehavior) { listState.glideToTop() }
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         contentWindowInsets = AppInsets.content,
@@ -80,6 +88,7 @@ fun DeckPickerScreen(
             loading = { LoadingState(Modifier.padding(padding)) },
         ) {
             LazyColumn(
+                state = listState,
                 contentPadding = listPadding(padding),
                 verticalArrangement = Arrangement.spacedBy(Spacing.s),
             ) {
@@ -90,6 +99,10 @@ fun DeckPickerScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = Spacing.s),
                     )
+                }
+                // Always composed: an item added above the first one later would sit out of view until scrolled to.
+                item(key = "continue") {
+                    AnimatedVisibility(lastDeck != null) { lastDeck?.let { ContinueCard(it, onClick = { onOpenDeck(it.id) }) } }
                 }
                 item(key = "builtins-header") { SectionHeader(stringResource(R.string.deck_section_quick)) }
                 items(state.builtIns, key = { it.id.key }) { entry ->
@@ -120,6 +133,38 @@ fun DeckPickerScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+/** Back into the deck swiped last, with how much of it is left. */
+@Composable
+private fun ContinueCard(entry: DeckEntry, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ),
+    ) {
+        Row(Modifier.padding(Spacing.l), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_swipe), contentDescription = null)
+            Spacer(Modifier.width(Spacing.l))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.deck_continue), style = MaterialTheme.typography.labelLarge)
+                Text(deckTitle(entry.id, entry.label), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    pluralStringResource(
+                        R.plurals.swipe_remaining,
+                        entry.undecidedCount,
+                        NumberFormat.getIntegerInstance().format(entry.undecidedCount),
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null)
         }
     }
 }

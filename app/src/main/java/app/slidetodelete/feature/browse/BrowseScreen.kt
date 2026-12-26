@@ -1,5 +1,11 @@
 package app.slidetodelete.feature.browse
 
+import app.slidetodelete.navigation.glideToTop
+import app.slidetodelete.navigation.ScrollToTopEffect
+import app.slidetodelete.feature.swipe.ViewerMark
+import app.slidetodelete.feature.swipe.ViewerDecisions
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
@@ -191,6 +197,8 @@ fun BrowseRoute(
             onMove = viewModel::moveSelected,
             onTrim = viewModel::trimSelected,
             onOpenTrim = { trim(it) },
+            onToggleStaged = viewModel::toggleStaged,
+            onToggleKept = viewModel::toggleKept,
             onSwipe = viewModel::swipeThisFilter,
             onSave = viewModel::saveFilter,
             onApplySaved = viewModel::applySaved,
@@ -225,6 +233,9 @@ class BrowseActions(
     val onTrim: () -> Unit,
     /** Trim a video opened in the viewer. */
     val onOpenTrim: (Long) -> Unit,
+    /** Delete and Keep in the viewer; the flag says whether the item already is on the delete list, or kept. */
+    val onToggleStaged: (MediaItem, Boolean) -> Unit,
+    val onToggleKept: (MediaItem, Boolean) -> Unit,
     val onSwipe: () -> Unit,
     val onSave: (String) -> Unit,
     val onApplySaved: (SavedFilter) -> Unit,
@@ -250,9 +261,10 @@ fun BrowseScreen(
     actions: BrowseActions,
 ) {
     var overlay by remember { mutableStateOf<BrowseOverlay?>(null) }
-    var viewing by remember { mutableStateOf<MediaItem?>(null) }
+    var viewing by remember { mutableStateOf<Long?>(null) }
     var searching by rememberSaveable { mutableStateOf(state.nameInput.isNotEmpty()) }
     val gridState = rememberLazyGridState()
+    ScrollToTopEffect { gridState.glideToTop() }
 
     BackHandler(enabled = state.selecting) { actions.onClearSelection() }
     // The selection bar takes the place of the app's bottom bar while selecting.
@@ -311,17 +323,18 @@ fun BrowseScreen(
                         columns = state.columns,
                         selection = state.selection,
                         grouped = state.grouped,
-                        onOpen = { viewing = it },
+                        onOpen = { viewing = it.id },
                         onSelectionChange = actions.onSelectionChange,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = 24.dp),
+                        onColumns = actions.onColumns,
                     )
                 }
             }
         }
     }
 
-    viewing?.let { FullScreenViewer(it, onDismiss = { viewing = null }, showDetails = true, onTrim = { item -> viewing = null; actions.onOpenTrim(item.id) }) }
+    viewing?.let { startId -> BrowseViewer(startId, items, gridState, actions, onClose = { viewing = null }) }
 
     when (val o = overlay) {
         is BrowseOverlay.Filters -> FilterSheet(
@@ -376,6 +389,43 @@ fun BrowseScreen(
         )
         null -> Unit
     }
+}
+
+/**
+ * The full-screen viewer over the items the grid has loaded. The grid follows along underneath, which both loads more
+ * items around the one showing and leaves the grid at that item when the viewer closes.
+ */
+@Composable
+private fun BrowseViewer(startId: Long, items: LazyPagingItems<BrowseEntry>, gridState: LazyGridState, actions: BrowseActions, onClose: () -> Unit) {
+    val snapshot = items.itemSnapshotList
+    val entries = remember(snapshot) { snapshot.items.filterIsInstance<BrowseEntry.Item>() }
+    val byId = remember(entries) { entries.associateBy { it.item.id } }
+    val media = remember(entries) { entries.map { it.item } }
+    val scope = rememberCoroutineScope()
+    FullScreenViewer(
+        items = media,
+        startId = startId,
+        onDismiss = onClose,
+        onTrim = {
+            onClose()
+            actions.onOpenTrim(it.id)
+        },
+        decisions = ViewerDecisions(
+            markOf = { item -> byId[item.id]?.let { ViewerMark(it.isStaged, it.isKept, it.isProtected) } ?: ViewerMark() },
+            onDelete = { item -> actions.onToggleStaged(item, byId[item.id]?.isStaged == true) },
+            onKeep = { item -> actions.onToggleKept(item, byId[item.id]?.isKept == true) },
+        ),
+        onShown = { shown ->
+            val list = items.itemSnapshotList
+            val index = list.items.indexOfFirst { it is BrowseEntry.Item && it.item.id == shown.id }
+            if (index >= 0) {
+                val position = list.placeholdersBefore + index
+                // Reading the entry is what tells the pager to load around it.
+                items[position]
+                if (gridState.layoutInfo.visibleItemsInfo.none { it.index == position }) scope.launch { gridState.scrollToItem(position) }
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

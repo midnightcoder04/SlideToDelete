@@ -1,8 +1,24 @@
 package app.slidetodelete.feature.swipe
 
+import kotlinx.coroutines.delay
+import app.slidetodelete.ui.theme.PhotoScrim
+import app.slidetodelete.ui.theme.OnPhoto
+import app.slidetodelete.data.swipe.SwipeDirection
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
+import android.animation.ValueAnimator
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -30,6 +46,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,6 +56,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -54,6 +72,10 @@ import app.slidetodelete.data.media.MediaItem
 import android.content.ActivityNotFoundException
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.ui.platform.LocalContext
@@ -84,6 +106,7 @@ fun SwipeRoute(
     onBack: () -> Unit,
     onReview: () -> Unit,
     onTrim: ((Long) -> Unit)? = null,
+    onOpenDeck: (DeckId) -> Unit = {},
     viewModel: SwipeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -95,6 +118,9 @@ fun SwipeRoute(
     val albumChoices by viewModel.albumChoices.collectAsStateWithLifecycle()
     val leave by viewModel.leave.collectAsStateWithLifecycle()
     val applyRequest by viewModel.applyRequest.collectAsStateWithLifecycle()
+    val soundOn by viewModel.soundOn.collectAsStateWithLifecycle()
+    val nextDeck by viewModel.nextDeck.collectAsStateWithLifecycle()
+    val returning by viewModel.returning.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     MediaRequestEffect(applyRequest, viewModel::onApplyLaunched, viewModel::onApplyResult)
@@ -108,7 +134,11 @@ fun SwipeRoute(
         if (go != null) {
             doneText?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
             viewModel.onLeft()
-            if (go.target == LeaveTarget.BACK) onBack() else onReview()
+            when (val target = go.target) {
+                LeaveTarget.BACK -> onBack()
+                LeaveTarget.REVIEW -> onReview()
+                is LeaveTarget.Deck -> onOpenDeck(target.id)
+            }
         }
     }
 
@@ -133,6 +163,12 @@ fun SwipeRoute(
         messages = viewModel.messages,
         applying = leave == LeaveState.Applying,
         onTrim = onTrim,
+        soundOn = soundOn,
+        onSoundChange = viewModel::setSoundOn,
+        nextDeck = nextDeck,
+        onNextDeck = { viewModel.leave(LeaveTarget.Deck(it)) },
+        returning = returning,
+        onReturnShown = viewModel::onReturnShown,
     )
 
     (leave as? LeaveState.Report)?.let { report ->
@@ -168,6 +204,12 @@ fun SwipeScreen(
     onSetAlbum: (AlbumTarget, MediaItem?) -> Unit = { _, _ -> },
     messages: Flow<SwipeMessage> = emptyFlow(),
     applying: Boolean = false,
+    soundOn: Boolean = false,
+    onSoundChange: (Boolean) -> Unit = {},
+    nextDeck: DeckEntry? = null,
+    onNextDeck: (DeckId) -> Unit = {},
+    returning: ReturningCard? = null,
+    onReturnShown: () -> Unit = {},
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -176,6 +218,14 @@ fun SwipeScreen(
     // from "Change".
     var pickingAlbum by rememberSaveable { mutableStateOf(false) }
     var pendingMove by remember { mutableStateOf<MediaItem?>(null) }
+    // Counts decisions, to show Undo for a moment after each one in full screen; 0 hides it.
+    var undoOffer by remember { mutableIntStateOf(0) }
+    val haptics = LocalHapticFeedback.current
+    val undo = {
+        undoOffer = 0
+        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+        onUndo()
+    }
 
     /**
      * What the screen does when a direction's action runs on [item]. Advancing actions have already flown the card
@@ -194,13 +244,25 @@ fun SwipeScreen(
                 pendingMove = item
                 pickingAlbum = true
             }
-            else -> onDecide(item, action)
+            else -> {
+                undoOffer++
+                onDecide(item, action)
+            }
         }
     }
     // One player for the audio deck's top card; photo and video decks never create it.
     val audioPlayer = if (state.deckId == DeckId.Audio) rememberAudioPlayerState() else null
     var confirmResetKeeps by rememberSaveable { mutableStateOf(false) }
-    var viewing by remember { mutableStateOf<MediaItem?>(null) }
+    val top = state.cards.firstOrNull()
+    // Full screen: only the card, no bars or buttons, with every swipe still working. Stays on from card to card until
+    // a double tap or back, or the deck runs out.
+    var fullScreenOn by rememberSaveable { mutableStateOf(false) }
+    val fullScreen = fullScreenOn && top != null
+    LaunchedEffect(top == null, state.loading) { if (top == null && !state.loading) fullScreenOn = false }
+    BackHandler(enabled = fullScreen) { fullScreenOn = false }
+    if (fullScreen) HideSystemBars()
+    // Videos start muted; pressing a volume key on one turns the sound on for it and the ones after it.
+    if (top?.type == MediaType.VIDEO) VolumeKeyEffect { onSoundChange(true) }
     val snackbar = remember { SnackbarHostState() }
 
     val resetMessage = state.resetKeepsResult?.let {
@@ -231,6 +293,7 @@ fun SwipeScreen(
     val tutorialSteps = remember(actions) { SwipeTutorial.steps(actions) }
     var tutorialIndex by rememberSaveable { mutableIntStateOf(0) }
     var tutorialClosed by rememberSaveable { mutableStateOf(false) }
+    var lastStepTried by rememberSaveable { mutableStateOf(false) }
     fun closeTutorial() {
         tutorialClosed = true
         onTutorialClosed()
@@ -241,9 +304,9 @@ fun SwipeScreen(
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
-        contentWindowInsets = AppInsets.content,
+        contentWindowInsets = if (fullScreen) WindowInsets(0) else AppInsets.content,
         topBar = {
-            Column {
+            if (!fullScreen) Column {
                 AppTopBar(
                     title = state.deckId?.let { deckTitle(it, state.label) } ?: stringResource(R.string.feature_swipe_title),
                     subtitle = if (state.deckId != null && !state.loading && !state.invalidDeck) progressLine(state) else null,
@@ -254,6 +317,15 @@ fun SwipeScreen(
                             Box {
                                 TopBarAction(R.drawable.ic_more_vert, stringResource(R.string.action_more), { menuOpen = true })
                                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                    if (onTrim != null && top?.type == MediaType.VIDEO) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.viewer_trim)) },
+                                            onClick = {
+                                                menuOpen = false
+                                                onTrim(top.id)
+                                            },
+                                        )
+                                    }
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.swipe_menu_restart)) },
                                         onClick = {
@@ -297,8 +369,17 @@ fun SwipeScreen(
             )
             return@Scaffold
         }
-        val top = state.cards.firstOrNull()
-        val topState = remember(top?.id) { SwipeCardState() }
+        val window = LocalWindowInfo.current.containerSize
+        val topState = remember(top?.id) {
+            val side = returning?.takeIf { it.mediaId == top?.id && ValueAnimator.areAnimatorsEnabled() }?.direction
+            SwipeCardState(start = side.offScreen(window.width.toFloat(), window.height.toFloat()))
+        }
+        LaunchedEffect(topState) {
+            if (topState.returning) {
+                onReturnShown()
+                topState.returnToCentre()
+            }
+        }
         if (audioPlayer != null) {
             // A new top card stops the previous track; it starts by itself only with "Autoplay audio" on.
             LaunchedEffect(top?.id) {
@@ -312,8 +393,9 @@ fun SwipeScreen(
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
+                .then(if (fullScreen) Modifier.background(Color.Black) else Modifier)
                 .padding(padding)
-                .padding(horizontal = Spacing.s, vertical = Spacing.s),
+                .padding(if (fullScreen) 0.dp else Spacing.s),
         ) {
             val spec = buttons?.let { SwipeOverlayLayout.spec(it, actions, maxWidth.value, maxHeight.value) }
             when {
@@ -322,26 +404,42 @@ fun SwipeScreen(
                     state,
                     onReview,
                     onRestartSession,
+                    nextDeck,
+                    onNextDeck,
                     // Leaves room for the Undo button under it.
                     Modifier.padding(bottom = if (state.canUndo) SwipeOverlayLayout.TOUCH_TARGET_DP.dp + Spacing.s else 0.dp),
                 )
                 else -> SwipeCardStack(
                     items = state.cards,
                     topState = topState,
-                    playVideo = viewing == null,
+                    playVideo = true,
                     actions = actions,
                     album = album,
                     onAct = ::act,
                     onChangeAlbum = { pickingAlbum = true },
-                    // Tapping an audio card plays or pauses it; other cards open full screen.
+                    // Tapping an audio card plays or pauses it; other cards go full screen (not under the tutorial).
                     onOpen = { item ->
-                        if (item.type == MediaType.AUDIO && audioPlayer != null) audioPlayer.toggle(item.uri) else viewing = item
+                        if (item.type == MediaType.AUDIO) {
+                            audioPlayer?.toggle(item.uri)
+                        } else if (!tutorial) {
+                            fullScreenOn = true
+                            Toast.makeText(context, R.string.swipe_full_screen_hint, Toast.LENGTH_SHORT).show()
+                        }
                     },
+                    fullScreen = fullScreen,
+                    soundOn = soundOn,
+                    onExitFullScreen = { fullScreenOn = false },
+                    onUndo = if (fullScreen && state.canUndo) undo else null,
                     modifier = Modifier.fillMaxSize(),
                     audioPlayer = audioPlayer,
-                    contentPadding = if (tutorial) PaddingValues(0.dp) else covered,
+                    contentPadding = if (tutorial || fullScreen) PaddingValues(0.dp) else covered,
                     onPracticeSwipe = if (tutorial) {
-                        { direction -> tutorialIndex = SwipeTutorial.afterSwipe(tutorialSteps, tutorialIndex, direction) }
+                        { direction ->
+                            if (tutorialIndex >= tutorialSteps.lastIndex && SwipeTutorial.asksFor(tutorialSteps, tutorialIndex, direction)) {
+                                lastStepTried = true
+                            }
+                            tutorialIndex = SwipeTutorial.afterSwipe(tutorialSteps, tutorialIndex, direction)
+                        }
                     } else {
                         null
                     },
@@ -354,8 +452,9 @@ fun SwipeScreen(
                     onNext = ::nextTutorialStep,
                     onSkip = ::closeTutorial,
                     album = album,
+                    lastTried = lastStepTried,
                 )
-            } else if (spec != null && !state.loading) {
+            } else if (spec != null && !state.loading && !fullScreen) {
                 SwipeCardOverlay(
                     spec = spec,
                     top = top,
@@ -366,6 +465,17 @@ fun SwipeScreen(
                     onUndo = onUndo,
                     onChangeAlbum = { pickingAlbum = true },
                     onCovered = { covered = it },
+                    soundOn = soundOn,
+                    onSoundChange = onSoundChange,
+                )
+            }
+            if (fullScreen) {
+                FullScreenUndo(
+                    offer = undoOffer,
+                    enabled = state.canUndo,
+                    onUndo = undo,
+                    onTimeout = { undoOffer = 0 },
+                    modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(Spacing.l),
                 )
             }
             if (applying) {
@@ -401,8 +511,6 @@ fun SwipeScreen(
         )
     }
 
-    viewing?.let { FullScreenViewer(it, onDismiss = { viewing = null }, onTrim = onTrim?.let { trim -> { item -> viewing = null; trim(item.id) } }) }
-
     if (confirmResetKeeps) {
         AlertDialog(
             onDismissRequest = { confirmResetKeeps = false },
@@ -418,6 +526,18 @@ fun SwipeScreen(
                 TextButton(onClick = { confirmResetKeeps = false }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
+    }
+}
+
+/** Hides the status and navigation bars while composed; a swipe from the screen edge shows them for a moment. */
+@Composable
+private fun HideSystemBars() {
+    val window = LocalActivity.current?.window ?: return
+    DisposableEffect(window) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose { controller.show(WindowInsetsCompat.Type.systemBars()) }
     }
 }
 
@@ -459,23 +579,69 @@ private fun ReviewAction(state: SwipeUiState, onReview: () -> Unit) {
 }
 
 @Composable
-private fun DeckFinished(state: SwipeUiState, onReview: () -> Unit, onRestartSession: () -> Unit, modifier: Modifier = Modifier) {
+private fun DeckFinished(
+    state: SwipeUiState,
+    onReview: () -> Unit,
+    onRestartSession: () -> Unit,
+    nextDeck: DeckEntry?,
+    onNextDeck: (DeckId) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val format = NumberFormat.getIntegerInstance()
     val empty = state.stats.itemCount == 0
+    // Most useful first; the first one is the filled button.
+    val actions: List<Pair<String, () -> Unit>> = buildList {
+        if (state.staged.itemCount > 0) add(stringResource(R.string.review_cta, formatSize(state.staged.totalBytes)) to onReview)
+        if (nextDeck != null) {
+            val left = pluralStringResource(R.plurals.swipe_remaining, nextDeck.undecidedCount, format.format(nextDeck.undecidedCount))
+            add(stringResource(R.string.swipe_next_deck, deckTitle(nextDeck.id, nextDeck.label), left) to { onNextDeck(nextDeck.id) })
+        }
+        if (state.skippedCount > 0) {
+            add(pluralStringResource(R.plurals.swipe_bring_back_skipped, state.skippedCount, format.format(state.skippedCount)) to onRestartSession)
+        }
+    }
     EmptyState(
         title = stringResource(if (empty) R.string.swipe_empty_title else R.string.swipe_done_title),
         body = stringResource(if (empty) R.string.swipe_empty_body else R.string.swipe_done_body),
         icon = if (empty) R.drawable.ic_info else R.drawable.ic_check_circle,
-        actionLabel = if (state.staged.itemCount > 0) stringResource(R.string.review_cta, formatSize(state.staged.totalBytes)) else null,
-        onAction = onReview,
-        secondaryLabel = if (state.skippedCount > 0) {
-            pluralStringResource(R.plurals.swipe_bring_back_skipped, state.skippedCount, format.format(state.skippedCount))
-        } else {
-            null
-        },
-        onSecondary = onRestartSession,
+        actionLabel = actions.getOrNull(0)?.first,
+        onAction = actions.getOrNull(0)?.second,
+        secondaryLabel = actions.getOrNull(1)?.first,
+        onSecondary = actions.getOrNull(1)?.second,
+        tertiaryLabel = actions.getOrNull(2)?.first,
+        onTertiary = actions.getOrNull(2)?.second,
         modifier = modifier,
     )
 }
 
+/** Where a card that left this way starts from when undo brings it back; the centre for null. */
+internal fun SwipeDirection?.offScreen(width: Float, height: Float): Offset = when (this) {
+    SwipeDirection.LEFT -> Offset(-width, 0f)
+    SwipeDirection.RIGHT -> Offset(width, 0f)
+    SwipeDirection.UP -> Offset(0f, -height)
+    SwipeDirection.DOWN -> Offset(0f, height)
+    null -> Offset.Zero
+}
+
+/** "Undo" over the full-screen card for a moment after each decision ([offer] counts them; 0 hides it). */
+@Composable
+private fun FullScreenUndo(offer: Int, enabled: Boolean, onUndo: () -> Unit, onTimeout: () -> Unit, modifier: Modifier = Modifier) {
+    LaunchedEffect(offer) {
+        if (offer > 0) {
+            delay(UNDO_OFFER_MILLIS)
+            onTimeout()
+        }
+    }
+    AnimatedVisibility(offer > 0 && enabled, modifier, enter = fadeIn(), exit = fadeOut()) {
+        Surface(onClick = onUndo, shape = CircleShape, color = PhotoScrim.copy(alpha = 0.6f), contentColor = OnPhoto) {
+            Row(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m), verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_undo), contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(Spacing.s))
+                Text(stringResource(R.string.swipe_action_undo), style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+private const val UNDO_OFFER_MILLIS = 3_000L
 private val PROGRESS_HEIGHT = 3.dp

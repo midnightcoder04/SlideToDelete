@@ -99,6 +99,7 @@ private fun HintRow(rotation: Float, color: Color, text: String) {
  * the gesture and one line of text in a panel at the bottom. The card underneath stays draggable; the screen turns a
  * practice swipe into [SwipeTutorial.afterSwipe] instead of a decision. "Next" and "Skip" always work, so TalkBack
  * users never need the gesture; each step's text is announced as it changes. With animations off the cue stands still.
+ * The last step adds that nothing is removed until Review; [lastTried] says its swipe was practised, which ends the cue.
  */
 @Composable
 fun SwipeTutorialOverlay(
@@ -108,6 +109,7 @@ fun SwipeTutorialOverlay(
     onSkip: () -> Unit,
     modifier: Modifier = Modifier,
     album: AlbumTarget? = null,
+    lastTried: Boolean = false,
 ) {
     val step = steps.getOrNull(index) ?: return
     val last = index == steps.lastIndex
@@ -118,12 +120,13 @@ fun SwipeTutorialOverlay(
         }.joinToString(" ")
         TutorialStep.Finish -> stringResource(R.string.swipe_tutorial_finish)
     }
-    val note = when (step) {
-        is TutorialStep.Swipe -> stringResource(R.string.swipe_tutorial_practice)
-        TutorialStep.Finish -> stringResource(R.string.swipe_hint_settings)
+    val notes = buildList {
+        if (step is TutorialStep.Swipe && !(last && lastTried)) add(stringResource(R.string.swipe_tutorial_practice))
+        if (step is TutorialStep.Swipe && last) add(stringResource(R.string.swipe_tutorial_finish))
+        if (last) add(stringResource(R.string.swipe_hint_settings))
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
-        key(index) { GestureCue(step, animate, Modifier.align(Alignment.Center)) }
+        if (!(last && lastTried)) key(index) { GestureCue(step, animate, Modifier.align(Alignment.Center)) }
         Card(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -145,7 +148,7 @@ fun SwipeTutorialOverlay(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(text, style = MaterialTheme.typography.titleMedium)
-                    Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    notes.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
                 Spacer(Modifier.height(Spacing.s))
                 FlowRow(
@@ -153,7 +156,7 @@ fun SwipeTutorialOverlay(
                     horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(onClick = onSkip) { Text(stringResource(R.string.swipe_tutorial_skip)) }
+                    if (!last) TextButton(onClick = onSkip) { Text(stringResource(R.string.swipe_tutorial_skip)) }
                     Button(onClick = onNext) {
                         Text(stringResource(if (last) R.string.swipe_tutorial_done else R.string.swipe_tutorial_next))
                     }
@@ -165,7 +168,7 @@ fun SwipeTutorialOverlay(
 
 /**
  * The moving hint in the middle of the card: an arrow in the action's colour sliding the way to swipe (two for the
- * vertical step), or the Undo sign gently pulsing on the last step. Decorative: no semantics, no touch handling.
+ * vertical step), or the Undo sign gently pulsing when no direction does anything. Decorative: no semantics, no touch handling.
  */
 @Composable
 private fun GestureCue(step: TutorialStep, animate: Boolean, modifier: Modifier = Modifier) {

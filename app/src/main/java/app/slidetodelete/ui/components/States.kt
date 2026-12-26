@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,9 +40,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.slidetodelete.ui.theme.Spacing
+import kotlinx.coroutines.launch
 
 /**
- * Centred empty or finished state: a tonal icon, a title, an explanation and up to two actions. Scrolls when it
+ * Centred empty or finished state: a tonal icon, a title, an explanation and up to three actions. Scrolls when it
  * does not fit (large fonts, landscape).
  */
 @Composable
@@ -54,6 +56,8 @@ fun EmptyState(
     onAction: (() -> Unit)? = null,
     secondaryLabel: String? = null,
     onSecondary: (() -> Unit)? = null,
+    tertiaryLabel: String? = null,
+    onTertiary: (() -> Unit)? = null,
 ) {
     Box(modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
         Column(
@@ -92,6 +96,9 @@ fun EmptyState(
             }
             if (secondaryLabel != null && onSecondary != null) {
                 OutlinedButton(onClick = onSecondary, modifier = Modifier.fillMaxWidth()) { Text(secondaryLabel, textAlign = TextAlign.Center) }
+            }
+            if (tertiaryLabel != null && onTertiary != null) {
+                OutlinedButton(onClick = onTertiary, modifier = Modifier.fillMaxWidth()) { Text(tertiaryLabel, textAlign = TextAlign.Center) }
             }
         }
     }
@@ -159,15 +166,21 @@ fun MessageSnackbarEffect(
 ) {
     val shown by rememberUpdatedState(onShown)
     val action by rememberUpdatedState(onAction)
+    val scope = rememberCoroutineScope()
     LaunchedEffect(message) {
         if (message != null) {
+            snackbar.currentSnackbarData?.dismiss()
+            // Shown from its own scope: consuming the message sets it to null, which restarts this effect and would
+            // take the snackbar down with it. A newer message replaces one still on screen.
+            scope.launch {
+                val result = snackbar.showSnackbar(
+                    message,
+                    actionLabel = actionLabel,
+                    duration = if (actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
+                )
+                if (result == SnackbarResult.ActionPerformed) action()
+            }
             shown()
-            val result = snackbar.showSnackbar(
-                message,
-                actionLabel = actionLabel,
-                duration = if (actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
-            )
-            if (result == SnackbarResult.ActionPerformed) action()
         }
     }
 }

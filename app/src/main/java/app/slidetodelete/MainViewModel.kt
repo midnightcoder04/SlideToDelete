@@ -1,5 +1,8 @@
 package app.slidetodelete
 
+import kotlinx.coroutines.flow.first
+import app.slidetodelete.data.swipe.DeckResolver
+import app.slidetodelete.data.swipe.DeckId
 import android.app.Activity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -30,6 +33,7 @@ class MainViewModel @Inject constructor(
     private val accessRepository: AccessRepository,
     private val indexScheduler: MediaIndexScheduler,
     private val preferences: UserPreferencesRepository,
+    private val deckResolver: DeckResolver,
 ) : ViewModel() {
 
     val uiState: StateFlow<RootUiState> =
@@ -47,6 +51,14 @@ class MainViewModel @Inject constructor(
 
     fun openRoute(route: AppRoute) {
         _pendingRoute.value = route
+    }
+
+    /** Opens the deck swiped last, or the deck list when there is none (any more). */
+    fun openLastDeck() {
+        viewModelScope.launch {
+            val deck = preferences.lastDeckKey.first()?.let(DeckId::parse)?.takeIf { deckResolver.resolve(it) != null }
+            openRoute(if (deck != null) AppRoute.SwipeDeck(deck.key) else AppRoute.Swipe)
+        }
     }
 
     fun onPendingRouteHandled() {

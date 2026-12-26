@@ -1,5 +1,8 @@
 package app.slidetodelete.feature.swipe
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -122,6 +125,7 @@ fun ReviewRoute(
         onConfirm = viewModel::onConfirm,
         onDismissConfirm = viewModel::onDismissConfirm,
         onMessageShown = viewModel::onMessageShown,
+        onRestore = viewModel::restoreJustTrashed,
         pendingCard = if (pending.isEmpty) {
             null
         } else {
@@ -145,12 +149,15 @@ fun ReviewScreen(
     onMoveInstead: () -> Unit = {},
     onDismissConfirm: () -> Unit,
     onMessageShown: () -> Unit,
+    onRestore: () -> Unit = {},
     pendingCard: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val snackbar = remember { SnackbarHostState() }
     val messageText = state.message?.let { reviewMessageText(it) }
     MessageSnackbarEffect(messageText, snackbar, onMessageShown)
     val haptics = LocalHapticFeedback.current
+    // The photo or video held down to see it large.
+    var viewing by remember { mutableStateOf<Long?>(null) }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -181,7 +188,7 @@ fun ReviewScreen(
                 CommitBar(state, onCommit = {
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                     onCommit()
-                }, onMoveInstead = onMoveInstead)
+                }, onMoveInstead = onMoveInstead, onKeepInstead = onSelectNone, onPutBack = onSelectAll, onDone = onBack)
             }
         },
     ) { padding ->
@@ -199,7 +206,7 @@ fun ReviewScreen(
         ) { p ->
             when (p) {
                 ReviewPhase.DONE -> completed?.let {
-                    CommitDone(it, onDone = onBack, onOpenTrash = onOpenTrash, modifier = Modifier.fillMaxSize().padding(padding))
+                    CommitDone(it, state.restoring, onDone = onBack, onRestore = onRestore, onOpenTrash = onOpenTrash, modifier = Modifier.fillMaxSize().padding(padding))
                 }
                 ReviewPhase.LOADING -> LoadingState(Modifier.padding(padding))
                 ReviewPhase.EMPTY -> Column(Modifier.fillMaxSize().padding(padding)) {
@@ -248,10 +255,16 @@ fun ReviewScreen(
                             dimUnselected = true,
                             caption = formatSize(item.item.sizeBytes),
                             isVideo = item.item.type == MediaType.VIDEO,
+                            extra = if (item.selected) null else { { KeptPill(Modifier.align(Alignment.Center)) } },
                             modifier = Modifier
                                 .animateItem()
                                 .clip(MaterialTheme.shapes.small)
-                                .clickable(enabled = !state.busy, onClickLabel = toggleLabel) {
+                                .combinedClickable(
+                                    enabled = !state.busy,
+                                    onClickLabel = toggleLabel,
+                                    onLongClickLabel = stringResource(R.string.swipe_action_open),
+                                    onLongClick = { viewing = item.item.id },
+                                ) {
                                     haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                     onToggle(item)
                                 },
@@ -284,14 +297,52 @@ fun ReviewScreen(
         }
     }
 
+    viewing?.let { startId ->
+        val visual = remember(state.items) { state.items.filter { it.item.type != MediaType.AUDIO } }
+        val byId = remember(visual) { visual.associateBy { it.item.id } }
+        // Keep and delete are each other's opposite here, so both buttons switch the item like a tap on its tile.
+        val toggle = { item: MediaItem -> byId[item.id]?.let(onToggle); Unit }
+        FullScreenViewer(
+            items = remember(visual) { visual.map { it.item } },
+            startId = startId,
+            onDismiss = { viewing = null },
+            decisions = ViewerDecisions(
+                markOf = { item -> (byId[item.id]?.selected == true).let { ViewerMark(onDeleteList = it, kept = !it) } },
+                onDelete = toggle,
+                onKeep = toggle,
+            ),
+        )
+    }
+
     (state.phase as? CommitPhase.Confirming)?.let { ConfirmCommitDialog(it, onConfirm, onDismissConfirm) }
+}
+
+/** Says in words that an unticked photo stays; the dimmed tile alone does not. */
+@Composable
+private fun KeptPill(modifier: Modifier = Modifier) {
+    Text(
+        stringResource(R.string.review_kept_badge),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onPrimary,
+        modifier = modifier
+            .clip(MaterialTheme.shapes.small)
+            .background(MaterialTheme.colorScheme.primary)
+            .padding(horizontal = Spacing.s, vertical = Spacing.xs),
+    )
 }
 
 private enum class ReviewPhase { LOADING, EMPTY, CONTENT, DONE }
 
 /** Shown after a commit removed something, instead of the grid and an empty commit button. */
 @Composable
-private fun CommitDone(done: ReviewMessage.Done, onDone: () -> Unit, onOpenTrash: () -> Unit, modifier: Modifier = Modifier) {
+private fun CommitDone(
+    done: ReviewMessage.Done,
+    restoring: Boolean,
+    onDone: () -> Unit,
+    onRestore: () -> Unit,
+    onOpenTrash: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val toTrash = done.mode == RemovalMode.TRASH
     val body = reviewMessageText(done) + if (toTrash) "\n\n" + stringResource(R.string.review_done_restore_hint) else ""
     EmptyState(
@@ -300,8 +351,10 @@ private fun CommitDone(done: ReviewMessage.Done, onDone: () -> Unit, onOpenTrash
         icon = R.drawable.ic_check_circle,
         actionLabel = stringResource(R.string.action_done),
         onAction = onDone,
-        secondaryLabel = if (toTrash) stringResource(R.string.review_open_trash) else null,
-        onSecondary = onOpenTrash,
+        secondaryLabel = if (toTrash) stringResource(if (restoring) R.string.review_restoring else R.string.review_restore_these) else null,
+        onSecondary = onRestore,
+        tertiaryLabel = if (toTrash) stringResource(R.string.review_open_trash) else null,
+        onTertiary = onOpenTrash,
         modifier = modifier,
     )
 }
@@ -363,7 +416,14 @@ private fun ReviewFileRow(file: ReviewFile, enabled: Boolean, onClick: () -> Uni
 }
 
 @Composable
-private fun CommitBar(state: ReviewUiState, onCommit: () -> Unit, onMoveInstead: () -> Unit) {
+private fun CommitBar(
+    state: ReviewUiState,
+    onCommit: () -> Unit,
+    onMoveInstead: () -> Unit,
+    onKeepInstead: () -> Unit,
+    onPutBack: () -> Unit,
+    onDone: () -> Unit,
+) {
     BottomActionBar {
         val phase = state.phase
         if (phase is CommitPhase.Working) {
@@ -372,6 +432,15 @@ private fun CommitBar(state: ReviewUiState, onCommit: () -> Unit, onMoveInstead:
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(stringResource(R.string.review_working), style = MaterialTheme.typography.bodyMedium)
+            return@BottomActionBar
+        }
+        if (state.selectedCount == 0) {
+            // Everything was kept: offer a way out and a way back instead of disabled buttons.
+            Text(stringResource(R.string.review_all_kept), style = MaterialTheme.typography.titleSmall)
+            Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_done)) }
+            OutlinedButton(onClick = onPutBack, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.review_put_back), textAlign = TextAlign.Center)
+            }
             return@BottomActionBar
         }
         val permanent = state.mode == RemovalMode.DELETE_PERMANENTLY
@@ -389,14 +458,19 @@ private fun CommitBar(state: ReviewUiState, onCommit: () -> Unit, onMoveInstead:
             formatSize(state.selectedBytes),
         )
         if (permanent) {
-            DestructiveButton(label, onClick = onCommit, enabled = state.selectedCount > 0)
+            DestructiveButton(label, onClick = onCommit)
         } else {
-            Button(onClick = onCommit, enabled = state.selectedCount > 0, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = onCommit, modifier = Modifier.fillMaxWidth()) {
                 Text(label, textAlign = TextAlign.Center)
             }
         }
-        OutlinedButton(onClick = onMoveInstead, enabled = state.selectedCount > 0, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.review_move_instead), textAlign = TextAlign.Center)
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = onKeepInstead, modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.review_keep_instead), textAlign = TextAlign.Center)
+            }
+            OutlinedButton(onClick = onMoveInstead, modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.review_move_instead), textAlign = TextAlign.Center)
+            }
         }
     }
 }
@@ -446,7 +520,7 @@ private fun reviewMessageText(message: ReviewMessage): String {
     val files = when (message) {
         is ReviewMessage.Done -> message.files
         is ReviewMessage.Cancelled -> message.files
-        ReviewMessage.Failed -> null
+        ReviewMessage.Failed, is ReviewMessage.Restored -> null
     }
     val media = mediaMessageText(message)
     if (files == null) return media
@@ -498,4 +572,19 @@ private fun mediaMessageText(message: ReviewMessage): String = when (message) {
         NumberFormat.getIntegerInstance().format(message.stillStaged),
     )
     ReviewMessage.Failed -> stringResource(R.string.review_failed)
+    is ReviewMessage.Restored -> {
+        val nf = NumberFormat.getIntegerInstance()
+        listOfNotNull(
+            if (message.restored == 0) {
+                stringResource(R.string.review_restored_none)
+            } else {
+                pluralStringResource(R.plurals.review_restored, message.restored, nf.format(message.restored))
+            },
+            if (message.stillInTrash > 0) {
+                pluralStringResource(R.plurals.review_restore_left, message.stillInTrash, nf.format(message.stillInTrash))
+            } else {
+                null
+            },
+        ).joinToString(" ")
+    }
 }

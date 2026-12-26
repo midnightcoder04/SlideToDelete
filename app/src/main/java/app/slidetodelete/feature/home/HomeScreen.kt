@@ -1,5 +1,8 @@
 package app.slidetodelete.feature.home
 
+import app.slidetodelete.navigation.glideToTop
+import app.slidetodelete.navigation.ScrollToTopEffect
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -119,6 +122,8 @@ fun HomeScreen(
     onDismissQuickWin: () -> Unit = {},
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val listState = rememberLazyListState()
+    ScrollToTopEffect(scrollBehavior) { listState.glideToTop() }
     var goalDialog by rememberSaveable { mutableStateOf(false) }
     if (goalDialog) {
         GoalDialog(
@@ -147,6 +152,7 @@ fun HomeScreen(
         },
     ) { padding ->
         LazyColumn(
+            state = listState,
             contentPadding = listPadding(padding),
             verticalArrangement = Arrangement.spacedBy(Spacing.cardGap),
         ) {

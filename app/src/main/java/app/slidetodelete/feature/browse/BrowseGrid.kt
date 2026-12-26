@@ -1,5 +1,9 @@
 package app.slidetodelete.feature.browse
 
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -78,7 +82,7 @@ import java.util.Date
  * The paged grid (or, with [columns] 0, a one-column list). Long-press starts selecting and dragging extends
  * the selection over every cell between the pressed one and the finger, auto-scrolling near the edges; the
  * range is applied to the selection as it was when the drag began, so dragging back un-does it. Taps open the
- * viewer, or toggle while a selection is active.
+ * viewer, or toggle while a selection is active. A two-finger pinch steps through the layouts ([onColumns]).
  */
 @Composable
 fun BrowseGrid(
@@ -91,6 +95,7 @@ fun BrowseGrid(
     onSelectionChange: (Selection) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    onColumns: (Int) -> Unit = {},
 ) {
     val selecting = selection.active
     val currentSelection by rememberUpdatedState(selection)
@@ -156,6 +161,34 @@ fun BrowseGrid(
         )
     }
 
+    val currentColumns by rememberUpdatedState(columns)
+    val changeColumns by rememberUpdatedState(onColumns)
+    val pinchModifier = Modifier.pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var pinching = false
+            var zoom = 1f
+            do {
+                // Initial pass: a pinch is consumed before the grid scrolls or a cell sees a tap. One finger is left alone,
+                // and so is a second one that lands while a selection is being dragged.
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (!longPress.active && event.changes.count { it.pressed } > 1) pinching = true
+                if (pinching) {
+                    zoom *= event.calculateZoom()
+                    if (zoom > PINCH_STEP || zoom < 1f / PINCH_STEP) {
+                        val next = pinchedLayout(currentColumns, zoomIn = zoom > 1f)
+                        zoom = 1f
+                        if (next != currentColumns) {
+                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            changeColumns(next)
+                        }
+                    }
+                    event.changes.forEach { it.consume() }
+                }
+            } while (event.changes.any { it.pressed })
+        }
+    }
+
     val currentGroup by remember(items, grouped) {
         derivedStateOf {
             if (!grouped || state.firstVisibleItemIndex >= items.itemCount) return@derivedStateOf null
@@ -168,7 +201,7 @@ fun BrowseGrid(
         }
     }
 
-    Box(modifier) {
+    Box(modifier.then(pinchModifier)) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(if (columns <= 0) 1 else columns),
             state = state,
@@ -384,6 +417,9 @@ private fun DecisionBadges(entry: BrowseEntry.Item, modifier: Modifier = Modifie
 
 private val AUTO_SCROLL_EDGE = 64.dp
 private const val AUTO_SCROLL_FRAME_MILLIS = 16L
+
+/** How far fingers spread or close (as a factor) per layout step. */
+private const val PINCH_STEP = 1.35f
 private const val HEADER = 0
 private const val CELL = 1
 private const val ROW = 2

@@ -103,6 +103,9 @@ class SwipeActionMap private constructor(private val byDirection: Map<SwipeDirec
 
     fun directionOf(action: SwipeAction): SwipeDirection? = byDirection.entries.firstOrNull { it.value == action }?.key
 
+    /** The direction a recorded [decision] would be swiped now, or null when no direction does it any more. */
+    fun directionOf(decision: SwipeDecision): SwipeDirection? = byDirection.entries.firstOrNull { it.value.decision == decision }?.key
+
     /** Directions that do something, in [SwipeDirection] order. */
     val assigned: List<Pair<SwipeDirection, SwipeAction>>
         get() = SwipeDirection.entries.mapNotNull { d -> byDirection[d]?.let { d to it } }

@@ -1,5 +1,8 @@
 package app.slidetodelete.feature.swipe
 
+import kotlinx.coroutines.flow.Flow
+import app.slidetodelete.data.swipe.DeckResolver
+import app.slidetodelete.data.prefs.UserPreferencesRepository
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.slidetodelete.data.browse.CustomDeckRepository
@@ -46,14 +49,14 @@ data class DeckPickerUiState(
     val staged: StagedTotal = StagedTotal(0, 0L),
 )
 
+/** The decks there are and how far each one is sorted: for the picker, and for what to offer after a finished deck. */
 @OptIn(ExperimentalCoroutinesApi::class)
-@HiltViewModel
-class DeckPickerViewModel @Inject constructor(
+class DeckList @Inject constructor(
     repository: SwipeRepository,
     customDecks: CustomDeckRepository,
     analysisDao: AnalysisDao,
     clock: Clock,
-) : ViewModel() {
+) {
 
     private val zone = clock.zone
 
@@ -98,7 +101,7 @@ class DeckPickerViewModel @Inject constructor(
             }
         }
 
-    val uiState: StateFlow<DeckPickerUiState> = combine(
+    val state: Flow<DeckPickerUiState> = combine(
         combine(builtIns, categories, ::Pair),
         saved,
         repository.observeFolderDecks(),
@@ -127,5 +130,47 @@ class DeckPickerViewModel @Inject constructor(
             },
             staged = staged,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DeckPickerUiState())
+    }
+}
+
+/** Which deck to offer once [pick]'s current one is finished. */
+object NextDeck {
+    /**
+     * After a month the next older one, after a folder the next smaller one (each starting over from the top when there
+     * is none), otherwise the first other deck. Only decks that still have something to sort.
+     */
+    fun pick(current: DeckId, decks: DeckPickerUiState): DeckEntry? {
+        val siblings = when (current) {
+            is DeckId.Month -> decks.months
+            is DeckId.Folder -> decks.folders
+            else -> emptyList()
+        }
+        val at = siblings.indexOfFirst { it.id == current }
+        val ordered = siblings.drop(at + 1) + siblings.take(maxOf(at, 0))
+        val others = decks.builtIns + decks.categories + decks.saved + decks.months + decks.folders
+        return (ordered + others).firstOrNull { it.id != current && it.undecidedCount > 0 }
+    }
+}
+
+@HiltViewModel
+class DeckPickerViewModel @Inject constructor(
+    decks: DeckList,
+    preferences: UserPreferencesRepository,
+    resolver: DeckResolver,
+    repository: SwipeRepository,
+) : ViewModel() {
+
+    val uiState: StateFlow<DeckPickerUiState> = decks.state
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DeckPickerUiState())
+
+    /** The deck last swiped in, while it exists and has cards left; null otherwise. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val lastDeck: StateFlow<DeckEntry?> = preferences.lastDeckKey.distinctUntilChanged()
+        .flatMapLatest { key ->
+            val deck = key?.let(DeckId::parse)?.let { resolver.resolve(it) } ?: return@flatMapLatest flowOf(null)
+            repository.observeStats(deck.definition).map { s ->
+                DeckEntry(deck.definition.id, s.itemCount, s.totalBytes, s.remainingCount, label = deck.label).takeIf { s.remainingCount > 0 }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }

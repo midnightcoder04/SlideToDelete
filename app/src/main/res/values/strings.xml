@@ -82,6 +82,10 @@
 
     <!-- Deck picker. Deck names are also used as the swipe screen title. -->
     <string name="deck_picker_title">Choose what to sort</string>
+    <!-- Above the name of the deck swiped last -->
+    <string name="deck_continue">Continue where you left off</string>
+    <!-- Menu shown when the app icon is held -->
+    <string name="shortcut_continue">Continue swiping</string>
     <string name="deck_section_quick">Quick decks</string>
     <string name="deck_section_folders">Folders</string>
     <string name="deck_section_months">Months</string>
@@ -148,9 +152,9 @@
     <string name="swipe_info_separator">" · "</string>
     <!-- A card button that cannot be used for this item: %1$s action name, %2$s short reason -->
     <string name="swipe_action_blocked_named">%1$s (%2$s)</string>
-    <!-- Second line of the swipe screen's top bar: %1$s "120 left", %2$s "3 items, 12 MB staged" -->
+    <!-- Second line of the swipe screen's top bar: %1$s "120 left", %2$s "3 to delete, 12 MB" -->
     <string name="swipe_progress_with_staged">%1$s · %2$s</string>
-    <!-- Top-bar button to Review: %1$s "3 items, 12 MB staged" -->
+    <!-- Top-bar button to Review: %1$s "3 to delete, 12 MB" -->
     <string name="swipe_review_staged">Review: %1$s</string>
     <string name="swipe_album_pick_title">Move to which album?</string>
     <string name="swipe_album_pick_none">No photo or video albums yet. Create a new one below.</string>
@@ -202,8 +206,8 @@
     </plurals>
     <!-- Running counter of staged items: %1$s count, %2$s size -->
     <plurals name="swipe_staged_counter">
-        <item quantity="one">%1$s item, %2$s staged</item>
-        <item quantity="other">%1$s items, %2$s staged</item>
+        <item quantity="one">%1$s to delete, %2$s</item>
+        <item quantity="other">%1$s to delete, %2$s</item>
     </plurals>
     <plurals name="swipe_bring_back_skipped">
         <item quantity="one">Go through %1$s skipped item</item>
@@ -219,8 +223,12 @@
     <string name="review_banner_action">Review</string>
     <!-- %1$s is a size such as "1.2 GB" -->
     <string name="review_cta">Review and free %1$s</string>
-    <string name="review_hint">Tap an item to keep it. Nothing is removed until you confirm below.</string>
-    <string name="review_empty">Nothing is staged. Swipe left on items you want to delete and they will wait here for you to confirm.</string>
+    <string name="review_hint">Items with a check mark will be deleted. Tap one to keep it, tap again to put it back. Hold a photo or video to see it large. Nothing is removed until you confirm below.</string>
+    <string name="review_kept_badge">Kept</string>
+    <string name="review_keep_instead">Keep these instead</string>
+    <string name="review_all_kept">Nothing will be deleted. You are keeping everything here.</string>
+    <string name="review_put_back">Undo, put back on the delete list</string>
+    <string name="review_empty">The delete list is empty. Swipe left on items you want to delete and they will wait here for you to confirm.</string>
     <string name="review_select_all">Select all</string>
     <string name="review_select_none">Select none</string>
     <string name="review_cell_selected">Will be deleted</string>
@@ -237,8 +245,19 @@
     <string name="review_confirm_trash_body_files">This frees %1$s. The files go to the app trash: you can restore them from the Trash screen for 30 days, then SlideToDelete deletes them for good.</string>
     <string name="review_confirm_trash_body_mixed">This frees %1$s. Photos and videos go to the system trash, which Android usually empties after 30 days. Other files go to the app trash and are deleted for good after 30 days. Until then you can restore both from the Trash screen.</string>
     <string name="review_done_title">Done</string>
-    <string name="review_done_restore_hint">Changed your mind? You can restore them from the Trash screen.</string>
+    <string name="review_done_restore_hint">Changed your mind? Restore them now, or later from the Trash screen.</string>
     <string name="review_open_trash">Open trash</string>
+    <string name="review_restore_these">Restore these</string>
+    <string name="review_restoring">Restoring…</string>
+    <string name="review_restored_none">Nothing was restored.</string>
+    <plurals name="review_restored">
+        <item quantity="one">%1$s item restored.</item>
+        <item quantity="other">%1$s items restored.</item>
+    </plurals>
+    <plurals name="review_restore_left">
+        <item quantity="one">%1$s item is still in the trash.</item>
+        <item quantity="other">%1$s items are still in the trash.</item>
+    </plurals>
     <plurals name="review_confirm_delete_title">
         <item quantity="one">Permanently delete %1$s item?</item>
         <item quantity="other">Permanently delete %1$s items?</item>
@@ -258,13 +277,15 @@
         <item quantity="other">%1$s items were already gone.</item>
     </plurals>
     <plurals name="review_cancelled">
-        <item quantity="one">Cancelled. %1$s item is still staged.</item>
-        <item quantity="other">Cancelled. %1$s items are still staged.</item>
+        <item quantity="one">Cancelled. %1$s item is still on the delete list.</item>
+        <item quantity="other">Cancelled. %1$s items are still on the delete list.</item>
     </plurals>
-    <string name="review_failed">Could not remove the items. They are still staged.</string>
+    <string name="review_failed">Could not remove the items. They are still on the delete list.</string>
 
     <!-- Viewer -->
     <string name="viewer_details">Details</string>
+    <!-- The viewer's Delete button once the item is on the list; tapping it takes the item off again -->
+    <string name="viewer_on_delete_list">On delete list</string>
 
     <!-- Browser -->
     <string name="browse_search">Search file names</string>
@@ -308,7 +329,7 @@
     <string name="browse_filter_folder">Folder</string>
     <string name="browse_filter_duration">Video length</string>
     <string name="browse_filter_resolution">Resolution</string>
-    <string name="browse_filter_visibility">Kept and staged</string>
+    <string name="browse_filter_visibility">Kept and on the delete list</string>
     <plurals name="browse_chip_types">
         <item quantity="one">%1$d type</item>
         <item quantity="other">%1$d types</item>
@@ -318,8 +339,8 @@
         <item quantity="other">%1$s folders</item>
     </plurals>
     <string name="browse_chip_hiding_kept">Hiding kept</string>
-    <string name="browse_chip_hiding_staged">Hiding staged</string>
-    <string name="browse_chip_hiding_both">Hiding kept and staged</string>
+    <string name="browse_chip_hiding_staged">Hiding the delete list</string>
+    <string name="browse_chip_hiding_both">Hiding kept and the delete list</string>
 
     <string name="browse_kind_photos">Photos</string>
     <string name="browse_kind_videos">Videos</string>
@@ -360,15 +381,15 @@
     <string name="browse_resolution_small_images">Images under 1 MP</string>
 
     <string name="browse_show_kept">Show items you kept</string>
-    <string name="browse_show_staged">Show items staged for deletion</string>
-    <string name="browse_visibility_hint">Kept and staged items are marked with a badge.</string>
+    <string name="browse_show_staged">Show items on the delete list</string>
+    <string name="browse_visibility_hint">Items you kept and items on the delete list are marked with a badge.</string>
     <string name="browse_folders_empty">No folders yet.</string>
 
     <string name="browse_select_item">Select</string>
     <string name="browse_cell_selected">Selected</string>
     <string name="browse_cell_unselected">Not selected</string>
     <string name="browse_badge_kept">Kept</string>
-    <string name="browse_badge_staged">Staged for deletion</string>
+    <string name="browse_badge_staged">On the delete list</string>
     <plurals name="browse_selected_count">
         <item quantity="one">%1$s selected</item>
         <item quantity="other">%1$s selected</item>
@@ -382,8 +403,8 @@
     <string name="browse_share_capped">Shared the first %1$s of %2$s items.</string>
     <string name="browse_nothing_selected">None of the selected items are available any more.</string>
     <plurals name="browse_staged_done">
-        <item quantity="one">%1$s item staged for deletion</item>
-        <item quantity="other">%1$s items staged for deletion</item>
+        <item quantity="one">%1$s item added to the delete list</item>
+        <item quantity="other">%1$s items added to the delete list</item>
     </plurals>
     <plurals name="browse_kept_done">
         <item quantity="one">%1$s item marked as kept</item>
@@ -400,7 +421,7 @@
     <string name="browse_saved_empty">No saved filters yet. Set up filters and a sort order, then save them here.</string>
     <!-- %1$s is the saved filter's name -->
     <string name="browse_delete_saved_title">Delete \"%1$s\"?</string>
-    <string name="browse_delete_saved_body">The filter and its swipe deck progress are removed. Items you already staged or kept from it stay as they are. No photos or videos are deleted.</string>
+    <string name="browse_delete_saved_body">The filter and its swipe deck progress are removed. Items you already kept or put on the delete list stay as they are. No photos or videos are deleted.</string>
 
     <!-- Folder overview -->
     <string name="folders_title">Folders</string>
@@ -455,7 +476,7 @@
     <string name="settings_skip_trash_confirm_body">With this on, confirming a review deletes items for good. There is no trash to restore them from. You will still be asked to confirm every time.</string>
     <string name="settings_skip_trash_confirm_action">Turn on</string>
     <string name="settings_confirm_commit">Confirm before moving to trash</string>
-    <string name="settings_confirm_commit_body">Ask once more before staged items go to the trash. Permanent deletion always asks.</string>
+    <string name="settings_confirm_commit_body">Ask once more before items on the delete list go to the trash. Permanent deletion always asks.</string>
     <string name="settings_manage_media">Delete without extra prompts</string>
     <string name="settings_manage_media_body">Allow SlideToDelete to manage media so Android stops asking for permission on every batch. You still review and confirm everything in the app.</string>
     <string name="settings_manage_media_on">Allowed</string>
@@ -515,7 +536,7 @@
     <string name="smart_empty_folders_body">Folders with nothing in them.</string>
 
     <!-- Smart result views -->
-    <string name="smart_stage_selected">Stage for deletion</string>
+    <string name="smart_stage_selected">Add to delete list</string>
     <string name="smart_keep_selected">Keep</string>
     <string name="smart_open_browse">Open in Browse</string>
     <string name="smart_swipe_these">Swipe these</string>
@@ -523,11 +544,11 @@
     <string name="smart_selected_summary">%1$s selected · %2$s</string>
     <string name="smart_nothing_selected">Select items first.</string>
     <string name="smart_empty_result">Nothing to clean up here right now.</string>
-    <string name="smart_review_hint">Staged items wait in Review; nothing is deleted until you confirm there.</string>
+    <string name="smart_review_hint">Items on the delete list wait in Review; nothing is deleted until you confirm there.</string>
     <string name="smart_go_review">Review</string>
     <plurals name="smart_staged_done">
-        <item quantity="one">%1$s item staged for review</item>
-        <item quantity="other">%1$s items staged for review</item>
+        <item quantity="one">%1$s item added to the delete list</item>
+        <item quantity="other">%1$s items added to the delete list</item>
     </plurals>
     <plurals name="smart_kept_done">
         <item quantity="one">%1$s item marked as kept</item>
@@ -538,7 +559,7 @@
     <string name="smart_badge_kept">Kept</string>
     <string name="smart_set_keeper">Keep this copy</string>
     <!-- %1$s item count, %2$s size -->
-    <string name="smart_stage_all_duplicates">Stage all duplicates (%1$s · %2$s)</string>
+    <string name="smart_stage_all_duplicates">Add all duplicates to the delete list (%1$s · %2$s)</string>
     <string name="smart_duplicates_hint">All copies but one are selected. Tap the bookmark on a copy to keep that one instead.</string>
     <!-- %1$s copies count ("3 items"), %2$s size of one copy -->
     <string name="smart_duplicate_group">%1$s · %2$s each</string>
@@ -548,9 +569,9 @@
     <string name="smart_compare">Compare</string>
     <!-- %1$s item count -->
     <string name="smart_similar_group">%1$s</string>
-    <string name="smart_compare_delete">Will be staged</string>
+    <string name="smart_compare_delete">Will go on the delete list</string>
     <string name="smart_compare_keep">Will be kept</string>
-    <string name="smart_compare_toggle_delete">Stage this</string>
+    <string name="smart_compare_toggle_delete">Delete this</string>
     <string name="smart_compare_toggle_keep">Keep this</string>
     <!-- %1$d page, %2$d total -->
     <string name="smart_compare_position">%1$d / %2$d</string>
@@ -628,8 +649,8 @@
     <string name="review_files_note">Files go to the app trash and can be restored from the Trash screen for 30 days.</string>
     <string name="review_files_note_permanent">Files are deleted for good.</string>
     <plurals name="review_files_failed">
-        <item quantity="one">%1$s file was left in place because it changed or could not be moved safely. It is still staged.</item>
-        <item quantity="other">%1$s files were left in place because they changed or could not be moved safely. They are still staged.</item>
+        <item quantity="one">%1$s file was left in place because it changed or could not be moved safely. It is still on the delete list.</item>
+        <item quantity="other">%1$s files were left in place because they changed or could not be moved safely. They are still on the delete list.</item>
     </plurals>
     <plurals name="review_files_done">
         <item quantity="one">%1$s file moved to the app trash, %2$s freed.</item>
@@ -853,7 +874,7 @@
     <!-- %1$s file type -->
     <string name="map_largest_kind">Largest %1$s here</string>
     <!-- %1$s count, %2$s size -->
-    <string name="map_stage_selected">Stage %1$s for deletion · %2$s</string>
+    <string name="map_stage_selected">Add %1$s to delete list · %2$s</string>
     <!-- %1$s mapped size, %2$s used storage, %3$s percent -->
     <string name="map_coverage_share">This map shows %1$s of the %2$s in use (%3$s%%).</string>
     <!-- %1$s size -->
@@ -1120,12 +1141,20 @@
     <string name="suggestions_prompt_open">Turn on</string>
     <string name="suggestions_prompt_dismiss_short">Not now</string>
     <string name="swipe_action_open">Open full screen</string>
+    <string name="swipe_action_exit_full_screen">Exit full screen</string>
+    <string name="swipe_sound_mute">Mute videos</string>
+    <string name="swipe_sound_unmute">Turn on video sound</string>
+    <string name="swipe_full_screen_hint">Double tap to go back. Tap with two fingers to undo.</string>
+    <!-- Shown while a video is held down and plays at double speed -->
+    <string name="swipe_video_fast">2× speed</string>
+    <!-- Button on a finished deck: %1$s name of another deck, %2$s "120 left" -->
+    <string name="swipe_next_deck">Next: %1$s (%2$s)</string>
     <string name="deck_picker_intro">Pick a set to sort, then swipe each item to delete, keep or decide later.</string>
     <string name="review_empty_title">Nothing to review</string>
     <string name="review_action_keep">keep this item</string>
     <string name="review_action_delete">delete this item</string>
     <string name="review_trash_note">Photos and videos go to the trash, where you can restore them for about 30 days.</string>
-    <string name="browse_action_stage_size">Stage %1$s for deletion</string>
+    <string name="browse_action_stage_size">Add %1$s to delete list</string>
 
     <!-- Round 2: settings/stats/misc -->
     <string name="settings_skip_trash_on_warning">On: confirmed items are deleted for good and cannot be recovered.</string>
@@ -1143,7 +1172,7 @@
 
     <!-- Phase C: protection -->
     <string name="protected_badge">Protected</string>
-    <string name="protected_item_message">This item is protected (a favourite or in a protected album), so it can\'t be staged for deletion.</string>
+    <string name="protected_item_message">This item is protected (a favourite or in a protected album), so it can\'t go on the delete list.</string>
     <!-- %1$s staged message, %2$s skipped message -->
     <string name="protected_staged_with_skips">%1$s. %2$s</string>
     <plurals name="protected_skipped">
@@ -1151,15 +1180,15 @@
         <item quantity="other">%1$s protected items skipped.</item>
     </plurals>
     <plurals name="protected_none_staged">
-        <item quantity="one">Not staged: %1$s item is protected (a favourite or in a protected album).</item>
-        <item quantity="other">Nothing staged: all %1$s items are protected (favourites or in protected albums).</item>
+        <item quantity="one">Not added: %1$s item is protected (a favourite or in a protected album).</item>
+        <item quantity="other">Nothing added: all %1$s items are protected (favourites or in protected albums).</item>
     </plurals>
     <plurals name="protected_unstaged">
-        <item quantity="one">%1$s staged item from it was taken out of Review.</item>
-        <item quantity="other">%1$s staged items from it were taken out of Review.</item>
+        <item quantity="one">%1$s item from it was taken off the delete list.</item>
+        <item quantity="other">%1$s items from it were taken off the delete list.</item>
     </plurals>
     <string name="settings_section_protection">Protection</string>
-    <string name="settings_protection_body">Protected photos, videos and audio are never suggested for cleanup or compression and can\'t be staged for deletion. They still show in Browse with a shield.</string>
+    <string name="settings_protection_body">Protected photos, videos and audio are never suggested for cleanup or compression and can\'t go on the delete list. They still show in Browse with a shield.</string>
     <string name="settings_protect_favorites">Protect favourites</string>
     <string name="settings_protect_favorites_body">Items you starred as favourites in your gallery or music app.</string>
     <string name="settings_protected_albums">Protected albums</string>
@@ -1219,10 +1248,10 @@
     <string name="audio_duplicates_select_extras">Select the extra copies (%1$s)</string>
     <string name="audio_clear_selection">Clear selection</string>
     <!-- %1$s item count, %2$s size -->
-    <string name="audio_stage_selected">Stage %1$s for deletion · %2$s</string>
+    <string name="audio_stage_selected">Add %1$s to delete list · %2$s</string>
     <plurals name="audio_staged_done">
-        <item quantity="one">%1$s audio file staged for deletion</item>
-        <item quantity="other">%1$s audio files staged for deletion</item>
+        <item quantity="one">%1$s audio file added to the delete list</item>
+        <item quantity="other">%1$s audio files added to the delete list</item>
     </plurals>
     <!-- %1$s title -->
     <string name="audio_play">Play %1$s</string>
@@ -1490,7 +1519,7 @@
     <string name="smart_categories_intro">This phone sorts your photos into a few groups by itself. Nothing is sent anywhere. The sorting is a guess, so look before you delete anything.</string>
     <string name="smart_categories_progress">%1$s of %2$s photos sorted</string>
     <string name="smart_categories_unavailable">Sorting photos is not available on this device.</string>
-    <string name="smart_category_hint">These photos were sorted on this phone and can be wrong. Nothing is selected for you; check each one before you stage it.</string>
+    <string name="smart_category_hint">These photos were sorted on this phone and can be wrong. Nothing is selected for you; check each one before you add it to the delete list.</string>
     <string name="smart_category_confidence">How sure</string>
     <string name="smart_category_surer">Fewer, surer</string>
     <string name="smart_category_wider">More, less sure</string>

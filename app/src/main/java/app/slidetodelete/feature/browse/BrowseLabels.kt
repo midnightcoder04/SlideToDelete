@@ -36,6 +36,14 @@ val BrowseSorts = listOf(
 /** Grid densities; 0 is the list layout. */
 val BrowseLayouts = listOf(3, 4, 6, 0)
 
+/** The layout one pinch step away: fewer, bigger items when [zoomIn], more when not. The list has the biggest ones. */
+fun pinchedLayout(columns: Int, zoomIn: Boolean): Int {
+    val bySize = BrowseLayouts.sorted()
+    val at = bySize.indexOf(columns)
+    if (at < 0) return columns
+    return bySize[(at + if (zoomIn) -1 else 1).coerceIn(bySize.indices)]
+}
+
 @StringRes
 fun sortLabel(order: DeckOrder): Int = when (order) {
     DeckOrder.LARGEST -> R.string.browse_sort_largest

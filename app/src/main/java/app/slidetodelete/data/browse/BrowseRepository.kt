@@ -108,6 +108,12 @@ class BrowseRepository @Inject constructor(
         ids.size
     }
 
+    /** Takes [id] off the delete list and forgets that it was kept: it is undecided again. */
+    suspend fun clearDecision(id: Long) = db.withTransaction {
+        dao.deleteStaged(listOf(id))
+        dao.deleteKeeps(listOf(id))
+    }
+
     /** Up to [limit] selected items in display order, for a share intent. */
     suspend fun shareBatch(selection: Selection, filter: MediaFilter, order: DeckOrder, limit: Int): ShareBatch {
         val ids = selectedIds(selection, filter, order)

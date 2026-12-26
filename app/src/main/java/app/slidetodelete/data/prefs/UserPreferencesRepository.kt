@@ -146,6 +146,13 @@ class UserPreferencesRepository @Inject constructor(
         dataStore.edit { it[Keys.BROWSE_COLUMNS] = columns }
     }
 
+    /** Key of the deck the user last decided something in, for "Continue"; null before the first swipe. */
+    val lastDeckKey: Flow<String?> = dataStore.data.map { it[Keys.LAST_DECK] }
+
+    suspend fun setLastDeckKey(key: String) {
+        dataStore.edit { it[Keys.LAST_DECK] = key }
+    }
+
     /** Set once the user opened smart cleanup; from then on analysis also catches up in the background. */
     val smartAnalysisEnabled: Flow<Boolean> = dataStore.data.map { it[Keys.SMART_ANALYSIS_ENABLED] ?: false }
 
@@ -391,6 +398,7 @@ class UserPreferencesRepository @Inject constructor(
         val CONFIRM_BEFORE_COMMIT = booleanPreferencesKey("confirm_before_commit")
         val BYTES_FREED = longPreferencesKey("lifetime_bytes_freed")
         val ITEMS_REMOVED = longPreferencesKey("lifetime_items_removed")
+        val LAST_DECK = stringPreferencesKey("last_deck")
         val BROWSE_COLUMNS = intPreferencesKey("browse_columns")
         val SMART_ANALYSIS_ENABLED = booleanPreferencesKey("smart_analysis_enabled")
         val COMPRESS_VIDEO_PRESET = stringPreferencesKey("compress_video_preset")

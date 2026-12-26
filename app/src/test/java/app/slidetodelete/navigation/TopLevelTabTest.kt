@@ -59,4 +59,11 @@ class NavLayoutTest {
     @Test fun squareWindowUnderMediumWidthKeepsTheBar() {
         assertEquals(NavLayout.BAR, NavLayout.forWindow(500f, 500f))
     }
+
+    @Test fun iconShortcutsOpenTheirScreens() {
+        assertEquals(AppRoute.Review, MainActivity.routeFor(MainActivity.OPEN_REVIEW, null))
+        assertEquals(AppRoute.Trash, MainActivity.routeFor(MainActivity.OPEN_TRASH, null))
+        // "Continue" needs a lookup, so it is not a fixed route.
+        assertNull(MainActivity.routeFor(MainActivity.OPEN_CONTINUE, null))
+    }
 }

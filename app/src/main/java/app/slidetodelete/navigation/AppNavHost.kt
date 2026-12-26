@@ -72,7 +72,10 @@ fun AppNavHost(
             if (tab != null) {
                 navController.navigateToTab(tab)
             } else {
-                navController.navigate(pendingRoute) { launchSingleTop = true }
+                navController.navigate(pendingRoute) {
+                    // A deck replaces an open one: single-top would keep showing the old deck under the new key.
+                    if (pendingRoute is AppRoute.SwipeDeck) popUpTo<AppRoute.SwipeDeck> { inclusive = true } else launchSingleTop = true
+                }
             }
             onPendingRouteHandled()
         }
@@ -135,7 +138,13 @@ private fun AppNavGraph(navController: NavHostController, startDestination: AppR
         }
 
         composable<AppRoute.SwipeDeck> {
-            SwipeRoute(onBack = back, onReview = { navController.navigate(AppRoute.Review) }, onTrim = { id -> navController.navigate(AppRoute.Trim(id)) })
+            SwipeRoute(
+                onBack = back,
+                onReview = { navController.navigate(AppRoute.Review) },
+                onTrim = { id -> navController.navigate(AppRoute.Trim(id)) },
+                // The next deck replaces the finished one, so Back returns to where that was opened.
+                onOpenDeck = { deck -> navController.navigate(AppRoute.SwipeDeck(deck.key)) { popUpTo<AppRoute.SwipeDeck> { inclusive = true } } },
+            )
         }
         composable<AppRoute.Review> {
             ReviewRoute(

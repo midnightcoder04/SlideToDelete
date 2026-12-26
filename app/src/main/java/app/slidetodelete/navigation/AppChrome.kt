@@ -1,5 +1,13 @@
 package app.slidetodelete.navigation
 
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -83,9 +91,52 @@ class ChromeState {
     var bottomPadding by mutableStateOf(0.dp)
 
     val hidden: Boolean get() = hideRequests > 0
+
+    private val _scrollToTop = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** The tab that is already open was tapped again. */
+    val scrollToTop: SharedFlow<Unit> = _scrollToTop
+
+    fun requestScrollToTop() {
+        _scrollToTop.tryEmit(Unit)
+    }
 }
 
 val LocalChromeState = staticCompositionLocalOf { ChromeState() }
+
+/**
+ * Runs [scroll] when the open tab is tapped again, and expands the large title of [scrollBehavior]. For the root screen
+ * of each tab.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ScrollToTopEffect(scrollBehavior: TopAppBarScrollBehavior? = null, scroll: suspend () -> Unit) {
+    val chrome = LocalChromeState.current
+    val latest by rememberUpdatedState(scroll)
+    LaunchedEffect(chrome, scrollBehavior) {
+        // Latest: a finger on the list stops the scrolling, and a further tap starts it again.
+        chrome.scrollToTop.collectLatest {
+            latest()
+            scrollBehavior?.state?.let {
+                it.heightOffset = 0f
+                it.contentOffset = 0f
+            }
+        }
+    }
+}
+
+/** Scrolls smoothly to the top, skipping most of the way when it is long. */
+suspend fun LazyListState.glideToTop() {
+    if (firstVisibleItemIndex > GLIDE_ITEMS) scrollToItem(GLIDE_ITEMS)
+    animateScrollToItem(0)
+}
+
+suspend fun LazyGridState.glideToTop() {
+    if (firstVisibleItemIndex > GLIDE_ITEMS) scrollToItem(GLIDE_ITEMS)
+    animateScrollToItem(0)
+}
+
+private const val GLIDE_ITEMS = 30
 
 /** While [hidden] is true (and this is composed) the bottom bar or rail and the pill are hidden. */
 @Composable
@@ -145,10 +196,8 @@ fun AppNavigationFrame(
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val select: (TopLevelTab) -> Unit = { tab ->
-        if (tab != current) {
-            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-            navController.navigateToTab(tab)
-        }
+        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        if (tab != current) navController.navigateToTab(tab) else chrome.requestScrollToTop()
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {

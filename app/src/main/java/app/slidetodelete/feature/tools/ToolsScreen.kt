@@ -1,5 +1,8 @@
 package app.slidetodelete.feature.tools
 
+import app.slidetodelete.navigation.glideToTop
+import app.slidetodelete.navigation.ScrollToTopEffect
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -47,12 +50,15 @@ fun ToolsRoute(onNavigate: (AppRoute) -> Unit) {
 @Composable
 fun ToolsScreen(tools: List<Tool>, links: List<ToolLink>, onNavigate: (AppRoute) -> Unit) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val gridState = rememberLazyGridState()
+    ScrollToTopEffect(scrollBehavior) { gridState.glideToTop() }
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         contentWindowInsets = AppInsets.content,
         topBar = { AppTopBar(stringResource(R.string.nav_tools), large = true, scrollBehavior = scrollBehavior) },
     ) { padding ->
         LazyVerticalGrid(
+            state = gridState,
             columns = GridCells.Adaptive(minSize = 160.dp),
             modifier = Modifier.fillMaxSize(),
             contentPadding = listPadding(padding),

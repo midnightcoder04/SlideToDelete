@@ -279,6 +279,25 @@ class BrowseViewModel @Inject constructor(
         _events.send(BrowseEvent.Kept(n))
     }
 
+    /** The viewer's Delete button: puts [item] on the delete list, or takes it off again. */
+    fun toggleStaged(item: MediaItem, isStaged: Boolean) {
+        viewModelScope.launch {
+            if (isStaged) repository.clearDecision(item.id) else repository.stageIds(listOf(item.id), BrowseRepository.SOURCE_KEY)
+        }
+    }
+
+    /** The viewer's Keep button: marks [item] as kept, or forgets that again. */
+    fun toggleKept(item: MediaItem, isKept: Boolean) {
+        viewModelScope.launch {
+            if (isKept) {
+                repository.clearDecision(item.id)
+            } else {
+                val (q, filter) = active.value
+                repository.keep(Selection.Only(mapOf(item.id to item.sizeBytes)), filter, q.sort)
+            }
+        }
+    }
+
     fun shareSelected() = bulk { sel, (q, filter) ->
         val batch = repository.shareBatch(sel, filter, q.sort, SHARE_LIMIT)
         _events.send(if (batch.items.isEmpty()) BrowseEvent.NothingSelected else BrowseEvent.Share(batch))

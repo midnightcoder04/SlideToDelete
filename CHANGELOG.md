@@ -2,7 +2,27 @@
 
 All notable changes to SlideToDelete. Versions follow `versionName` in `app/build.gradle.kts`.
 
-## Unreleased (1.0.0)
+## 1.1.0
+
+### Swiping
+- Tap a photo or video to swipe full screen with no buttons: double tap to leave, tap with two fingers to undo. An Undo
+  button also shows for a few seconds after each swipe, and an undone card returns from the side it left.
+- Videos are muted until a volume key or the speaker button turns the sound on. Hold a video for 2x speed.
+- Continue the last deck from the Swipe tab or the app icon's menu, and go straight to another deck when one is done.
+- The swipe tutorial has 3 steps instead of 4.
+
+### Review and Browse
+- Items can be kept from Review even when only one is left. Hold a photo or video to see it large.
+- "Restore these" takes a batch back right after moving it to the trash.
+- The Browse viewer swipes between items, closes when pulled down and has Delete and Keep buttons. Pinching the grid
+  changes its layout.
+
+### Other
+- App icon shortcuts for Continue swiping, Review and Trash. Tapping the current tab again scrolls to the top.
+- Plainer wording: "on the delete list" instead of "staged".
+- Fixed: short messages in Review, Trash and Moves disappeared before they could be read.
+
+## 1.0.0
 
 First release.
 

@@ -14,7 +14,7 @@ sealed interface TutorialStep {
         val directions: Set<SwipeDirection> get() = moves.mapTo(HashSet()) { it.first }
     }
 
-    /** Nothing is removed until Review; Undo brings the last card back. */
+    /** Only when no direction does anything: just the closing message, which is otherwise part of the last swipe step. */
     data object Finish : TutorialStep
 }
 
@@ -22,8 +22,9 @@ sealed interface TutorialStep {
 object SwipeTutorial {
 
     /**
-     * Left, then right (each only if it does something), then the assigned vertical directions as one step, then
-     * [TutorialStep.Finish]. Directions set to "Nothing" are left out, so there are one to four steps.
+     * Left, then right (each only if it does something), then the assigned vertical directions as one step. Directions
+     * set to "Nothing" are left out, so there are one to three steps. The last one also says that nothing is removed
+     * until Review and that Undo brings the last card back.
      */
     fun steps(actions: SwipeActionMap): List<TutorialStep> = buildList {
         listOf(SwipeDirection.LEFT, SwipeDirection.RIGHT).forEach { direction ->
@@ -31,14 +32,20 @@ object SwipeTutorial {
         }
         val vertical = listOf(SwipeDirection.UP, SwipeDirection.DOWN).mapNotNull { d -> actions.actionFor(d)?.let { d to it } }
         if (vertical.isNotEmpty()) add(TutorialStep.Swipe(vertical))
-        add(TutorialStep.Finish)
+        if (isEmpty()) add(TutorialStep.Finish)
     }
 
-    /** The step index after a practice swipe towards [swiped] on step [index]: the next one if it was asked for. */
+    /**
+     * The step index after a practice swipe towards [swiped] on step [index]: the next one if it was asked for. The last
+     * step stays, so its message can be read; only its button closes the tutorial.
+     */
     fun afterSwipe(steps: List<TutorialStep>, index: Int, swiped: SwipeDirection): Int {
-        val step = steps.getOrNull(index) as? TutorialStep.Swipe ?: return index
-        return if (swiped in step.directions) index + 1 else index
+        return if (asksFor(steps, index, swiped)) (index + 1).coerceAtMost(steps.lastIndex) else index
     }
+
+    /** Whether step [index] asks for a swipe towards [swiped]. */
+    fun asksFor(steps: List<TutorialStep>, index: Int, swiped: SwipeDirection): Boolean =
+        swiped in (steps.getOrNull(index) as? TutorialStep.Swipe)?.directions.orEmpty()
 
     /**
      * Whether the tutorial is drawn. [seen] is the stored "tutorial seen" flag (null until preferences are read, so it

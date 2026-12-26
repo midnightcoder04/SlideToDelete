@@ -1,12 +1,41 @@
 package app.slidetodelete.feature.swipe
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineScope
+import app.slidetodelete.ui.theme.SwipeKeepColor
+import app.slidetodelete.ui.theme.SwipeDeleteColor
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.composed
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Button
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.animation.core.AnimationVector1D
+import android.widget.Toast
+import androidx.compose.runtime.LaunchedEffect
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -76,18 +105,23 @@ import androidx.media3.common.MediaItem as PlayerMediaItem
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun LoopingVideo(uri: String, muted: Boolean, modifier: Modifier = Modifier, playing: Boolean = true) {
+fun LoopingVideo(uri: String, muted: Boolean, modifier: Modifier = Modifier, playing: Boolean = true, speed: Float = 1f) {
     val context = LocalContext.current
     val player = remember(uri) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(PlayerMediaItem.fromUri(uri))
             repeatMode = Player.REPEAT_MODE_ONE
-            volume = if (muted) 0f else 1f
-            // Only take audio focus when sound is on, so muted cards never interrupt music.
-            setAudioAttributes(AudioAttributes.DEFAULT, !muted)
             prepare()
         }
     }
+    // Applied separately so sound can go on or off without restarting the video.
+    DisposableEffect(player, muted) {
+        player.volume = if (muted) 0f else 1f
+        // Only take audio focus when sound is on, so muted cards never interrupt music.
+        player.setAudioAttributes(AudioAttributes.DEFAULT, !muted)
+        onDispose {}
+    }
+    LaunchedEffect(player, speed) { player.setPlaybackSpeed(speed) }
     DisposableEffect(player) { onDispose { player.release() } }
     LifecycleStartEffect(player, playing) {
         player.playWhenReady = playing
@@ -104,24 +138,57 @@ fun LoopingVideo(uri: String, muted: Boolean, modifier: Modifier = Modifier, pla
     )
 }
 
+/** What was decided about an item so far, as the viewer's Delete and Keep buttons show it. */
+data class ViewerMark(val onDeleteList: Boolean = false, val kept: Boolean = false, val isProtected: Boolean = false)
+
+/** The viewer's Delete and Keep buttons. Both callbacks also take the decision back when it was already made. */
+class ViewerDecisions(
+    val markOf: (MediaItem) -> ViewerMark,
+    /** Put the item on the delete list (nothing is deleted before Review), or take it off again. */
+    val onDelete: (MediaItem) -> Unit,
+    val onKeep: (MediaItem) -> Unit,
+)
+
 /**
- * Full-screen view of one item: pinch-zoom and pan for photos (double-tap toggles zoom), sound on for videos.
- * With [showDetails] an info button toggles a panel with the file's name, size, date, resolution and folder; with
- * [onTrim] videos get a trim button.
+ * Full-screen view of [items], opened on [startId]: swipe sideways for the previous or next one, drag down to close.
+ * Photos zoom with a pinch or a double tap; while zoomed, one finger moves the photo instead. Videos play with sound.
+ * An info button toggles a panel with the file's name, size, date, resolution and folder; with [onTrim] videos get a trim
+ * button, with [decisions] there are Delete and Keep buttons, which move on to the next item. [onShown] is told which
+ * item is showing, so a paged list can load more around it.
  *
  * The predictive back gesture shrinks and rounds the viewer as the user drags, then closes it; cancelling the
  * gesture springs it back. The handler is registered on the dialog's own back dispatcher (a Compose Dialog is a
  * ComponentDialog), after the dialog's default back callback, so it takes precedence.
  */
 @Composable
-fun FullScreenViewer(item: MediaItem, onDismiss: () -> Unit, showDetails: Boolean = false, onTrim: ((MediaItem) -> Unit)? = null) {
-    var detailsOpen by rememberSaveable(item.id) { mutableStateOf(showDetails) }
+fun FullScreenViewer(
+    items: List<MediaItem>,
+    startId: Long,
+    onDismiss: () -> Unit,
+    onTrim: ((MediaItem) -> Unit)? = null,
+    decisions: ViewerDecisions? = null,
+    onShown: (MediaItem) -> Unit = {},
+) {
+    val dismiss by rememberUpdatedState(onDismiss)
+    if (items.isEmpty()) {
+        // The last one left the list, e.g. a filter hides what was just decided.
+        LaunchedEffect(Unit) { dismiss() }
+        return
+    }
+    var detailsOpen by rememberSaveable { mutableStateOf(true) }
+    val latestItems by rememberUpdatedState(items)
+    val shown by rememberUpdatedState(onShown)
+    val pager = rememberPagerState(initialPage = items.indexOfFirst { it.id == startId }.coerceAtLeast(0)) { latestItems.size }
+    val item = items[pager.currentPage.coerceIn(items.indices)]
+    LaunchedEffect(item.id) { shown(item) }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+        val scope = rememberCoroutineScope()
         val backProgress = remember { Animatable(0f) }
-        val dismiss by rememberUpdatedState(onDismiss)
+        val pull = remember { Animatable(0f) }
         PredictiveBackHandler { events ->
             try {
                 events.collect { backProgress.snapTo(it.progress) }
@@ -135,20 +202,34 @@ fun FullScreenViewer(item: MediaItem, onDismiss: () -> Unit, showDetails: Boolea
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val p = backProgress.value
+                    val p = maxOf(backProgress.value, (pull.value / (size.height * PULL_FULL_FRACTION)).coerceIn(0f, 1f))
                     val s = 1f - BACK_SCALE * p
                     scaleX = s
                     scaleY = s
+                    translationY = pull.value
                     alpha = 1f - BACK_FADE * p
                     shape = RoundedCornerShape(BACK_CORNER * p)
                     clip = p > 0f
                 }
                 .background(Color.Black),
         ) {
-            when (item.type) {
-                MediaType.IMAGE -> ZoomableImage(item.uri, Modifier.fillMaxSize())
-                MediaType.VIDEO -> LoopingVideo(item.uri, muted = false, modifier = Modifier.fillMaxSize())
-                MediaType.AUDIO -> AudioViewer(item, Modifier.fillMaxSize().safeDrawingPadding())
+            HorizontalPager(
+                state = pager,
+                key = { latestItems.getOrNull(it)?.id ?: it },
+                modifier = Modifier.fillMaxSize().pullDownToClose(pull, onClose = { dismiss() }),
+            ) { page ->
+                val pageItem = items.getOrNull(page) ?: return@HorizontalPager
+                val current = page == pager.settledPage
+                when (pageItem.type) {
+                    MediaType.IMAGE -> ZoomableImage(pageItem.uri, active = current, modifier = Modifier.fillMaxSize())
+                    // Only the page that is showing has a player.
+                    MediaType.VIDEO -> if (current) {
+                        LoopingVideo(pageItem.uri, muted = false, modifier = Modifier.fillMaxSize())
+                    } else {
+                        AsyncImage(model = pageItem.uri, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                    }
+                    MediaType.AUDIO -> AudioViewer(pageItem, Modifier.fillMaxSize().safeDrawingPadding())
+                }
             }
             Row(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(12.dp)) {
                 if (onTrim != null && item.type == MediaType.VIDEO) {
@@ -157,19 +238,128 @@ fun FullScreenViewer(item: MediaItem, onDismiss: () -> Unit, showDetails: Boolea
                     }
                     Spacer(Modifier.width(8.dp))
                 }
-                if (showDetails) {
-                    FilledTonalIconButton(onClick = { detailsOpen = !detailsOpen }) {
-                        Icon(painterResource(R.drawable.ic_info), contentDescription = stringResource(R.string.viewer_details))
-                    }
-                    Spacer(Modifier.width(8.dp))
+                FilledTonalIconButton(onClick = { detailsOpen = !detailsOpen }) {
+                    Icon(painterResource(R.drawable.ic_info), contentDescription = stringResource(R.string.viewer_details))
                 }
+                Spacer(Modifier.width(8.dp))
                 FilledTonalIconButton(onClick = onDismiss) {
                     Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.action_close))
                 }
             }
-            if (showDetails && detailsOpen) {
-                MediaDetails(item, Modifier.align(Alignment.BottomCenter))
+            if (detailsOpen || decisions != null) {
+                Column(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(Color.Black.copy(alpha = 0.7f))
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (detailsOpen) MediaDetails(item)
+                    if (decisions != null) {
+                        DecisionButtons(
+                            mark = decisions.markOf(item),
+                            enabled = !pager.isScrollInProgress,
+                            onDelete = { made -> decide(scope, pager, made) { decisions.onDelete(item) } },
+                            onKeep = { made -> decide(scope, pager, made) { decisions.onKeep(item) } },
+                        )
+                    }
+                }
             }
+        }
+    }
+}
+
+/**
+ * Runs [action]; when it makes a decision ([made]; false takes one back) the pager moves on first. In that order, because
+ * the decided item may leave the list, and the pager keeps its place by the item it is showing.
+ */
+private fun decide(scope: CoroutineScope, pager: PagerState, made: Boolean, action: () -> Unit) {
+    if (!made || !pager.canScrollForward) {
+        action()
+        return
+    }
+    scope.launch {
+        try {
+            pager.animateScrollToPage(pager.currentPage + 1)
+        } finally {
+            action()
+        }
+    }
+}
+
+/** Delete and Keep; the one that applies now is filled and says so. The callbacks get false when tapping takes it back. */
+@Composable
+private fun DecisionButtons(mark: ViewerMark, enabled: Boolean, onDelete: (Boolean) -> Unit, onKeep: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        DecisionButton(
+            label = stringResource(if (mark.onDeleteList) R.string.viewer_on_delete_list else R.string.swipe_action_delete),
+            icon = if (mark.isProtected) R.drawable.ic_shield else R.drawable.ic_delete,
+            color = SwipeDeleteColor,
+            on = mark.onDeleteList,
+            enabled = enabled,
+            onClick = {
+                if (mark.isProtected && !mark.onDeleteList) {
+                    Toast.makeText(context, R.string.protected_item_message, Toast.LENGTH_LONG).show()
+                } else {
+                    onDelete(!mark.onDeleteList)
+                }
+            },
+            modifier = Modifier.weight(1f),
+        )
+        DecisionButton(
+            label = stringResource(if (mark.kept) R.string.review_kept_badge else R.string.swipe_action_keep),
+            icon = R.drawable.ic_check,
+            color = SwipeKeepColor,
+            on = mark.kept,
+            enabled = enabled,
+            onClick = { onKeep(!mark.kept) },
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun DecisionButton(label: String, icon: Int, color: Color, on: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val container = if (on) color else Color.White.copy(alpha = 0.16f)
+    val haptics = LocalHapticFeedback.current
+    Button(
+        // Ignored rather than greyed out while the pager moves, which would flicker.
+        onClick = {
+            if (enabled) {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                onClick()
+            }
+        },
+        colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = Color.White),
+        modifier = modifier.semantics { selected = on },
+    ) {
+        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, textAlign = TextAlign.Center)
+    }
+}
+
+/** Dragging down moves [pull]; far or fast enough closes, otherwise it springs back. Leaves sideways drags to the pager. */
+private fun Modifier.pullDownToClose(pull: Animatable<Float, AnimationVector1D>, onClose: () -> Unit): Modifier = composed {
+    val scope = rememberCoroutineScope()
+    val close by rememberUpdatedState(onClose)
+    pointerInput(pull) {
+        val tracker = VelocityTracker()
+        detectVerticalDragGestures(
+            onDragStart = { tracker.resetTracking() },
+            onDragEnd = {
+                val closes = pull.value > PULL_CLOSE.toPx() || (pull.value > 0f && tracker.calculateVelocity().y > PULL_FLING.toPx())
+                if (closes) close() else scope.launch { pull.animateTo(0f) }
+            },
+            onDragCancel = { scope.launch { pull.animateTo(0f) } },
+        ) { change, amount ->
+            change.consume()
+            // The dragged content moves too, so measure in the window, not in the moving box.
+            tracker.addPosition(change.uptimeMillis, Offset(0f, pull.value + amount))
+            scope.launch { pull.snapTo((pull.value + amount).coerceAtLeast(0f)) }
         }
     }
 }
@@ -186,13 +376,7 @@ private fun MediaDetails(item: MediaItem, modifier: Modifier = Modifier) {
         item.durationMillis?.let { add(DurationFormat.format(it)) }
         item.mimeType?.let { add(it) }
     }
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(Color.Black.copy(alpha = 0.7f))
-            .safeDrawingPadding()
-            .padding(16.dp),
-    ) {
+    Column(modifier.fillMaxWidth()) {
         Text(item.displayName, color = Color.White, style = MaterialTheme.typography.titleMedium)
         Text(lines.joinToString(" · "), color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
         val folder = item.relativePath ?: item.bucketName
@@ -226,10 +410,20 @@ private fun AudioViewer(item: MediaItem, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * A photo that zooms with two fingers or a double tap. One finger moves it only while it is zoomed in; otherwise the drag
+ * is left to the viewer (next photo, or pull down to close). Goes back to its normal size when no longer [active].
+ */
 @Composable
-private fun ZoomableImage(uri: String, modifier: Modifier = Modifier) {
+private fun ZoomableImage(uri: String, active: Boolean, modifier: Modifier = Modifier) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(active) {
+        if (!active) {
+            scale = 1f
+            offset = Offset.Zero
+        }
+    }
     AsyncImage(
         model = uri,
         contentDescription = null,
@@ -248,19 +442,26 @@ private fun ZoomableImage(uri: String, modifier: Modifier = Modifier) {
                 )
             }
             .pointerInput(Unit) {
-                detectTransformGestures { _, pan, zoom, _ ->
-                    scale = (scale * zoom).coerceIn(1f, MAX_SCALE)
-                    // Keep the image edge within the screen at the current zoom.
-                    val maxX = size.width * (scale - 1f) / 2f
-                    val maxY = size.height * (scale - 1f) / 2f
-                    offset = if (scale == 1f) {
-                        Offset.Zero
-                    } else {
-                        Offset(
-                            (offset.x + pan.x * scale).coerceIn(-maxX, maxX),
-                            (offset.y + pan.y * scale).coerceIn(-maxY, maxY),
-                        )
-                    }
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var dragged = Offset.Zero
+                    var moving = false
+                    do {
+                        val event = awaitPointerEvent()
+                        val fingers = event.changes.count { it.pressed }
+                        if (fingers < 2 && scale <= 1f) continue
+                        val pan = event.calculatePan()
+                        dragged += pan
+                        // A still finger may be a tap: take the gesture over only once it moves, or a second finger joins.
+                        if (fingers > 1 || dragged.getDistance() > viewConfiguration.touchSlop) moving = true
+                        if (!moving) continue
+                        scale = (scale * event.calculateZoom()).coerceIn(1f, MAX_SCALE)
+                        // Keep the image edge within the screen at the current zoom.
+                        val maxX = size.width * (scale - 1f) / 2f
+                        val maxY = size.height * (scale - 1f) / 2f
+                        offset = Offset((offset.x + pan.x).coerceIn(-maxX, maxX), (offset.y + pan.y).coerceIn(-maxY, maxY))
+                        event.changes.forEach { it.consume() }
+                    } while (event.changes.any { it.pressed })
                 }
             }
             .graphicsLayer {
@@ -275,5 +476,8 @@ private fun ZoomableImage(uri: String, modifier: Modifier = Modifier) {
 private const val MAX_SCALE = 6f
 private const val BACK_SCALE = 0.12f
 private const val BACK_FADE = 0.25f
+private const val PULL_FULL_FRACTION = 0.5f
+private val PULL_CLOSE = 96.dp
+private val PULL_FLING = 900.dp
 private val BACK_CORNER = 32.dp
 private const val DOUBLE_TAP_SCALE = 2.5f

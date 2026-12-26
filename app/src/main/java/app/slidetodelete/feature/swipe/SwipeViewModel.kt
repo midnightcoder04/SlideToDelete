@@ -1,5 +1,8 @@
 package app.slidetodelete.feature.swipe
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import app.slidetodelete.data.swipe.SwipeDirection
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -80,7 +83,16 @@ sealed interface SwipeMessage {
 }
 
 /** Where the user is going once the queued favourites and moves are applied. */
-enum class LeaveTarget { BACK, REVIEW }
+sealed interface LeaveTarget {
+    data object BACK : LeaveTarget
+    data object REVIEW : LeaveTarget
+
+    /** Another deck, in place of this one. */
+    data class Deck(val id: DeckId) : LeaveTarget
+}
+
+/** A card brought back by undo, and the side it left by (null when no direction does that any more). */
+data class ReturningCard(val mediaId: Long, val direction: SwipeDirection?)
 
 /** Leaving the swipe screen: applying the queues, reporting what was not done, then going. */
 sealed interface LeaveState {
@@ -110,7 +122,14 @@ class SwipeViewModel @Inject constructor(
     private val compression: CompressionRepository,
     favorites: FavoriteRequester,
     albumMoves: AlbumMoveEngine,
+    private val videoSound: VideoSound,
+    deckList: DeckList,
 ) : ViewModel() {
+
+    /** Whether videos play with sound; muted until the user turns it on. */
+    val soundOn: StateFlow<Boolean> = videoSound.on
+
+    fun setSoundOn(on: Boolean) = videoSound.set(on)
 
     /** What each direction does (Settings > Swipe actions). */
     val actions: StateFlow<SwipeActionMap> = preferences.swipeActions
@@ -212,6 +231,25 @@ class SwipeViewModel @Inject constructor(
         )
     }
 
+    /** What to offer once this deck has no cards left. */
+    val nextDeck: StateFlow<DeckEntry?> = uiState
+        .map { deckId != null && !it.loading && !it.invalidDeck && it.cards.isEmpty() }
+        .distinctUntilChanged()
+        .flatMapLatest { finished -> if (finished && deckId != null) deckList.state.map { NextDeck.pick(deckId, it) } else flowOf(null) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _returning = MutableStateFlow<ReturningCard?>(null)
+
+    /** Set by an undo until its card has started to slide back in. */
+    val returning: StateFlow<ReturningCard?> = _returning
+
+    fun onReturnShown() {
+        _returning.value = null
+    }
+
+    /** Whether this deck was already saved as the one to continue. */
+    private var savedAsLast = false
+
     init {
         if (deckId != null) {
             viewModelScope.launch {
@@ -237,6 +275,11 @@ class SwipeViewModel @Inject constructor(
         if (decision == SwipeDecision.MOVE && target == null) return
         if (item.id in hidden.value) return
         hidden.update { it + item.id }
+        _returning.value = null
+        if (!savedAsLast) {
+            savedAsLast = true
+            viewModelScope.launch { preferences.setLastDeckKey(deckKey) }
+        }
         viewModelScope.launch {
             writes.withLock {
                 val recorded = repository.record(deckKey, item.id, decision, target.takeIf { decision == SwipeDecision.MOVE })
@@ -265,6 +308,7 @@ class SwipeViewModel @Inject constructor(
         viewModelScope.launch {
             writes.withLock {
                 val undone = repository.undo(deckKey) ?: return@withLock
+                _returning.value = ReturningCard(undone.mediaId, actions.value.directionOf(undone.decision))
                 hidden.update { it - undone.mediaId }
                 if (undone.effectKept) _messages.send(SwipeMessage.ShrinkAlreadyStarted)
             }
