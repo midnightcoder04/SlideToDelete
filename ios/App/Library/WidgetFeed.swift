@@ -9,6 +9,8 @@ final class WidgetFeed {
     private let swipes: SwipeStore
     private let stats: StatsStore
     private var pending: Task<Void, Never>?
+    /// While a deck is open: making pictures and redrawing widgets would cost the swiping frames.
+    var isPaused = false { didSet { if isPaused { pending?.cancel() } else if oldValue { changed() } } }
 
     init(swipes: SwipeStore, stats: StatsStore) {
         self.swipes = swipes
@@ -18,6 +20,7 @@ final class WidgetFeed {
     /// Several changes in a row become one update.
     func changed() {
         pending?.cancel()
+        guard !isPaused else { return }
         pending = Task {
             try? await Task.sleep(for: .seconds(2))
             if !Task.isCancelled { await update() }

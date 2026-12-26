@@ -30,9 +30,9 @@ final class AppModel {
     var isDeckOpen = false {
         didSet {
             guard isDeckOpen != oldValue else { return }
+            widgets.isPaused = isDeckOpen
             if isDeckOpen { [shelfTask, smartTask].forEach { $0?.cancel() } } else {
                 observeLists()
-                widgets.changed()
                 // Not while swiping, so undo can still take it back.
                 Task { await shrinker.takeSwiped(preferences.shrinkSettings) }
             }
@@ -123,7 +123,7 @@ final class AppModel {
     private func didSync() {
         hasSynced = true
         libraryVersion += 1
-        if !isDeckOpen { widgets.changed() }
+        widgets.changed()
         if analyzer == nil { analyzer = LibraryAnalyzer(store: smartStore) { [weak self] in await self?.didReport($0) } }
         Task(priority: .utility) { [analyzer] in await analyzer?.run() }
     }
