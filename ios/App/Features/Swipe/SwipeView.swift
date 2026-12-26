@@ -36,10 +36,17 @@ struct SwipeView: View {
         .sensoryFeedback(.impact(weight: .medium), trigger: model.deleteCount)
         .sensoryFeedback(.impact(weight: .light), trigger: model.otherCount)
         .sensoryFeedback(.impact(flexibility: .soft), trigger: model.undoCount)
+        .onAppear { app.isDeckOpen = true }
         .task { await model.open() }
+        #if DEBUG
+        .task { await FrameProbe.shared.swipeByItself(model) }
+        #endif
         .task(id: model.top?.id) { await model.video.show(model.top?.item, soundOn: preferences.videoSoundOn) }
         .onChange(of: app.libraryVersion) { Task { await model.libraryChanged() } }
-        .onDisappear { model.close() }
+        .onDisappear {
+            app.isDeckOpen = false
+            model.close()
+        }
         .sheet(isPresented: $reviewing, onDismiss: { Task { await model.reloadAfterReview() } }) { ReviewView() }
         .sheet(isPresented: $model.isPickingAlbum) { AlbumPicker() }
         .sheet(item: $model.sharing) { ShareSheet(item: $0) }
@@ -108,7 +115,8 @@ struct SwipeView: View {
                 if preferences.showsButtons {
                     ForEach(model.actions.assigned, id: \.direction) { entry in
                         Button { model.swipe(entry.direction, in: size) } label: {
-                            Label { Text(entry.action.title) } icon: { Image(systemName: entry.action.symbol).foregroundStyle(.white) }
+                            Label { Text(entry.action.title) } icon: { Image(systemName: entry.action.symbol).foregroundStyle(.white)
+                                .symbolEffect(.bounce.up, value: model.lastAction == entry.action ? model.actionCount : 0) }
                         }
                         .buttonStyle(.glassProminent)
                         .tint(entry.action.color)

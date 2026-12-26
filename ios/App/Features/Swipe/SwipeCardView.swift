@@ -29,7 +29,7 @@ struct SwipeCardView: View {
             .frame(width: size.width, height: size.height)
             .clipShape(.rect(cornerRadius: isFull ? 0 : 30, style: .continuous))
             .contentShape(.rect)
-            .modifier(CardMotion(card: card, width: size.width, reduceMotion: reduceMotion))
+            .modifier(CardMotion(card: card, model: model, isTop: isTop, size: size, reduceMotion: reduceMotion))
             .gesture(drag, isEnabled: isTop)
             .gesture(MultiTap(taps: isFull ? 2 : 1, isEnabled: isTop) { tapped() })
             .gesture(MultiTap(fingers: 2, isEnabled: isTop && isFull) { model.undo(in: size) })
@@ -77,6 +77,7 @@ struct SwipeCardView: View {
                     card.pan = CGSize(width: start.width + value.translation.width, height: start.height + value.translation.height)
                     return
                 }
+                if !card.isHeld { withAnimation(.spring(response: 0.28, dampingFraction: 0.6)) { card.isHeld = true } }
                 card.offset = value.translation
                 let now = SwipeThreshold.indicator(offset: value.translation, card: size, active: model.actions.activeDirections)
                 let next = now.progress >= 1 ? now.direction : nil
@@ -122,15 +123,27 @@ struct SwipeCardView: View {
     }
 }
 
-/// Reads the drag offset on its own, so the card's contents are not evaluated again for every frame.
+/// Reads the drag offset on its own, so the card's contents are not evaluated again for every frame. The card below
+/// waits a little smaller and grows as the top one moves away, then pops into place.
 private struct CardMotion: ViewModifier {
     let card: CardState
-    let width: CGFloat
+    let model: SwipeModel
+    let isTop: Bool
+    let size: CGSize
     let reduceMotion: Bool
+
+    private var scale: CGFloat {
+        if reduceMotion || card.isLeaving { return 1 }
+        if isTop { return card.isHeld ? 1.025 : 1 }
+        guard let top = model.top else { return 1 }
+        let travelled = hypot(top.offset.width / max(1, size.width), top.offset.height / max(1, size.height))
+        return 0.92 + 0.05 * min(1, travelled * 2)
+    }
 
     func body(content: Content) -> some View {
         content
-            .rotationEffect(.degrees(reduceMotion ? 0 : Double(card.offset.width / max(1, width)) * 9), anchor: .bottom)
+            .scaleEffect(scale)
+            .rotationEffect(.degrees(reduceMotion ? 0 : Double(card.offset.width / max(1, size.width)) * 11), anchor: .bottom)
             .offset(card.offset)
             .opacity(reduceMotion && card.isLeaving ? 0 : 1)
     }
@@ -216,14 +229,10 @@ private struct CardPicture: View {
             let side = max(size.width, size.height) * scale
             for await result in ImageLoader.images(assetID: item.assetID, pixels: CGSize(width: side, height: side), fill: false, allowDownload: downloading) {
                 image = result.image
+                onlyInCloud = result.isOnlyInCloud
                 if backdrop == nil { backdrop = await Self.makeBackdrop(result.image) }
             }
-            if downloading {
-                downloading = false
-                onlyInCloud = false
-            } else if item.type == .image {
-                onlyInCloud = await ImageLoader.isOnlyInCloud(item.assetID)
-            }
+            downloading = false
         }
     }
 

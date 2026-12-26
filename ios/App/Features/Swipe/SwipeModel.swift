@@ -9,6 +9,8 @@ final class CardState: Identifiable {
     var zoom: CGFloat = 1
     var pan: CGSize = .zero
     var isLeaving = false
+    /// Under the finger: slightly lifted off the pile.
+    var isHeld = false
 
     var id: Int64 { item.id }
 
@@ -32,6 +34,9 @@ final class SwipeModel {
     private(set) var deleteCount = 0
     private(set) var otherCount = 0
     private(set) var undoCount = 0
+    /// The action last carried out and a count, so its button can hop.
+    private(set) var lastAction: SwipeAction?
+    private(set) var actionCount = 0
 
     var isFullScreen = false
     var showsUndoHint = false
@@ -56,8 +61,9 @@ final class SwipeModel {
     var preferences: Preferences { app.preferences }
     var actions: SwipeActionMap { app.preferences.actions }
     var top: CardState? { cards.first }
-    /// Leaving cards stay on top until they are off the screen.
-    var pile: [CardState] { leaving + cards.prefix(Self.visible) }
+    /// Leaving cards stay on top until they are off the screen. A new card is only added at the bottom once they are
+    /// gone, because building one during the swipe costs a frame.
+    var pile: [CardState] { leaving + cards.prefix(max(2, Self.visible - leaving.count)) }
     var tutorialSteps: [TutorialStep] { SwipeTutorial.steps(for: actions) }
     var showsTutorial: Bool { !preferences.tutorialSeen && top != nil }
 
@@ -124,7 +130,9 @@ final class SwipeModel {
             isPickingAlbum = true
             return
         }
-        cards.removeFirst()
+        lastAction = action
+        actionCount += 1
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.58)) { _ = cards.removeFirst() }
         send(card, towards: direction, velocity: velocity, in: size)
         if decision == .delete { deleteCount += 1 } else { otherCount += 1 }
         if preferences.soundsOn { sounds.play(decision == .delete ? .delete : .keep) }
@@ -136,7 +144,10 @@ final class SwipeModel {
 
     func springBack() {
         guard let card = top else { return }
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.72)) { card.offset = .zero }
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.52)) {
+            card.offset = .zero
+            card.isHeld = false
+        }
     }
 
     private func send(_ card: CardState, towards direction: SwipeDirection, velocity: CGSize, in size: CGSize) {
@@ -226,7 +237,7 @@ final class SwipeModel {
             undoCount += 1
             // One frame at the start position first, so there is something to animate from.
             try? await Task.sleep(for: .milliseconds(16))
-            withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) { card.offset = .zero }
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.62)) { card.offset = .zero }
             try await refreshCounts()
         }
     }
@@ -252,7 +263,7 @@ final class SwipeModel {
     func libraryChanged() async {
         guard phase != .loading else { return }
         await tail?.value
-        let present = PhotoLibrary.existing(cards.map(\.item.assetID))
+        let present = await PhotoLibrary.existing(cards.map(\.item.assetID))
         if cards.contains(where: { !present.contains($0.item.assetID) }) { cards.removeAll { !present.contains($0.item.assetID) } }
         await topUp()
         if !cards.isEmpty { phase = .swiping }

@@ -13,6 +13,9 @@ final class AppModel {
     private(set) var summary = LibrarySummary()
     private(set) var staged = StagedTotal()
     private(set) var overviews: [SwipeStore.DeckOverview] = []
+    /// While a deck covers the Swipe tab, its tiles wait: redrawing them would cost the swiping frames.
+    var isDeckOpen = false { didSet { if !isDeckOpen, let waiting { overviews = waiting; self.waiting = nil } } }
+    @ObservationIgnored private var waiting: [SwipeStore.DeckOverview]?
     /// Goes up after every sync, so open screens can drop items that are gone.
     private(set) var libraryVersion = 0
     private(set) var hasSynced = false
@@ -77,7 +80,7 @@ final class AppModel {
             do { for try await value in swipes.stagedTotals() { staged = value } } catch { print("Totals stopped: \(error)") }
         }
         Task {
-            do { for try await value in swipes.overviews(of: DeckID.builtIns) { overviews = value } } catch { print("Decks stopped: \(error)") }
+            do { for try await value in swipes.overviews(of: DeckID.builtIns) { if isDeckOpen { waiting = value } else { overviews = value } } } catch { print("Decks stopped: \(error)") }
         }
     }
 }

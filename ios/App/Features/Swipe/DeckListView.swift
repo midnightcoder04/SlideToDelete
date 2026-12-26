@@ -25,6 +25,9 @@ struct DeckListView: View {
             .navigationTitle("Swipe")
             .overlay { if model.overviews.isEmpty { ProgressView() } }
         }
+        #if DEBUG
+        .task { if FrameProbe.isAsked { open = OpenDeck(id: .all) } }
+        #endif
         .fullScreenCover(item: $open) { deck in
             SwipeView(deck: deck.id, app: model)
                 .navigationTransition(.zoom(sourceID: deck.id, in: zoom))

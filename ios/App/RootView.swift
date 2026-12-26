@@ -39,6 +39,9 @@ struct MainTabs: View {
             .accessibilityIdentifier("reviewPill")
         }
         .sheet(isPresented: $reviewing) { ReviewView() }
+        #if DEBUG
+        .onAppear { if FrameProbe.isAsked { tab = .swipe } }
+        #endif
     }
 }
 

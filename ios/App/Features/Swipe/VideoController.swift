@@ -85,7 +85,7 @@ final class VideoController {
 
     private struct Box: @unchecked Sendable { let value: AVPlayerItem }
 
-    private nonisolated static func playerItem(_ assetID: String, allowDownload: Bool) async -> Box? {
+    @concurrent private nonisolated static func playerItem(_ assetID: String, allowDownload: Bool) async -> Box? {
         guard let asset = PhotoLibrary.asset(assetID) else { return nil }
         let options = PHVideoRequestOptions()
         options.isNetworkAccessAllowed = allowDownload

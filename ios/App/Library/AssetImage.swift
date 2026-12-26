@@ -6,49 +6,57 @@ import SwiftUI
 nonisolated enum ImageLoader {
     struct Result: Sendable {
         let image: UIImage
-        let isFinal: Bool
+        /// The sharp version is not on this device; this is the best local one.
+        let isOnlyInCloud: Bool
     }
 
     static let manager = PHCachingImageManager()
+    /// Looking an asset up reads the photo database, which must never happen on the main thread.
+    private static let queue = DispatchQueue(label: "images", qos: .userInitiated, attributes: .concurrent)
 
-    /// A quick preview first, then the sharp version. Only what is on the device unless `allowDownload`.
-    static func images(assetID: String, pixels: CGSize, fill: Bool, allowDownload: Bool) -> AsyncStream<Result> {
-        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
-            guard let asset = PhotoLibrary.asset(assetID) else {
-                continuation.finish()
-                return
-            }
-            let options = PHImageRequestOptions()
-            options.deliveryMode = .opportunistic
-            options.resizeMode = .fast
-            options.isNetworkAccessAllowed = allowDownload
-            let request = manager.requestImage(for: asset, targetSize: pixels, contentMode: fill ? .aspectFill : .aspectFit, options: options) { image, info in
-                let degraded = info?[PHImageResultIsDegradedKey] as? Bool ?? false
-                if let image { continuation.yield(Result(image: image, isFinal: !degraded)) }
-                if !degraded { continuation.finish() }
-            }
-            continuation.onTermination = { _ in manager.cancelImageRequest(request) }
+    private final class Request: @unchecked Sendable {
+        private let lock = NSLock()
+        private var id: PHImageRequestID?
+        private var cancelled = false
+
+        var isCancelled: Bool { lock.withLock { cancelled } }
+
+        func started(_ new: PHImageRequestID) {
+            let stop = lock.withLock { id = new; return cancelled }
+            if stop { manager.cancelImageRequest(new) }
+        }
+
+        func cancel() {
+            let running = lock.withLock { cancelled = true; return id }
+            if let running { manager.cancelImageRequest(running) }
         }
     }
 
-    /// True when the original is only in iCloud. Asks for the data without allowing a download.
-    static func isOnlyInCloud(_ assetID: String) async -> Bool {
-        guard let asset = PhotoLibrary.asset(assetID) else { return false }
-        return await withCheckedContinuation { continuation in
-            if asset.mediaType == .video {
-                let options = PHVideoRequestOptions()
-                options.isNetworkAccessAllowed = false
-                options.deliveryMode = .highQualityFormat
-                manager.requestAVAsset(forVideo: asset, options: options) { found, _, info in
-                    continuation.resume(returning: found == nil && info?[PHImageResultIsInCloudKey] as? Bool == true)
+    /// A quick preview first, then the sharp version, both ready to draw. Only what is on the device unless `allowDownload`.
+    static func images(assetID: String, pixels: CGSize, fill: Bool, allowDownload: Bool) -> AsyncStream<Result> {
+        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            let request = Request()
+            continuation.onTermination = { _ in request.cancel() }
+            queue.async {
+                guard !request.isCancelled, let asset = PhotoLibrary.asset(assetID) else {
+                    continuation.finish()
+                    return
                 }
-            } else {
                 let options = PHImageRequestOptions()
-                options.isNetworkAccessAllowed = false
-                options.deliveryMode = .highQualityFormat
-                manager.requestImageDataAndOrientation(for: asset, options: options) { data, _, _, info in
-                    continuation.resume(returning: data == nil && info?[PHImageResultIsInCloudKey] as? Bool == true)
-                }
+                options.deliveryMode = .opportunistic
+                options.resizeMode = .fast
+                options.isNetworkAccessAllowed = allowDownload
+                request.started(manager.requestImage(for: asset, targetSize: pixels, contentMode: fill ? .aspectFill : .aspectFit, options: options) { image, info in
+                    let degraded = info?[PHImageResultIsDegradedKey] as? Bool ?? false
+                    let inCloud = info?[PHImageResultIsInCloudKey] as? Bool ?? false
+                    // Unpacked here, so the main thread does not have to on first draw.
+                    queue.async {
+                        if let image, !request.isCancelled {
+                            continuation.yield(Result(image: image.preparingForDisplay() ?? image, isOnlyInCloud: !degraded && inCloud))
+                        }
+                        if !degraded { continuation.finish() }
+                    }
+                })
             }
         }
     }

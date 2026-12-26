@@ -10,7 +10,7 @@ nonisolated enum PhotoLibrary {
 
     static var access: PHAuthorizationStatus { PHPhotoLibrary.authorizationStatus(for: .readWrite) }
 
-    static func requestAccess() async -> PHAuthorizationStatus {
+    @concurrent static func requestAccess() async -> PHAuthorizationStatus {
         await PHPhotoLibrary.requestAuthorization(for: .readWrite)
     }
 
@@ -20,7 +20,7 @@ nonisolated enum PhotoLibrary {
 
     /// Asks iOS to move the assets to Recently Deleted. iOS shows its own confirmation, once for the whole batch.
     /// The outcome is judged by looking again afterwards, not by the reply alone.
-    static func delete(_ ids: [String]) async throws -> DeleteOutcome {
+    @concurrent static func delete(_ ids: [String]) async throws -> DeleteOutcome {
         do {
             try await PHPhotoLibrary.shared().performChanges {
                 PHAssetChangeRequest.deleteAssets(PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil))
@@ -28,24 +28,24 @@ nonisolated enum PhotoLibrary {
         } catch let error as PHPhotosError where error.code == .userCancelled {
             return .cancelled
         }
-        let left = existing(ids)
+        let left = await existing(ids)
         return .deleted(ids.filter { !left.contains($0) })
     }
 
-    static func existing(_ ids: [String]) -> Set<String> {
+    @concurrent static func existing(_ ids: [String]) async -> Set<String> {
         var found = Set<String>()
         PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil).enumerateObjects { asset, _, _ in found.insert(asset.localIdentifier) }
         return found
     }
 
-    static func setFavorite(_ on: Bool, assetID: String) async throws {
+    @concurrent static func setFavorite(_ on: Bool, assetID: String) async throws {
         try await PHPhotoLibrary.shared().performChanges {
             guard let asset = asset(assetID) else { return }
             PHAssetChangeRequest(for: asset).isFavorite = on
         }
     }
 
-    static func setMembership(_ inAlbum: Bool, assetID: String, albumID: String) async throws {
+    @concurrent static func setMembership(_ inAlbum: Bool, assetID: String, albumID: String) async throws {
         try await PHPhotoLibrary.shared().performChanges {
             guard let album = PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [albumID], options: nil).firstObject,
                   let request = PHAssetCollectionChangeRequest(for: album) else { return }
@@ -55,7 +55,7 @@ nonisolated enum PhotoLibrary {
     }
 
     /// Creates an album and returns its identifier.
-    static func createAlbum(named title: String) async throws -> String {
+    @concurrent static func createAlbum(named title: String) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
             nonisolated(unsafe) var id = ""
             PHPhotoLibrary.shared().performChanges {
@@ -78,7 +78,7 @@ nonisolated enum PhotoLibrary {
 
     /// Writes the file people would expect to share (the edited version if there is one) to a temporary folder.
     /// Downloads it from iCloud if needed: only call this for something the user asked for.
-    static func exportForSharing(_ id: String) async throws -> URL {
+    @concurrent static func exportForSharing(_ id: String) async throws -> URL {
         guard let asset = asset(id) else { throw CocoaError(.fileNoSuchFile) }
         let resources = PHAssetResource.assetResources(for: asset)
         let wanted: [PHAssetResourceType] = asset.mediaType == .video ? [.fullSizeVideo, .video] : [.fullSizePhoto, .photo]
