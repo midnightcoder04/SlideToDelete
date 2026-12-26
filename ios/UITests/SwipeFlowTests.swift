@@ -2,7 +2,7 @@ import XCTest
 
 /// Runs on a simulator whose library holds a few test photos and videos. Deletes one of them for real.
 final class SwipeFlowTests: XCTestCase {
-    @MainActor private lazy var app: XCUIApplication = {
+    @MainActor lazy var app: XCUIApplication = {
         let app = XCUIApplication()
         app.launchArguments = ["-resetForTests"]
         return app
@@ -10,7 +10,7 @@ final class SwipeFlowTests: XCTestCase {
 
     override func setUp() { continueAfterFailure = false }
 
-    @MainActor private func openDeck(_ key: String, skipTutorial: Bool = true) {
+    @MainActor func openDeck(_ key: String, skipTutorial: Bool = true) {
         app.launchArguments += skipTutorial ? ["-swipe.tutorialSeen", "YES"] : []
         app.launch()
         app.buttons["Swipe"].firstMatch.tap()
@@ -21,18 +21,18 @@ final class SwipeFlowTests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 10))
     }
 
-    @MainActor private var card: XCUIElement { app.descendants(matching: .any)["topCard"].firstMatch }
+    @MainActor var card: XCUIElement { app.descendants(matching: .any)["topCard"].firstMatch }
 
-    @MainActor private var left: Int {
+    @MainActor var left: Int {
         Int(app.staticTexts["remaining"].label.filter(\.isNumber)) ?? -1
     }
 
-    @MainActor private func waitFor(_ expected: Int, line: UInt = #line) {
+    @MainActor func waitFor(_ expected: Int, line: UInt = #line) {
         let done = expectation(for: NSPredicate { _, _ in MainActor.assumeIsolated { self.left == expected } }, evaluatedWith: nil)
         XCTAssertEqual(XCTWaiter().wait(for: [done], timeout: 5), .completed, "\(left) left, expected \(expected)", line: line)
     }
 
-    @MainActor private func shot(_ name: String) {
+    @MainActor func shot(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways

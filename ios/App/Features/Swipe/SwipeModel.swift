@@ -23,6 +23,7 @@ final class SwipeModel {
     enum Phase { case loading, swiping, finished }
 
     let deck: DeckID
+    let title: String
     let video = VideoController()
     private(set) var phase = Phase.loading
     private(set) var cards: [CardState] = []
@@ -30,6 +31,11 @@ final class SwipeModel {
     private(set) var stats = DeckStats()
     private(set) var recap = SessionRecap()
     private(set) var canUndo = false
+    /// The deck was just finished by a swipe made here. Once per session: opening a finished deck, or swiping the last
+    /// card again after an undo, is no occasion.
+    private(set) var celebrates = false
+    @ObservationIgnored private var hasSwiped = false
+    @ObservationIgnored private var hasCelebrated = false
     /// Counts up per decision or undo; drive the taps you feel.
     private(set) var deleteCount = 0
     private(set) var otherCount = 0
@@ -67,8 +73,9 @@ final class SwipeModel {
     var tutorialSteps: [TutorialStep] { SwipeTutorial.steps(for: actions) }
     var showsTutorial: Bool { !preferences.tutorialSeen && top != nil }
 
-    init(deck: DeckID, app: AppModel) {
+    init(deck: DeckID, title: String, app: AppModel) {
         self.deck = deck
+        self.title = title
         self.app = app
     }
 
@@ -130,6 +137,7 @@ final class SwipeModel {
             isPickingAlbum = true
             return
         }
+        hasSwiped = true
         lastAction = action
         actionCount += 1
         withAnimation(.spring(response: 0.4, dampingFraction: 0.58)) { _ = cards.removeFirst() }
@@ -208,7 +216,11 @@ final class SwipeModel {
             if cards.isEmpty, phase == .swiping {
                 phase = .finished
                 isFullScreen = false
-                if preferences.soundsOn { sounds.play(.finish) }
+                if hasSwiped, !hasCelebrated {
+                    hasCelebrated = true
+                    celebrates = true
+                    if preferences.soundsOn { sounds.play(.finish) }
+                }
             }
         } catch { fail(error) }
     }
@@ -233,6 +245,7 @@ final class SwipeModel {
             card.offset = CGSize(width: from.width * size.width * 1.4, height: from.height * size.height * 1.2)
             cards.insert(card, at: 0)
             phase = .swiping
+            celebrates = false
             showsUndoHint = false
             undoCount += 1
             // One frame at the start position first, so there is something to animate from.
@@ -255,8 +268,28 @@ final class SwipeModel {
         await tail?.value
         do {
             seed = try await app.swipes.restartSession(for: deck).seed
-            await load()
+            await startOver()
         } catch { fail(error) }
+    }
+
+    /// Fills the round deck again. Does nothing when everything is sorted.
+    func anotherRound() async {
+        await tail?.value
+        do {
+            guard try await app.swipes.startRound(size: preferences.roundSize) > 0 else {
+                notice = String(localized: "Everything is sorted. There is nothing left for another round.")
+                return
+            }
+            seed = try await app.swipes.session(for: deck).seed
+            await startOver()
+        } catch { fail(error) }
+    }
+
+    private func startOver() async {
+        hasSwiped = false
+        hasCelebrated = false
+        celebrates = false
+        await load()
     }
 
     /// The library changed: drop cards whose item is gone or was decided elsewhere, and keep the order of the rest.

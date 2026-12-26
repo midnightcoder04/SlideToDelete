@@ -163,12 +163,6 @@ public struct LibraryStore: Sendable {
         }.removeDuplicates().values(in: database.writer)
     }
 
-    public func recordCleanup(itemCount: Int, bytes: Int64, at date: Date = .now) async throws {
-        try await database.writer.write { db in
-            try db.execute(sql: "INSERT INTO cleanup_event (at_millis, item_count, bytes) VALUES (?, ?, ?)", arguments: [date.millis, itemCount, bytes])
-        }
-    }
-
     public func setProtectFavorites(_ on: Bool) async throws {
         try await database.writer.write { db in
             try db.execute(sql: "INSERT OR REPLACE INTO setting (name, value) VALUES ('protect_favorites', ?)", arguments: [on ? 1 : 0])

@@ -11,7 +11,7 @@ struct SwipeView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.verticalSizeClass) private var height
 
-    init(deck: DeckID, app: AppModel) { _model = State(initialValue: SwipeModel(deck: deck, app: app)) }
+    init(deck: DeckID, title: String, app: AppModel) { _model = State(initialValue: SwipeModel(deck: deck, title: title, app: app)) }
 
     private var isFull: Bool { model.isFullScreen }
     /// A phone held sideways: the buttons go beside the card, where there is room.
@@ -79,7 +79,7 @@ struct SwipeView: View {
             Button("Close", systemImage: "xmark") { dismiss() }
                 .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
             VStack(alignment: .leading, spacing: 0) {
-                Text(model.deck.title).font(.headline).lineLimit(1)
+                Text(model.title).font(.headline).lineLimit(1)
                 if model.phase == .swiping {
                     Text("\(model.stats.remainingCount) left").font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
                         .contentTransition(.numericText(countsDown: true))
@@ -219,37 +219,5 @@ private struct TutorialPanel: View {
         .background(.regularMaterial, in: .rect(cornerRadius: 24))
         .padding(12)
         .animation(.smooth, value: index)
-    }
-}
-
-private struct FinishedView: View {
-    let model: SwipeModel
-    @Binding var reviewing: Bool
-    let close: () -> Void
-
-    private var skipped: Int { model.stats.undecidedCount }
-
-    var body: some View {
-        ContentUnavailableView {
-            Label(model.stats.itemCount == 0 ? "Nothing here" : "All sorted", systemImage: model.stats.itemCount == 0 ? "photo" : "checkmark.seal.fill")
-        } description: {
-            if model.stats.itemCount == 0 {
-                Text("This deck has no photos or videos.")
-            } else if model.recap.kept + model.recap.listed > 0 {
-                Text("You kept \(model.recap.kept) and put \(model.recap.listed) on the delete list (\(model.recap.listedBytes.sizeText)).")
-            } else {
-                Text("You have been through everything in this deck.")
-            }
-        } actions: {
-            if model.recap.listed > 0 {
-                Button("Open Review") { reviewing = true }.buttonStyle(.glassProminent).tint(.brandFill)
-            }
-            if skipped > 0 {
-                Button("Bring back \(skipped) skipped") { Task { await model.bringBackSkipped() } }.buttonStyle(.glass)
-            }
-            if model.canUndo { Button("Undo last swipe") { model.undo(in: CGSize(width: 400, height: 700)) }.buttonStyle(.glass) }
-            Button("Back to decks", action: close).buttonStyle(.glass)
-        }
-        .controlSize(.large)
     }
 }

@@ -20,6 +20,7 @@ public struct AppDatabase: Sendable {
     private static var migrator: DatabaseMigrator {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("v1") { db in
+            // No table is WITHOUT ROWID: SQLite does not report changes to those, so screens would never update.
             try db.execute(sql: """
                 CREATE TABLE media_item (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -50,7 +51,7 @@ public struct AppDatabase: Sendable {
                     album_id INTEGER NOT NULL REFERENCES album(id) ON DELETE CASCADE,
                     media_id INTEGER NOT NULL REFERENCES media_item(id) ON DELETE CASCADE,
                     PRIMARY KEY (album_id, media_id)
-                ) WITHOUT ROWID;
+                );
                 CREATE INDEX album_member_media ON album_member(media_id);
 
                 CREATE TABLE staged_deletion (media_id INTEGER PRIMARY KEY, staged_at_millis INTEGER NOT NULL, deck_key TEXT NOT NULL);
@@ -69,9 +70,9 @@ public struct AppDatabase: Sendable {
                 CREATE INDEX swipe_action_media ON swipe_action(media_id);
                 CREATE TABLE swipe_session (deck_key TEXT PRIMARY KEY, started_at_millis INTEGER NOT NULL, random_seed INTEGER NOT NULL);
 
-                CREATE TABLE id_set_member (set_key TEXT NOT NULL, media_id INTEGER NOT NULL, PRIMARY KEY (set_key, media_id)) WITHOUT ROWID;
+                CREATE TABLE id_set_member (set_key TEXT NOT NULL, media_id INTEGER NOT NULL, PRIMARY KEY (set_key, media_id));
                 CREATE TABLE protected_album (album_id INTEGER PRIMARY KEY REFERENCES album(id) ON DELETE CASCADE);
-                CREATE TABLE setting (name TEXT PRIMARY KEY, value) WITHOUT ROWID;
+                CREATE TABLE setting (name TEXT PRIMARY KEY, value);
                 CREATE TABLE cleanup_event (id INTEGER PRIMARY KEY AUTOINCREMENT, at_millis INTEGER NOT NULL, item_count INTEGER NOT NULL, bytes INTEGER NOT NULL);
                 """)
             // Whatever code writes here, SQLite itself refuses to list a protected item for deletion.

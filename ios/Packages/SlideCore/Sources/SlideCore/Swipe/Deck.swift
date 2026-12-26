@@ -4,7 +4,7 @@ public enum DeckOrder: String, Codable, Sendable { case newest, oldest, largest,
 
 /// Which items a deck contains. Every field is an independent restriction; nil and empty mean "no restriction".
 /// Lower bounds are inclusive, upper bounds exclusive.
-public struct MediaFilter: Equatable, Sendable {
+public struct MediaFilter: Hashable, Sendable {
     public var type: MediaType?
     public var screenshotsOnly = false
     public var albumID: Int64?
@@ -25,6 +25,12 @@ public enum DeckID: Hashable, Sendable {
     case all, screenshots, videos, largest, random
     case album(Int64)
     case month(year: Int, month: Int)
+    /// A few random items, picked by `SwipeStore.startRound`.
+    case round
+    /// Taken on today's day and month in an earlier year. Its session starts over each day.
+    case onThisDay
+
+    static let roundSetKey = "round"
 
     public static let builtIns: [DeckID] = [.all, .screenshots, .videos, .largest, .random]
 
@@ -36,12 +42,14 @@ public enum DeckID: Hashable, Sendable {
         case .largest: "largest"
         case .random: "random"
         case .album(let id): "album:\(id)"
+        case .round: "round"
+        case .onThisDay: "on_this_day"
         case .month(let year, let month): "month:" + pad(year, 4) + "-" + pad(month, 2)
         }
     }
 
     public init?(key: String) {
-        if let fixed = Self.builtIns.first(where: { $0.key == key }) {
+        if let fixed = (Self.builtIns + [.round, .onThisDay]).first(where: { $0.key == key }) {
             self = fixed
         } else if key.hasPrefix("album:"), let id = Int64(key.dropFirst(6)) {
             self = .album(id)
@@ -55,7 +63,7 @@ public enum DeckID: Hashable, Sendable {
         }
     }
 
-    public func definition(calendar: Calendar = .current) -> DeckDefinition {
+    public func definition(calendar: Calendar = .decks, today: Date = .now) -> DeckDefinition {
         var filter = MediaFilter()
         var order = DeckOrder.newest
         switch self {
@@ -69,6 +77,12 @@ public enum DeckID: Hashable, Sendable {
         case .largest: order = .largest
         case .random: order = .random
         case .album(let id): filter.albumID = id
+        case .round:
+            filter.setKey = Self.roundSetKey
+            order = .random
+        case .onThisDay:
+            filter.dateRanges = Self.earlierYears(of: today, calendar: calendar)
+            order = .oldest
         case .month(let year, let month):
             order = .oldest
             if let start = calendar.date(from: DateComponents(year: year, month: month, day: 1)),
@@ -77,6 +91,30 @@ public enum DeckID: Hashable, Sendable {
             }
         }
         return DeckDefinition(id: self, filter: filter, order: order)
+    }
+
+    /// The same day in every earlier year since 1970. 29 February only exists in leap years; in other years its items
+    /// join 28 February, so they are not left out for four years.
+    private static func earlierYears(of today: Date, calendar: Calendar) -> [Range<Int64>] {
+        let now = calendar.dateComponents([.year, .month, .day], from: today)
+        guard let year = now.year, let month = now.month, let day = now.day, year > 1970 else { return [] }
+        func isLeap(_ y: Int) -> Bool { y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) }
+        return (1970..<year).compactMap { earlier in
+            if month == 2, day == 29, !isLeap(earlier) { return nil }
+            let days = month == 2 && day == 28 && !isLeap(year) && isLeap(earlier) ? 2 : 1
+            guard let start = calendar.date(from: DateComponents(year: earlier, month: month, day: day)),
+                  let end = calendar.date(byAdding: .day, value: days, to: start) else { return nil }
+            return start.millis..<end.millis
+        }
+    }
+}
+
+extension Calendar {
+    /// Month decks are named by Gregorian year and month, whatever calendar the phone shows.
+    public static var decks: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        return calendar
     }
 }
 

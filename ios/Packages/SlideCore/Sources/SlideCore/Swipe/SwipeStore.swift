@@ -48,12 +48,31 @@ public struct SwipeStore: Sendable {
 
     // MARK: Decks
 
-    public func session(for deck: DeckID) async throws -> SwipeSession {
+    public func session(for deck: DeckID, now: Date = .now, calendar: Calendar = .decks) async throws -> SwipeSession {
         try await database.writer.write { db in
-            if let open = try SwipeSession.fetchOne(db, sql: "SELECT random_seed AS seed FROM swipe_session WHERE deck_key = ?", arguments: [deck.key]) {
-                return open
+            if let row = try Row.fetchOne(db, sql: "SELECT random_seed, started_at_millis FROM swipe_session WHERE deck_key = ?", arguments: [deck.key]) {
+                let started = Date(timeIntervalSince1970: Double(row["started_at_millis"] as Int64) / 1000)
+                if deck != .onThisDay || calendar.isDate(started, inSameDayAs: now) { return SwipeSession(seed: row["random_seed"]) }
+                try db.execute(sql: "DELETE FROM swipe_action WHERE deck_key = ?", arguments: [deck.key])
             }
-            return try Self.newSession(deck, db)
+            return try Self.newSession(deck, db, at: now)
+        }
+    }
+
+    /// Picks up to `size` random undecided items as the new contents of the round deck and starts its session over.
+    /// Decisions from earlier rounds stay. Returns how many items the round has; zero leaves the last round alone.
+    public func startRound(size: Int, seed: Int64 = .random(in: 0..<Int64(Int32.max))) async throws -> Int {
+        try await database.writer.write { db in
+            let (order, arguments) = DeckQueries.order(.random, seed: seed)
+            let ids = try Int64.fetchAll(
+                db, sql: "SELECT m.id FROM media_item m WHERE \(DeckQueries.undecided) ORDER BY \(order) LIMIT ?", arguments: arguments + [size]
+            )
+            guard !ids.isEmpty else { return 0 }
+            try db.execute(sql: "DELETE FROM id_set_member WHERE set_key = ?", arguments: [DeckID.roundSetKey])
+            for id in ids { try db.execute(sql: "INSERT INTO id_set_member (set_key, media_id) VALUES (?, ?)", arguments: [DeckID.roundSetKey, id]) }
+            try db.execute(sql: "DELETE FROM swipe_action WHERE deck_key = ?", arguments: [DeckID.round.key])
+            _ = try Self.newSession(.round, db)
+            return ids.count
         }
     }
 
@@ -66,11 +85,11 @@ public struct SwipeStore: Sendable {
         }
     }
 
-    private static func newSession(_ deck: DeckID, _ db: Database) throws -> SwipeSession {
+    private static func newSession(_ deck: DeckID, _ db: Database, at date: Date = .now) throws -> SwipeSession {
         let session = SwipeSession(seed: .random(in: 0..<Int64(Int32.max)))
         try db.execute(
             sql: "INSERT OR REPLACE INTO swipe_session (deck_key, started_at_millis, random_seed) VALUES (?, ?, ?)",
-            arguments: [deck.key, Date.now.millis, session.seed]
+            arguments: [deck.key, date.millis, session.seed]
         )
         return session
     }
@@ -83,25 +102,13 @@ public struct SwipeStore: Sendable {
         try await database.writer.read { try DeckQueries.stats(deck).fetchOne($0) ?? DeckStats() }
     }
 
-    public struct DeckOverview: Equatable, Sendable {
-        public let id: DeckID
-        public let stats: DeckStats
-        public let cover: MediaItem?
+    /// Every deck with its progress, updated as decisions are made.
+    public func shelves() -> AsyncValueObservation<DeckShelf> {
+        ValueObservation.tracking { try DeckShelf.fetch($0) }.removeDuplicates().values(in: database.writer)
     }
 
-    /// Progress and next card of each deck, updated as decisions are made.
-    public func overviews(of decks: [DeckID]) -> AsyncValueObservation<[DeckOverview]> {
-        ValueObservation.tracking { db in
-            try decks.map { id in
-                let deck = id.definition()
-                let seed = try Int64.fetchOne(db, sql: "SELECT random_seed FROM swipe_session WHERE deck_key = ?", arguments: [id.key]) ?? 0
-                return DeckOverview(
-                    id: id,
-                    stats: try DeckQueries.stats(deck).fetchOne(db) ?? DeckStats(),
-                    cover: try DeckQueries.queue(deck, seed: seed, limit: 1).fetchOne(db)
-                )
-            }
-        }.removeDuplicates().values(in: database.writer)
+    public func shelf(today: Date = .now) async throws -> DeckShelf {
+        try await database.writer.read { try DeckShelf.fetch($0, today: today) }
     }
 
     public func recap(_ deck: DeckID) async throws -> SessionRecap {

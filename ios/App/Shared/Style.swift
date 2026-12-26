@@ -117,8 +117,10 @@ extension DeckID {
         case .videos: "Videos"
         case .largest: "Largest first"
         case .random: "Random"
+        case .round: "Quick round"
+        case .onThisDay: "On this day"
         case .album: "Album"
-        case .month: "Month"
+        case .month(let year, let month): "\(Self.date(year, month).formatted(.dateTime.month(.wide).year()))"
         }
     }
 
@@ -130,13 +132,34 @@ extension DeckID {
         case .largest: "arrow.up.left.and.arrow.down.right"
         case .random: "shuffle"
         case .album: "rectangle.stack"
+        case .round: "bolt.fill"
+        case .onThisDay: "calendar.badge.clock"
         case .month: "calendar"
         }
     }
 }
 
+extension DeckID {
+    /// The middle of the month, so no time zone can move it into the next one.
+    static func date(_ year: Int, _ month: Int) -> Date {
+        Calendar.decks.date(from: DateComponents(year: year, month: month, day: 15)) ?? .now
+    }
+}
+
+extension DeckEntry {
+    var title: String {
+        guard case .album = id else { return String(localized: id.title) }
+        return name.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Untitled album")
+    }
+
+    var statusText: LocalizedStringResource {
+        if itemCount == 0 { return "Empty" }
+        return isFinished ? "All sorted" : "\(undecidedCount) left"
+    }
+}
+
 extension Int64 {
-    var sizeText: String { formatted(.byteCount(style: .file)) }
+    var sizeText: String { formatted(.byteCount(style: .file, spellsOutZero: false)) }
 }
 
 extension MediaItem {
