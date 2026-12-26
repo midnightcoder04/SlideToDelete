@@ -57,6 +57,14 @@ public struct SwipeActionMap: Equatable, Sendable {
         SwipeDirection.allCases.compactMap { d in byDirection[d].map { (d, $0) } }
     }
 
+    /// The buttons under the card. Undo (nil) comes first and Keep sits in the middle of the row.
+    public var buttons: [SwipeDirection?] {
+        let keep = direction(of: .keep as SwipeAction)
+        var row: [SwipeDirection?] = [nil] + SwipeDirection.allCases.filter { byDirection[$0] != nil && $0 != keep }
+        if let keep { row.insert(keep, at: (row.count + 1) / 2) }
+        return row
+    }
+
     public var activeDirections: Set<SwipeDirection> { Set(byDirection.keys) }
 
     public func assigning(_ action: SwipeAction?, to direction: SwipeDirection) -> SwipeActionMap {

@@ -103,38 +103,30 @@ struct SwipeView: View {
             }
             if app.staged.count > 0 {
                 Button { reviewing = true } label: {
-                    Label("\(app.staged.count)", systemImage: "trash").monospacedDigit()
+                    Label { Text(app.staged.count, format: .number).contentTransition(.numericText()) } icon: { Image(systemName: "trash").symbolEffect(.bounce.down, value: model.deleteCount) }
+                        .monospacedDigit().animation(.snappy, value: app.staged.count)
                 }
                 .buttonStyle(.glass).controlSize(.large)
                 .accessibilityLabel("Review \(app.staged.count)")
                 .accessibilityIdentifier("reviewButton")
+                .transition(.scale(scale: 0.5).combined(with: .opacity))
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
+        .animation(.spring(response: 0.35, dampingFraction: 0.6), value: app.staged.count > 0)
     }
 
     @ViewBuilder private var buttons: some View {
-        GlassEffectContainer(spacing: 10) {
-            let layout = isFlat ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
+        GlassEffectContainer(spacing: 4) {
+            let layout = isFlat ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
             layout {
-                Button("Undo", systemImage: "arrow.uturn.backward") { model.undo(in: size) }
-                    .buttonStyle(.glass)
-                    .disabled(!model.canUndo)
-                if preferences.showsButtons {
-                    ForEach(model.actions.assigned, id: \.direction) { entry in
-                        Button { model.swipe(entry.direction, in: size) } label: {
-                            Label { Text(entry.action.title) } icon: { Image(systemName: entry.action.symbol).foregroundStyle(.white)
-                                .symbolEffect(.bounce.up, value: model.lastAction == entry.action ? model.actionCount : 0) }
-                        }
-                        .buttonStyle(.glassProminent)
-                        .tint(entry.action.color)
-                        .accessibilityIdentifier("action-\(entry.action.rawValue)")
-                    }
+                ForEach(preferences.showsButtons ? model.actions.buttons : [nil], id: \.self) { direction in
+                    if let direction, let action = model.actions.action(for: direction) { actionButton(direction, action) } else { undoButton }
                 }
             }
             .labelStyle(.iconOnly)
-            .buttonBorderShape(.circle)
+            .buttonBorderShape(.roundedRectangle(radius: isFlat ? 13 : 18))
             .controlSize(isFlat ? .regular : .extraLarge)
         }
         .disabled(model.showsTutorial)
@@ -142,6 +134,28 @@ struct SwipeView: View {
         .contextMenu {
             if preferences.actions.direction(of: SwipeAction.album) != nil { Button("Change album", systemImage: "rectangle.stack") { model.isPickingAlbum = true } }
         }
+    }
+
+    private var undoButton: some View {
+        Button { model.undo(in: size) } label: { buttonIcon("Undo", "arrow.uturn.backward", value: model.undoCount) }
+            .buttonStyle(.glass)
+            .disabled(!model.canUndo)
+    }
+
+    private func actionButton(_ direction: SwipeDirection, _ action: SwipeAction) -> some View {
+        Button { model.swipe(direction, in: size) } label: {
+            buttonIcon(action.title, action.symbol, value: model.lastAction == action ? model.actionCount : 0, isMain: action == .keep)
+                .foregroundStyle(.white)
+        }
+        .buttonStyle(.glassProminent)
+        .tint(action.color)
+        .accessibilityIdentifier("action-\(action.rawValue)")
+    }
+
+    /// Hops when its action happens, by tap or by swipe. Keep is the wide one in the middle.
+    private func buttonIcon(_ title: LocalizedStringResource, _ symbol: String, value: Int, isMain: Bool = false) -> some View {
+        Label { Text(title) } icon: { Image(systemName: symbol).fontWeight(isMain ? .bold : .semibold).symbolEffect(.bounce.up, value: value) }
+            .frame(width: isFlat ? nil : isMain ? 44 : 22, height: isFlat ? nil : 24)
     }
 
     /// Arrow keys and Command-Z, for iPad and Mac keyboards.
@@ -161,7 +175,7 @@ struct SwipeView: View {
         VStack(spacing: 14) {
             if model.showsUndoHint {
                 Button("Undo", systemImage: "arrow.uturn.backward") { model.undo(in: size) }
-                    .buttonStyle(.glass).controlSize(.large)
+                    .buttonStyle(.glass).buttonBorderShape(.roundedRectangle(radius: 16)).controlSize(.large)
                     .transition(.opacity)
             }
             FadingHint()

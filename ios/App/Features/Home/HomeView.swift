@@ -21,6 +21,7 @@ struct HomeView: View {
                             .matchedTransitionSource(id: today.id.key, in: zoom)
                     }
                     QuickWinCard()
+                    SimilarCard()
                     GoalCard()
                     libraryCard
                 }

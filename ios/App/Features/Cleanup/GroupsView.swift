@@ -49,7 +49,7 @@ struct GroupsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if topic == .similar {
-                Button("Keep only the best") { picked = Set(groups.flatMap(\.removable).map(\.id)) }.disabled(groups.isEmpty)
+                Button("Keep best of all") { picked = Set(groups.flatMap(\.removable).map(\.id)) }.disabled(groups.isEmpty)
             }
         }
         .onChange(of: groups, initial: true) { _, new in
@@ -73,6 +73,13 @@ struct GroupsView: View {
                 Text(Date(timeIntervalSince1970: Double(group.items[0].createdMillis) / 1000).formatted(date: .abbreviated, time: .shortened)).font(.headline)
                 Spacer()
                 if topic == .similar {
+                    if !group.removable.isEmpty {
+                        Button("Keep best") {
+                            picked.subtract(group.items.map(\.id))
+                            picked.formUnion(group.removable.map(\.id))
+                        }
+                        .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small).tint(SwipeAction.keep.color).accessibilityIdentifier("keepBest")
+                    }
                     Button("Compare") { comparing = Comparing(id: group.id, items: group.items) }
                         .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small).accessibilityIdentifier("compare")
                 }
@@ -122,5 +129,40 @@ struct GroupsView: View {
         let ids = groups.flatMap(\.items).map(\.id).filter(picked.contains)
         picked = []
         Task { _ = try? await model.browse.stage(ids) }
+    }
+}
+
+/// Home's way in: near-identical shots, which people rarely go looking for.
+struct SimilarCard: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let extra = (model.smart?.similar ?? []).flatMap(\.allButBest)
+        if let first = model.smart?.similar.first(where: { !$0.allButBest.isEmpty }) {
+            NavigationLink { GroupsView(topic: .similar) } label: {
+                Card {
+                    HStack(spacing: 16) {
+                        ZStack {
+                            ForEach(Array(first.items.prefix(3).enumerated().reversed()), id: \.element.id) { i, item in
+                                Thumbnail(assetID: item.assetID).frame(width: 52, height: 62).clipShape(.rect(cornerRadius: 10))
+                                    .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Color(.secondarySystemGroupedBackground), lineWidth: 2) }
+                                    .rotationEffect(.degrees(Double(i) * 9 - 5)).offset(x: CGFloat(i) * 9)
+                            }
+                        }
+                        .frame(width: 78, height: 70)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Similar photos").font(.headline)
+                            Text("^[\(extra.count) extra shot](inflect: true), \(SmartSnapshot.bytes(extra).sizeText)").font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                            Text("Keep the best of each").font(.subheadline).foregroundStyle(.tint)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                }
+            }
+            .buttonStyle(PressableStyle())
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("similarCard")
+        }
     }
 }

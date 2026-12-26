@@ -9,6 +9,12 @@ struct SwipeThresholdTests {
         SwipeThreshold.decide(offset: CGSize(width: dx, height: dy), velocity: CGSize(width: vx, height: vy), card: card, minimumFling: 1500, active: active)
     }
 
+    @Test func keepIsTheMiddleButton() {
+        #expect(SwipeActionMap.standard.buttons == [nil, .left, .right, .up, .down])
+        #expect(SwipeActionMap(decoding: "left=keep,right=delete,up=none,down=none").buttons == [nil, .left, .right])
+        #expect(SwipeActionMap(decoding: "left=delete,right=share,up=none,down=none").buttons == [nil, .left, .right])
+    }
+
     @Test func distancePastThresholdCommits() {
         #expect(decide(-360, 40) == .left)
         #expect(decide(360, -40) == .right)
