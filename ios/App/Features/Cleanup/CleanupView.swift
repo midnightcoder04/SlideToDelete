@@ -74,6 +74,7 @@ struct PickCell: View {
     let isPicked: Bool
     var badge: LocalizedStringResource?
     var tint = SwipeAction.delete.color
+    var showsTick = true
     let toggle: () -> Void
 
     var body: some View {
@@ -95,7 +96,7 @@ struct PickCell: View {
                     }
                 }
                 .overlay(alignment: .topTrailing) {
-                    if !item.isProtected {
+                    if !showsTick { EmptyView() } else if !item.isProtected {
                         Image(systemName: isPicked ? "checkmark.circle.fill" : "circle").font(.title2)
                             .foregroundStyle(.white, isPicked ? tint : .clear).shadow(color: .black.opacity(0.5), radius: 2).padding(6)
                     } else {
@@ -107,7 +108,7 @@ struct PickCell: View {
         .buttonStyle(PressableStyle())
         .disabled(item.isProtected)
         .accessibilityLabel(label)
-        .accessibilityValue(isPicked ? "Will go on the delete list" : "Stays")
+        .accessibilityValue(isPicked ? "Ticked" : "Not ticked")
         .accessibilityIdentifier("pick")
     }
 

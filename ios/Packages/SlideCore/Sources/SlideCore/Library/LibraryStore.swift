@@ -79,6 +79,7 @@ public struct LibraryStore: Sendable {
         for table in ["staged_deletion", "keep_decision", "shrink_request", "swipe_action", "id_set_member"] {
             try db.execute(sql: "DELETE FROM \(table) WHERE media_id = ?", arguments: [id])
         }
+        try db.execute(sql: "UPDATE shrink_job SET state = 'cancelled' WHERE media_id = ? AND state = 'queued'", arguments: [id])
         try db.execute(sql: "DELETE FROM media_item WHERE id = ?", arguments: [id])
     }
 

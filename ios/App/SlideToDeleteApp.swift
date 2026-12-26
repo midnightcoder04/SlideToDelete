@@ -2,8 +2,14 @@ import SwiftUI
 
 @main
 struct SlideToDeleteApp: App {
-    @State private var model = AppModel.live()
+    @State private var model: AppModel
     @Environment(\.scenePhase) private var phase
+
+    init() {
+        let model = AppModel.live()
+        _model = State(initialValue: model)
+        Shrinker.registerNightly { await model.runNightly() } stop: { model.shrinker.pause() }
+    }
 
     var body: some Scene {
         WindowGroup {

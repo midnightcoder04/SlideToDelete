@@ -26,6 +26,17 @@ nonisolated enum OriginalReader {
         return .found(digest.finalize().map { String(format: "%02x", $0) }.joined())
     }
 
+    /// True when the library's stored file is exactly `file`, byte for byte.
+    static func isStored(_ file: URL, as assetID: String) async -> Bool {
+        guard let asset = PhotoLibrary.asset(assetID), let resource = PhotoLibrary.plainOriginal(asset),
+              let handle = try? FileHandle(forReadingFrom: file) else { return false }
+        defer { try? handle.close() }
+        var digest = SHA256()
+        while let part = try? handle.read(upToCount: 1 << 20), !part.isEmpty { digest.update(data: part) }
+        guard case .success(let stored) = await read(resource, limit: nil) else { return false }
+        return stored == digest.finalize()
+    }
+
     /// Whether the original is stored here. Photos has no direct answer, so reading is started and stopped at the first bytes.
     @concurrent static func place(_ assetID: String) async -> SmartStore.Place {
         guard let asset = PhotoLibrary.asset(assetID) else { return .unknown }

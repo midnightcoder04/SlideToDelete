@@ -18,6 +18,14 @@ struct ToolsView: View {
                 } footer: {
                     Text("Duplicates, similar and blurry photos, old screenshots and large videos.")
                 }
+                Section {
+                    NavigationLink { SaveSpaceView() } label: {
+                        Label("Save space", systemImage: "arrow.down.right.and.arrow.up.left").badge(model.shrinker.queue.isBusy ? Text("Working") : nil)
+                    }
+                    .accessibilityIdentifier("saveSpace")
+                } footer: {
+                    Text("Smaller copies of videos and photos, and shorter videos.")
+                }
                 Section("Swiping") {
                     NavigationLink { SwipeActionsView() } label: { Label("Swipe actions", systemImage: "hand.draw") }
                     Toggle(isOn: $preferences.showsButtons) { Label("Buttons under the card", systemImage: "circle.grid.2x1.fill") }
@@ -43,8 +51,7 @@ struct SwipeActionsView: View {
                 ForEach(SwipeDirection.allCases, id: \.self) { direction in
                     Picker(selection: binding(direction)) {
                         Text("Nothing").tag(SwipeAction?.none)
-                        // Shrinking needs the compressor, which arrives in a later build stage.
-                        ForEach(SwipeAction.allCases.filter { $0 != .shrink }, id: \.self) { action in
+                        ForEach(SwipeAction.allCases, id: \.self) { action in
                             Label { Text(action.title) } icon: { Image(systemName: action.symbol) }.tag(Optional(action))
                         }
                     } label: {
@@ -52,7 +59,7 @@ struct SwipeActionsView: View {
                     }
                 }
             } footer: {
-                Text("Choosing an action that another direction already has swaps the two.")
+                Text("Choosing an action that another direction already has swaps the two. Shrink makes a smaller copy after you close the deck; of a Live Photo it keeps the still picture.")
             }
             Button("Reset to defaults") { preferences.actions = .standard }
                 .disabled(preferences.actions == .standard)

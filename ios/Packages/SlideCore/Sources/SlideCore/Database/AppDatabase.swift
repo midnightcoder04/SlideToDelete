@@ -57,6 +57,24 @@ public struct AppDatabase: Sendable {
                 CREATE TABLE staged_deletion (media_id INTEGER PRIMARY KEY, staged_at_millis INTEGER NOT NULL, deck_key TEXT NOT NULL);
                 CREATE TABLE keep_decision (media_id INTEGER PRIMARY KEY, decided_at_millis INTEGER NOT NULL, deck_key TEXT NOT NULL);
                 CREATE TABLE shrink_request (media_id INTEGER PRIMARY KEY, queued_at_millis INTEGER NOT NULL, started INTEGER NOT NULL DEFAULT 0);
+                -- No foreign key: the record of a copy outlives its original.
+                CREATE TABLE shrink_job (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    media_id INTEGER NOT NULL,
+                    asset_id TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    video_preset TEXT NOT NULL, photo_preset TEXT NOT NULL,
+                    start_seconds REAL, end_seconds REAL,
+                    may_download INTEGER NOT NULL, lists_original INTEGER NOT NULL, is_automatic INTEGER NOT NULL,
+                    original_bytes INTEGER NOT NULL,
+                    state TEXT NOT NULL, reason TEXT, attempts INTEGER NOT NULL DEFAULT 0,
+                    copy_asset_id TEXT, copy_bytes INTEGER,
+                    is_hidden INTEGER NOT NULL DEFAULT 0,
+                    updated_at_millis INTEGER NOT NULL
+                );
+                CREATE INDEX shrink_job_media ON shrink_job(media_id);
+                CREATE INDEX shrink_job_copy ON shrink_job(copy_asset_id);
+                CREATE INDEX shrink_job_state ON shrink_job(state);
                 CREATE TABLE swipe_action (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     deck_key TEXT NOT NULL,

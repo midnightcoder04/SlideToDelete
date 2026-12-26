@@ -19,6 +19,10 @@ struct ViewerView: View {
     @State private var showsInfo = false
     @State private var sharing: SharedItems?
     @State private var reading: SharedItems?
+    @State private var trimming: TrimTarget?
+    @State private var hasQueued = false
+    @State private var isLive = false
+    @Environment(AppModel.self) private var app
     @Environment(Preferences.self) private var preferences
     @Environment(\.dismiss) private var dismiss
 
@@ -38,11 +42,21 @@ struct ViewerView: View {
         .environment(\.colorScheme, .dark)
         .sheet(isPresented: $showsInfo) { ItemInfo(id: position.id, store: model.store) }
         .sheet(item: $reading) { TextSheet(assetID: $0.id) }
+        .fullScreenCover(item: $trimming) { TrimView(target: $0) }
+        .alert("A smaller copy is on its way", isPresented: $hasQueued) {} message: { Text("See Save space in Tools. The original goes on the delete list once the copy has been checked.") }
+        .task(id: position.id) { isLive = (try? await model.store.item(position.id))?.isLivePhoto ?? false }
         .sheet(item: $sharing) { ShareSheet(assetIDs: $0.assetIDs) }
         .sensoryFeedback(.selection, trigger: row?.isStaged)
         .onChange(of: row == nil) { _, gone in
             // Deleted elsewhere, or no longer matching the filter.
             if gone { dismiss() }
+        }
+    }
+
+    private func shrink(_ row: BrowseRow, _ kind: ShrinkKind) {
+        Task {
+            try? await app.shrinker.add([row.id], kind: kind, settings: preferences.shrinkSettings)
+            hasQueued = true
         }
     }
 
@@ -60,7 +74,20 @@ struct ViewerView: View {
             }
             Spacer()
             if let row, !row.isVideo { Button("Copy text", systemImage: "text.viewfinder") { reading = SharedItems(assetIDs: [row.assetID]) } }
-            Button("Details", systemImage: "info") { showsInfo = true }
+            Menu("More", systemImage: "ellipsis") {
+                Button("Details", systemImage: "info.circle") { showsInfo = true }
+                if let row, !row.isStaged {
+                    if row.isVideo {
+                        Button("Shorten", systemImage: "scissors") { trimming = TrimTarget(id: row.id, assetID: row.assetID) }
+                        Button("Make a smaller copy", systemImage: "arrow.down.right.and.arrow.up.left") { shrink(row, .video) }
+                    } else if isLive {
+                        Button("Keep only the still", systemImage: "livephoto.slash") { shrink(row, .still) }
+                    } else {
+                        Button("Make a smaller copy", systemImage: "arrow.down.right.and.arrow.up.left") { shrink(row, .photo) }
+                    }
+                }
+            }
+            .accessibilityIdentifier("viewerMore")
         }
         .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
         .padding(.horizontal, 16)

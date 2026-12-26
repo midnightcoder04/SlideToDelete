@@ -162,8 +162,21 @@ struct ReviewView: View {
                 items?.removeAll { kept.contains($0.id) }
                 kept = []
             }
-            let targets = items ?? []
+            var targets = items ?? []
             guard !targets.isEmpty else { return dismiss() }
+            // An original goes only while its smaller copy is really there.
+            let copies = try await model.shrinker.store.copies(ofOriginals: targets.map(\.id))
+            if !copies.isEmpty {
+                let present = await PhotoLibrary.existing(copies.values.flatMap(\.self))
+                let alone = Set(copies.filter { $0.value.allSatisfy { !present.contains($0) } }.keys)
+                if !alone.isEmpty {
+                    try await model.swipes.keepInstead(Array(alone))
+                    items?.removeAll { alone.contains($0.id) }
+                    targets.removeAll { alone.contains($0.id) }
+                    message = String(localized: "^[\(alone.count) original](inflect: true) stayed, because the smaller copy is no longer in your library.")
+                    guard !targets.isEmpty else { return }
+                }
+            }
             switch try await PhotoLibrary.delete(targets.map(\.assetID)) {
             case .cancelled: break // everything stays on the list
             case .deleted(let ids):

@@ -10,6 +10,7 @@ final class AppModel {
     let stats: StatsStore
     let browse: BrowseStore
     let smartStore: SmartStore
+    let shrinker: Shrinker
     let preferences = Preferences()
 
     private(set) var access = PhotoLibrary.access
@@ -26,7 +27,11 @@ final class AppModel {
     var isDeckOpen = false {
         didSet {
             guard isDeckOpen != oldValue else { return }
-            if isDeckOpen { [shelfTask, smartTask].forEach { $0?.cancel() } } else { observeLists() }
+            if isDeckOpen { [shelfTask, smartTask].forEach { $0?.cancel() } } else {
+                observeLists()
+                // Not while swiping, so undo can still take it back.
+                Task { await shrinker.takeSwiped(preferences.shrinkSettings) }
+            }
             Task { [isDeckOpen] in await analyzer?.setPaused(isDeckOpen) }
         }
     }
@@ -47,6 +52,7 @@ final class AppModel {
         stats = StatsStore(database)
         browse = BrowseStore(database)
         smartStore = SmartStore(database)
+        shrinker = Shrinker(store: ShrinkStore(database), library: library)
     }
 
     static func live() -> AppModel {
@@ -83,7 +89,16 @@ final class AppModel {
         if sync == nil {
             sync = LibrarySync(store: library) { [weak self] in await self?.didSync() }
         }
+        if !isDeckOpen { await shrinker.start(preferences.shrinkSettings) }
+        Shrinker.scheduleNightly(preferences.shrinksAtNight)
         await sync?.start()
+    }
+
+    /// Runs from iOS's own schedule, usually without a window.
+    func runNightly() async {
+        guard canUseLibrary, preferences.shrinksAtNight else { return }
+        await start()
+        await shrinker.runNightly(olderThan: Calendar.decks.date(byAdding: .year, value: -1, to: .now) ?? .distantPast)
     }
 
     func syncNow() async { await sync?.sync() }
@@ -144,6 +159,10 @@ final class Preferences {
     var roundSize: Int { didSet { store.set(roundSize, forKey: "round.size") } }
     /// Home's first offer was used or closed.
     var quickWinDone: Bool { didSet { store.set(quickWinDone, forKey: "quickWin.done") } }
+    var videoPreset: VideoPreset { didSet { store.set(videoPreset.rawValue, forKey: "shrink.video") } }
+    var photoPreset: PhotoPreset { didSet { store.set(photoPreset.rawValue, forKey: "shrink.photo") } }
+    var listsOriginals: Bool { didSet { store.set(listsOriginals, forKey: "shrink.listsOriginals") } }
+    var shrinksAtNight: Bool { didSet { store.set(shrinksAtNight, forKey: "shrink.nightly") } }
     var tutorialSeen: Bool { didSet { store.set(tutorialSeen, forKey: "swipe.tutorialSeen") } }
     var protectsFavorites: Bool { didSet { store.set(protectsFavorites, forKey: "protect.favorites") } }
     /// The album "Add to album" uses, as a PhotoKit identifier.
@@ -152,7 +171,7 @@ final class Preferences {
     @ObservationIgnored private let store = UserDefaults.standard
 
     init() {
-        store.register(defaults: ["swipe.buttons": true, "protect.favorites": true, "round.size": 25])
+        store.register(defaults: ["swipe.buttons": true, "protect.favorites": true, "round.size": 25, "shrink.listsOriginals": true])
         actions = SwipeActionMap(decoding: store.string(forKey: "swipe.actions"))
         soundsOn = store.bool(forKey: "swipe.sounds")
         videoSoundOn = store.bool(forKey: "video.sound")
@@ -161,8 +180,20 @@ final class Preferences {
         hidesFinished = store.bool(forKey: "decks.hideFinished")
         roundSize = store.integer(forKey: "round.size")
         quickWinDone = store.bool(forKey: "quickWin.done")
+        videoPreset = VideoPreset(rawValue: store.string(forKey: "shrink.video") ?? "") ?? .balanced
+        photoPreset = PhotoPreset(rawValue: store.string(forKey: "shrink.photo") ?? "") ?? .identical
+        listsOriginals = store.bool(forKey: "shrink.listsOriginals")
+        shrinksAtNight = store.bool(forKey: "shrink.nightly")
         tutorialSeen = store.bool(forKey: "swipe.tutorialSeen")
         protectsFavorites = store.bool(forKey: "protect.favorites")
         albumID = store.string(forKey: "swipe.albumID")
+    }
+
+    var shrinkSettings: ShrinkSettings {
+        var s = ShrinkSettings()
+        s.video = videoPreset
+        s.photo = photoPreset
+        s.listsOriginals = listsOriginals
+        return s
     }
 }

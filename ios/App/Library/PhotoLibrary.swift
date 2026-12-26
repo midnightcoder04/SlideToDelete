@@ -105,6 +105,44 @@ nonisolated enum PhotoLibrary {
         return url
     }
 
+    /// The untouched main file, or nil when the item was edited: a single copy could not keep both versions.
+    static func plainOriginal(_ asset: PHAsset) -> PHAssetResource? {
+        let resources = PHAssetResource.assetResources(for: asset)
+        let edits: Set<PHAssetResourceType> = [.adjustmentData, .fullSizePhoto, .fullSizeVideo, .fullSizePairedVideo]
+        guard !resources.contains(where: { edits.contains($0.type) }) else { return nil }
+        return resources.first { $0.type == (asset.mediaType == .video ? .video : .photo) }
+    }
+
+    static func write(_ resource: PHAssetResource, to url: URL, mayDownload: Bool) async throws {
+        let options = PHAssetResourceRequestOptions()
+        options.isNetworkAccessAllowed = mayDownload
+        try await PHAssetResourceManager.default().writeData(for: resource, toFile: url, options: options)
+    }
+
+    /// Adds `file` as a new item with the original's date, place, favourite mark and albums. Returns its identifier.
+    static func addCopy(of asset: PHAsset, file: URL, name: String) async throws -> String {
+        let albums = PHAssetCollection.fetchAssetCollectionsContaining(asset, with: .album, options: nil)
+        return try await withCheckedThrowingContinuation { continuation in
+            nonisolated(unsafe) var id = ""
+            PHPhotoLibrary.shared().performChanges {
+                let request = PHAssetCreationRequest.forAsset()
+                let options = PHAssetResourceCreationOptions()
+                options.originalFilename = name
+                request.addResource(with: asset.mediaType == .video ? .video : .photo, fileURL: file, options: options)
+                request.creationDate = asset.creationDate
+                request.location = asset.location
+                request.isFavorite = asset.isFavorite
+                guard let placeholder = request.placeholderForCreatedAsset else { return }
+                id = placeholder.localIdentifier
+                albums.enumerateObjects { album, _, _ in
+                    if album.canPerform(.addContent) { PHAssetCollectionChangeRequest(for: album)?.addAssets([placeholder] as NSArray) }
+                }
+            } completionHandler: { success, error in
+                if success, !id.isEmpty { continuation.resume(returning: id) } else { continuation.resume(throwing: error ?? CocoaError(.fileWriteUnknown)) }
+            }
+        }
+    }
+
     /// Size of everything stored for the asset (photo, Live Photo clip, edits). Nil unless every part reports one.
     static func details(_ asset: PHAsset) -> LibraryStore.Details {
         let resources = PHAssetResource.assetResources(for: asset)
