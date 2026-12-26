@@ -1,32 +1,53 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Launcher mark: a photo card tilted as it is swiped away to the left, with speed lines trailing on its right.
-     Everything sits inside the 66dp safe zone of the 108dp adaptive-icon canvas. Original artwork. -->
+<!-- Launcher mark: a photo card being swiped away to the left, over the red "delete" and green "keep" cards. It fits the
+     66dp safe circle of the 108dp adaptive-icon canvas. Master: docs/icon/icon-master.svg. Original artwork. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#CCFFFFFF"
-        android:pathData="M67,43.5h13a2.5,2.5 0,0 1,0 5h-13a2.5,2.5 0,0 1,0 -5z" />
-    <path
-        android:fillColor="#99FFFFFF"
-        android:pathData="M71,53.5h11a2.5,2.5 0,0 1,0 5h-11a2.5,2.5 0,0 1,0 -5z" />
-    <path
-        android:fillColor="#66FFFFFF"
-        android:pathData="M67,63.5h9a2.5,2.5 0,0 1,0 5h-9a2.5,2.5 0,0 1,0 -5z" />
     <group
-        android:pivotX="46"
-        android:pivotY="56"
-        android:rotation="-12">
-        <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M35,36h22a4,4 0,0 1,4 4v32a4,4 0,0 1,-4 4h-22a4,4 0,0 1,-4 -4v-32a4,4 0,0 1,4 -4z" />
-        <path
-            android:fillColor="#FF3B5BDB"
-            android:pathData="M52,46m-3.5,0a3.5,3.5 0,1 0,7 0a3.5,3.5 0,1 0,-7 0" />
-        <path
-            android:fillColor="#FF3B5BDB"
-            android:pathData="M35,70l8,-11l5,6l4,-4l7,9z" />
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="1.074"
+        android:scaleY="1.074"
+        android:translateX="5.735"
+        android:translateY="-0.344">
+        <group
+            android:pivotX="54"
+            android:pivotY="80"
+            android:rotation="-30">
+            <path
+                android:fillColor="#FFE53935"
+                android:pathData="M45,35h18a5,5 0,0 1,5 5v23a5,5 0,0 1,-5 5h-18a5,5 0,0 1,-5 -5v-23a5,5 0,0 1,5 -5z" />
+        </group>
+        <group
+            android:pivotX="54"
+            android:pivotY="80"
+            android:rotation="12">
+            <path
+                android:fillColor="#FF2E9D4F"
+                android:pathData="M45,35h18a5,5 0,0 1,5 5v23a5,5 0,0 1,-5 5h-18a5,5 0,0 1,-5 -5v-23a5,5 0,0 1,5 -5z" />
+        </group>
+        <group
+            android:pivotX="54"
+            android:pivotY="80"
+            android:rotation="-9">
+            <path
+                android:fillColor="#FF2538A4"
+                android:pathData="M44,32h20a6.5,6.5 0,0 1,6.5 6.5v31a6.5,6.5 0,0 1,-6.5 6.5h-20a6.5,6.5 0,0 1,-6.5 -6.5v-31a6.5,6.5 0,0 1,6.5 -6.5z" />
+            <path
+                android:fillColor="#FFFFFFFF"
+                android:pathData="M44,33.5h20a5,5 0,0 1,5 5v31a5,5 0,0 1,-5 5h-20a5,5 0,0 1,-5 -5v-31a5,5 0,0 1,5 -5z" />
+            <path
+                android:fillColor="#FF3A57D5"
+                android:pathData="M55.9,44.98a3.5,3.5 0,1 0,7 0a3.5,3.5 0,1 0,-7 0z" />
+            <path
+                android:fillColor="#FF3A57D5"
+                android:strokeWidth="1.8"
+                android:strokeColor="#FF3A57D5"
+                android:strokeLineJoin="round"
+                android:pathData="M43.5,67.12L51,52.36L56.1,60.765L59.4,56.05L64.5,67.12z" />
+        </group>
     </group>
 </vector>
