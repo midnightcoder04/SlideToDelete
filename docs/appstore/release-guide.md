@@ -52,6 +52,8 @@ For every later upload raise `CURRENT_PROJECT_VERSION` in `ios/Config/App.xcconf
 ## 4. Fill in the version page
 
 1. Screenshots: `assets/iphone` and `assets/ipad`.
+   In the "Header and Search Results" tab: `assets/header-3840x1646.png` under Header, `assets/search-3840x2560.png` under
+   Search Results. Look at both in the preview before you save.
 2. Texts, categories, age rating and notes for the reviewer from `listing.md`.
 3. App Privacy: "No, we do not collect data from this app", and the address of the privacy policy. The policy has to be
    reachable first, so the `docs/appstore` folder must be on GitHub's `main` branch.

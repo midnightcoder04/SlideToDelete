@@ -103,4 +103,8 @@ What sets it apart from other photo cleaners: it is free with no ads or subscrip
 `iphone/` is 1206 x 2622 (the size App Store Connect requires for iPhone), `ipad/` is 2064 x 2752 (required because the app
 runs on iPad). Upload them in the order of their names. The photos in them are from picsum.photos (Unsplash licence).
 
+`header-3840x1646.png` and `search-3840x2560.png` are for the "Header and Search Results" tab (optional, shown on iOS 27 and
+iPadOS 27). What matters is inside Apple's safe areas. Without them the App Store shows the screenshots in search. The
+sample photos are from picsum.photos too.
+
 Apple will also ask for iPhone Duo screenshots from April 2027 for apps built with the iOS 27.1 SDK or later.
