@@ -21,7 +21,10 @@ import app.slidetodelete.data.smart.ChatApp
 import app.slidetodelete.data.smart.ChatDirection
 import app.slidetodelete.data.smart.ChatItem
 import app.slidetodelete.data.smart.ChatMediaType
+import app.slidetodelete.data.smart.CleanupGroup
 import app.slidetodelete.data.smart.DuplicateGroup
+import app.slidetodelete.data.smart.GroupQueue
+import app.slidetodelete.data.smart.GroupStep
 import app.slidetodelete.data.smart.Sensitivity
 import app.slidetodelete.data.smart.SimilarGroup
 import app.slidetodelete.data.smart.SmartAnalysis
@@ -65,6 +68,9 @@ sealed interface SmartEvent {
     data class Kept(val count: Int) : SmartEvent
     data class Navigate(val route: Any) : SmartEvent
     data object NothingSelected : SmartEvent
+
+    /** Tried to mark the last identical copy that is left. */
+    data object OneCopyStays : SmartEvent
 }
 
 data class SmartResultUiState(
@@ -195,6 +201,78 @@ class SmartResultViewModel @Inject constructor(
         }
     }
 
+    // --- One group at a time -------------------------------------------------------------------------
+
+    private val _queue = MutableStateFlow(GroupQueue())
+
+    /** The groups of duplicates or similar photos, one after the other. */
+    val queue: StateFlow<GroupQueue> = _queue
+
+    init {
+        if (card == SmartCard.DUPLICATES || card == SmartCard.SIMILAR) {
+            repository.snapshot.filterNotNull().onEach { snapshot ->
+                val groups = if (card == SmartCard.DUPLICATES) snapshot.duplicates.map { CleanupGroup.of(it) } else snapshot.similar.map(CleanupGroup::of)
+                // The biggest saving first; groups already in line keep their place.
+                _queue.update { queue -> queue.updated(groups.sortedByDescending { it.defaultBytes }) }
+            }.launchIn(viewModelScope)
+        }
+    }
+
+    fun toggleMark(group: CleanupGroup, id: Long) {
+        val marks = group.toggled(_queue.value.marksOf(group), id)
+        if (marks == null) {
+            if (group.exact) viewModelScope.launch { _events.send(SmartEvent.OneCopyStays) }
+            return
+        }
+        setMarks(group, marks)
+    }
+
+    fun setMarks(group: CleanupGroup, marks: Set<Long>) = _queue.update { it.withMarks(group, marks) }
+
+    fun deleteMarked(group: CleanupGroup) = step(group) {
+        val ids = repository.stageStep(group, _queue.value.marksOf(group), card)
+        GroupStep(group, GroupStep.Kind.DELETED, ids)
+    }
+
+    fun keepAll(group: CleanupGroup) = step(group) { GroupStep(group, GroupStep.Kind.KEPT, repository.keepStep(group, card)) }
+
+    fun skip(group: CleanupGroup) = step(group) { GroupStep(group, GroupStep.Kind.SKIPPED) }
+
+    private fun step(group: CleanupGroup, block: suspend () -> GroupStep) {
+        // Only the group on screen, once: a second tap while the next one slides in must not decide that one too.
+        if (busy.value || _queue.value.current?.key != group.key) return
+        exclusive {
+            val step = block()
+            _queue.update { it.stepped(step) }
+        }
+    }
+
+    /** Takes back exactly what the last step added to the delete list or marked as kept. */
+    fun undoStep() {
+        val step = _queue.value.steps.lastOrNull() ?: return
+        exclusive {
+            when (step.kind) {
+                GroupStep.Kind.DELETED -> repository.undoStage(step.ids)
+                GroupStep.Kind.KEPT -> repository.undoKeep(step.ids)
+                GroupStep.Kind.SKIPPED -> Unit
+            }
+            _queue.update { it.undone() }
+        }
+    }
+
+    fun showSkippedAgain() = _queue.update { it.withSkippedAgain() }
+
+    /** What comparing decided in the list of all groups: the losers are selected, the rest of the group is not. */
+    fun applyComparison(group: CleanupGroup, losers: Set<Long>) {
+        val marks = group.safeMarks(losers)
+        if (group.exact) {
+            // The copy that stays can't be selected, so it has to be one that did not lose.
+            group.items.firstOrNull { it.id == group.suggestedId && it.id !in marks }.let { it ?: group.items.first { i -> i.id !in marks } }
+                .let { keeper -> keeperOverrides.update { it + (group.key to keeper.id) } }
+        }
+        selection.update { it - group.ids + marks }
+    }
+
     // --- Selection ---------------------------------------------------------------------------------
 
     fun toggle(id: Long) {
@@ -311,12 +389,14 @@ class SmartResultViewModel @Inject constructor(
         launchAction { block(ids) }
     }
 
-    private fun launchAction(block: suspend () -> SmartEvent) {
+    private fun launchAction(block: suspend () -> SmartEvent) = exclusive { _events.send(block()) }
+
+    private fun exclusive(block: suspend () -> Unit) {
         if (busy.value) return
         busy.value = true
         viewModelScope.launch {
             try {
-                _events.send(block())
+                block()
             } finally {
                 busy.value = false
             }
@@ -354,13 +434,15 @@ class SmartResultViewModel @Inject constructor(
         snapshot ?: return base
         val now = clock.instant()
         val zone = clock.zone
+        // Groups the user kept completely have nothing left to decide.
+        val duplicates = snapshot.duplicates.filter { it.removable().isNotEmpty() }
         val state = when (card) {
             SmartCard.DUPLICATES -> base.copy(
-                duplicates = snapshot.duplicates,
+                duplicates = duplicates,
                 duplicatesUnverifiable = snapshot.duplicatesUnverifiable,
-                keepers = snapshot.duplicates.associate { g -> g.hash to (overrides[g.hash]?.takeIf { id -> g.items.any { it.id == id } } ?: g.defaultKeeperId) },
+                keepers = duplicates.associate { g -> g.hash to (overrides[g.hash]?.takeIf { id -> g.items.any { it.id == id } } ?: g.defaultKeeperId) },
             )
-            SmartCard.SIMILAR -> base.copy(similar = snapshot.similar)
+            SmartCard.SIMILAR -> base.copy(similar = snapshot.similar.filter { it.allButBest().isNotEmpty() })
             SmartCard.BLURRY -> base.copy(items = SmartAnalysis.blurry(snapshot, p.sensitivity).map { ListedItem(it.item, it.score) })
             SmartCard.DARK -> base.copy(items = SmartAnalysis.dark(snapshot, p.sensitivity).map { ListedItem(it.item, it.score) })
             SmartCard.SCREENSHOTS -> base.copy(items = SmartAnalysis.olderThan(snapshot.screenshots, p.agePreset, now, zone).map { ListedItem(it) })

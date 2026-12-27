@@ -42,7 +42,6 @@
     <string name="home_indexing_writing">Saving index</string>
     <string name="home_indexing_starting">Starting</string>
 
-    <string name="home_storage_title">Phone storage</string>
     <string name="home_storage_used">%1$s used of %2$s</string>
     <string name="home_storage_loading">Reading storage</string>
 
@@ -113,11 +112,10 @@
     <!-- Opens a random unfinished month, folder or category -->
     <string name="deck_surprise">Surprise me</string>
     <!-- Home card for similar photos -->
-    <string name="home_similar_title">Similar photos</string>
-    <!-- %1$s number of photos that are not the best of their group, %2$s their size -->
+    <!-- %1$s number of photos that are not the best of their group -->
     <plurals name="home_similar_found">
-        <item quantity="one">%1$s look-alike to clear · %2$s</item>
-        <item quantity="other">%1$s look-alikes to clear · %2$s</item>
+        <item quantity="one">%1$s similar photo</item>
+        <item quantity="other">%1$s similar photos</item>
     </plurals>
     <string name="home_similar_look">Find shots that look alike and keep only the best</string>
     <string name="deck_on_this_day">On this day</string>
@@ -271,9 +269,8 @@
     <string name="review_banner_action">Review</string>
     <!-- %1$s is a size such as "1.2 GB" -->
     <string name="review_cta">Review and free %1$s</string>
-    <string name="review_hint">Items with a check mark will be deleted. Tap one to keep it, tap again to put it back. Hold a photo or video to see it large. Nothing is removed until you confirm below.</string>
+    <string name="review_hint">Everything with a check mark is deleted once you confirm below. Tap a photo to see it large. Tap its round mark to keep it.</string>
     <string name="review_kept_badge">Kept</string>
-    <string name="review_keep_instead">Keep these instead</string>
     <string name="review_all_kept">Nothing will be deleted. You are keeping everything here.</string>
     <string name="review_put_back">Undo, put back on the delete list</string>
     <string name="review_empty">The delete list is empty. Swipe left on items you want to delete and they will wait here for you to confirm.</string>
@@ -609,10 +606,10 @@
     <string name="smart_set_keeper">Keep this copy</string>
     <!-- %1$s item count, %2$s size -->
     <string name="smart_stage_all_duplicates">Add all duplicates to the delete list (%1$s · %2$s)</string>
-    <string name="smart_duplicates_hint">All copies but one are selected. Tap the bookmark on a copy to keep that one instead.</string>
+    <string name="smart_duplicates_hint">All copies but one are selected. Tap a photo to see it large. Tap the bookmark on a copy to keep that one instead.</string>
     <!-- %1$s copies count ("3 items"), %2$s size of one copy -->
     <string name="smart_duplicate_group">%1$s · %2$s each</string>
-    <string name="smart_similar_hint">The sharpest shot of each group is marked Best. Add the rest to the delete list in one go, or tap the shots you don\'t want.</string>
+    <string name="smart_similar_hint">The sharpest shot of each group is marked Best. Add the rest to the delete list in one go, or tap the round mark on the shots you don\'t want.</string>
     <!-- %1$s item count, %2$s size -->
     <string name="smart_stage_all_similar">Add all but the best to the delete list (%1$s · %2$s)</string>
     <string name="smart_select_all_but_best">Select all but the best to check them first</string>
@@ -624,12 +621,7 @@
     <string name="smart_compare">Compare</string>
     <!-- %1$s item count -->
     <string name="smart_similar_group">%1$s</string>
-    <string name="smart_compare_delete">Will go on the delete list</string>
-    <string name="smart_compare_keep">Will be kept</string>
-    <string name="smart_compare_toggle_delete">Delete this</string>
-    <string name="smart_compare_toggle_keep">Keep this</string>
     <!-- %1$d page, %2$d total -->
-    <string name="smart_compare_position">%1$d / %2$d</string>
     <string name="smart_sharpness">Sharpness %1$s</string>
     <string name="smart_sensitivity">Sensitivity</string>
     <string name="smart_sensitivity_less">Fewer</string>
@@ -1020,7 +1012,7 @@
     <string name="goal_dialog_invalid">Enter an amount between 0 and 1000 GB</string>
 
     <!-- Phase 6: quick wins on Home -->
-    <string name="suggestions_title">Quick wins</string>
+    <string name="suggestions_title">Free up space</string>
     <plurals name="suggestion_duplicates">
         <item quantity="one">%1$s exact duplicate</item>
         <item quantity="other">%1$s exact duplicates</item>
@@ -1192,9 +1184,8 @@
     <string name="home_legend_other">Apps, system and other files</string>
     <string name="home_legend_free">Free</string>
     <string name="home_ring_description">%1$s used of %2$s, %3$s free</string>
-    <string name="home_start_body">Swipe through photos and videos to delete or keep them. Nothing is removed until you review it.</string>
     <string name="home_start_action">Start swiping</string>
-    <string name="suggestions_subtitle">Found on your phone, ready to review</string>
+    <string name="suggestions_subtitle">Biggest savings first. You check everything before it goes.</string>
     <string name="suggestions_prompt_open">Turn on</string>
     <string name="suggestions_prompt_dismiss_short">Not now</string>
     <string name="swipe_action_open">Open full screen</string>
@@ -1206,10 +1197,7 @@
     <string name="swipe_video_fast">2× speed</string>
     <!-- Button on a finished deck: %1$s name of another deck, %2$s "120 left" -->
     <string name="swipe_next_deck">Next: %1$s (%2$s)</string>
-    <string name="deck_picker_intro">Pick a set to sort, then swipe each item to delete, keep or decide later.</string>
     <string name="review_empty_title">Nothing to review</string>
-    <string name="review_action_keep">keep this item</string>
-    <string name="review_action_delete">delete this item</string>
     <string name="review_trash_note">Photos and videos go to the trash, where you can restore them for about 30 days.</string>
     <string name="browse_action_stage_size">Add %1$s to delete list</string>
 
@@ -1644,4 +1632,107 @@
     <string name="share_card_footer">Cleaned up on the phone itself. No uploads, no account.</string>
     <!-- %1$s size -->
     <string name="share_card_preview_description">Share card showing %1$s freed</string>
+
+    <!-- 2.1: the Swipe tab -->
+    <string name="deck_section_pinned">Pinned</string>
+    <!-- Short names of sections, on buttons that scroll to them -->
+    <string name="deck_jump_quick">Quick</string>
+    <string name="deck_jump_saved">Saved</string>
+    <!-- %1$s items sorted, %2$s all items of the deck -->
+    <string name="deck_sorted_of">%1$s of %2$s sorted</string>
+    <!-- Read by TalkBack for holding a deck -->
+    <string name="deck_menu">more options</string>
+    <string name="deck_pin">Pin to top</string>
+    <string name="deck_unpin">Unpin</string>
+    <string name="deck_view_in_browse">View in Browse</string>
+    <string name="deck_start_over">Start over</string>
+    <string name="deck_started_over">Skipped items are back. What you kept or put on the delete list stays that way.</string>
+
+    <!-- 2.1: Home -->
+    <!-- %1$s name of the deck swiped last, such as "June 2024" -->
+    <string name="home_continue">Continue %1$s</string>
+    <!-- %1$s size still to free -->
+    <string name="goal_left">%1$s to go</string>
+    <string name="home_choose_deck">Choose a deck</string>
+    <string name="home_storage_show">show what uses the space</string>
+    <string name="home_storage_hide">hide what uses the space</string>
+
+    <!-- 2.1: photos in lists -->
+    <!-- Read by TalkBack for the round mark on a photo. %1$s file name -->
+    <string name="tile_select">Select %1$s</string>
+    <!-- Read by TalkBack: "double tap to open" -->
+    <string name="tile_open">open</string>
+    <string name="viewer_mark_delete">Mark to delete</string>
+    <string name="viewer_marked_delete">Marked to delete</string>
+    <string name="viewer_select">Select</string>
+    <string name="viewer_selected">Selected</string>
+
+    <!-- 2.1: duplicates and similar photos, one group at a time -->
+    <!-- %1$s number of this group, %2$s number of groups -->
+    <string name="group_position">Group %1$s of %2$s</string>
+    <string name="group_view_all">Show all groups at once</string>
+    <string name="group_view_one">Show one group at a time</string>
+    <!-- %1$s number of photos that go, %2$s size. At least one photo stays. -->
+    <plurals name="group_delete_others">
+        <item quantity="one">Delete %1$s other · %2$s</item>
+        <item quantity="other">Delete %1$s others · %2$s</item>
+    </plurals>
+    <!-- Every photo of the group goes. %1$s number, %2$s size -->
+    <string name="group_delete_all">Delete all %1$s · %2$s</string>
+    <string name="group_delete_none">Nothing marked to delete</string>
+    <string name="group_keep_all">Keep all</string>
+    <string name="group_skip">Skip</string>
+    <string name="group_undo">Undo</string>
+    <string name="group_hint">Goes on the delete list. You confirm it in Review.</string>
+    <string name="group_one_stays">One copy always stays. Unmark another one first.</string>
+    <plurals name="group_last_deleted">
+        <item quantity="one">Last group: %1$s on the delete list</item>
+        <item quantity="other">Last group: %1$s on the delete list</item>
+    </plurals>
+    <string name="group_last_kept">Last group: all kept</string>
+    <string name="group_last_skipped">Last group: skipped</string>
+    <string name="group_done_title">That was the last group</string>
+    <!-- %1$s "12 items", %2$s size -->
+    <string name="group_done_body">%1$s went on the delete list, %2$s in total. Nothing is deleted until you confirm it in Review.</string>
+    <string name="group_done_nothing">Nothing went on the delete list.</string>
+    <plurals name="group_show_skipped">
+        <item quantity="one">Look at the skipped group again</item>
+        <item quantity="other">Look at the %1$s skipped groups again</item>
+    </plurals>
+
+    <!-- 2.1: comparing two photos -->
+    <!-- %1$d round, %2$d number of rounds -->
+    <string name="compare_round">Compare %1$d of %2$d</string>
+    <string name="compare_full_screen">Full screen</string>
+    <string name="compare_side_by_side">Side by side</string>
+    <string name="compare_undo">Undo the last choice</string>
+    <string name="compare_keep_this">Keep this</string>
+    <!-- Read by TalkBack. %1$s A or B -->
+    <string name="compare_keep_named">Keep photo %1$s</string>
+    <string name="compare_keep_both">Keep both</string>
+    <!-- Names of the two photos being compared -->
+    <string name="compare_a">A</string>
+    <string name="compare_b">B</string>
+    <!-- %1$s A or B -->
+    <string name="compare_flip">Show %1$s</string>
+    <string name="compare_suggested">Suggested</string>
+
+    <!-- 2.1: Review -->
+    <!-- Read by TalkBack for the round mark on a photo. %1$s file name -->
+    <string name="review_mark_named">Delete %1$s</string>
+    <string name="review_sort">Sort</string>
+    <string name="review_sort_added">Added last first</string>
+    <string name="review_sort_size">Largest first</string>
+    <string name="review_delete_all">Mark all to delete</string>
+
+    <!-- 2.1: details of a photo or video -->
+    <!-- Read by TalkBack: "double tap to show all details" -->
+    <string name="details_open">show all details</string>
+    <string name="details_name">Name</string>
+    <string name="details_folder">Folder</string>
+    <string name="details_size">Size</string>
+    <string name="details_resolution">Resolution</string>
+    <string name="details_length">Length</string>
+    <string name="details_taken">Taken</string>
+    <string name="details_changed">Last changed</string>
 </resources>

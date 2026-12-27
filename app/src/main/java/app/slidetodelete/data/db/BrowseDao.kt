@@ -81,6 +81,14 @@ interface BrowseDao {
     @Query("SELECT id FROM media_item WHERE id IN (:ids)")
     suspend fun indexedIds(ids: List<Long>): List<Long>
 
+    /** Of [ids], the ones on the delete list. */
+    @Query("SELECT media_id FROM staged_deletion WHERE media_id IN (:ids)")
+    suspend fun stagedIds(ids: List<Long>): List<Long>
+
+    /** Of [ids], the ones marked as kept. */
+    @Query("SELECT media_id FROM keep_decision WHERE media_id IN (:ids)")
+    suspend fun keptIds(ids: List<Long>): List<Long>
+
     // --- Custom decks ----------------------------------------------------------------------------
 
     @Query("SELECT * FROM custom_deck WHERE name IS NOT NULL ORDER BY name COLLATE NOCASE ASC, created_at_millis ASC")

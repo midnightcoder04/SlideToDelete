@@ -17,13 +17,13 @@ enum class TopLevelTab(@param:StringRes val label: Int, @param:DrawableRes val i
 
     companion object {
         /**
-         * The tab whose root [route] is, or null for any other screen. Browse opened on one folder or on a smart
-         * cleanup result is a pushed screen (with a back arrow), not the Browse tab.
+         * The tab whose root [route] is, or null for any other screen. Browse opened on one folder, a smart
+         * cleanup result or a deck is a pushed screen (with a back arrow), not the Browse tab.
          */
         fun of(route: AppRoute): TopLevelTab? = when (route) {
             AppRoute.Home -> HOME
             AppRoute.Swipe -> SWIPE
-            is AppRoute.Browse -> if (route.bucketId == null && route.smartSet == null) BROWSE else null
+            is AppRoute.Browse -> if (route.bucketId == null && route.smartSet == null && route.deckKey == null) BROWSE else null
             AppRoute.Tools -> TOOLS
             else -> null
         }

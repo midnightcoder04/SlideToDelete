@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,16 +46,16 @@ internal fun monthColumns(availableDp: Float, fontScale: Float): Int =
 
 /** One row of the month checklist; empty places keep the tiles of a short last row the same size. */
 @Composable
-internal fun MonthRow(months: List<DeckEntry>, columns: Int, underYear: Boolean, onOpen: (DeckId) -> Unit, modifier: Modifier = Modifier) {
+internal fun MonthRow(months: List<DeckEntry>, columns: Int, underYear: Boolean, actions: DeckActions, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-        months.forEach { MonthTile(it, underYear, onClick = { onOpen(it.id) }, Modifier.weight(1f)) }
+        months.forEach { MonthTile(it, underYear, actions, Modifier.weight(1f)) }
         repeat(columns - months.size) { Spacer(Modifier.weight(1f)) }
     }
 }
 
 /** A month as a photo with its name, what is left, and a progress ring; a tick and a softer photo once it is finished. */
 @Composable
-private fun MonthTile(entry: DeckEntry, underYear: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun MonthTile(entry: DeckEntry, underYear: Boolean, actions: DeckActions, modifier: Modifier = Modifier) {
     val fullName = deckTitle(entry.id)
     val name = (entry.id as? DeckId.Month)?.takeIf { underYear }?.let { formatMonthName(it.month) } ?: fullName
     val left = if (entry.finished) {
@@ -65,7 +64,7 @@ private fun MonthTile(entry: DeckEntry, underYear: Boolean, onClick: () -> Unit,
         pluralStringResource(R.plurals.deck_undecided, entry.undecidedCount, NumberFormat.getIntegerInstance().format(entry.undecidedCount))
     }
     val spoken = stringResource(R.string.deck_month_description, fullName, left)
-    Card(onClick = onClick, modifier = modifier.semantics { contentDescription = spoken }, shape = MaterialTheme.shapes.large) {
+    DeckCard(entry, actions, modifier.semantics { contentDescription = spoken }) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).background(PhotoScrim).clearAndSetSemantics {}) {
             if (entry.coverUri != null) {
                 AsyncImage(
@@ -88,7 +87,8 @@ private fun MonthTile(entry: DeckEntry, underYear: Boolean, onClick: () -> Unit,
                 Text(name, style = MaterialTheme.typography.titleSmall, color = OnPhoto, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(left, style = MaterialTheme.typography.labelSmall, color = OnPhoto, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Box(
+            // Nothing until the month is started: an empty ring says little.
+            if (entry.sortedCount > 0) Box(
                 Modifier
                     .align(Alignment.TopEnd)
                     .padding(Spacing.s)

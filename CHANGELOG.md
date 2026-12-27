@@ -18,6 +18,41 @@ The first version for iPhone and iPad (iOS 27 and later), written in Swift.
 - Copies to a USB drive with a byte check, and duplicate and large files in a folder.
 - Widgets, a Control Center button, Siri and Shortcuts, reminders, goals and stats with a card to share.
 
+## 2.1.0
+
+### Own drawings
+- Every deck, category and tool has its own colour drawing instead of a grey icon. The one for Smart cleanup sparkles
+  now and then (not when the phone's animations are off).
+
+### Home and Stats
+- "Start swiping" opens the cards directly, in the deck swiped last. "Choose a deck" sits below it.
+- The storage card is shorter. Tapping it shows what uses the space, and it stays the way you left it.
+- One "Free up space" list, the biggest saving first, with similar photos in it.
+- The goal moved to Stats. Home shows one thin line for it, and only while a goal is set.
+
+### Swipe tab
+- Decks are tiles, two side by side (one with very large text). Progress reads "7 of 14,232 sorted", and there is no bar
+  before a deck is started.
+- Buttons at the top jump to Quick, Categories, Folders and Months.
+- Hold a deck to pin it to the top, view it in Browse or start it over. Starting over only brings back skipped cards.
+
+### Duplicates and similar photos
+- One group at a time with large photos: delete the others, keep all, or skip, and undo any step. All groups at once is
+  still there, behind the button at the top.
+- Compare two photos that zoom and move together, or flip between them full screen at the same spot. The one you keep
+  meets the next.
+- Of nearly equally sharp photos, the one with the most pixels is now suggested, not a smaller copy.
+- One identical copy always stays, and kept or protected photos never go on the delete list from here.
+
+### Photos everywhere
+- In Smart cleanup and Review, tapping a photo opens it. The round mark, or holding the photo, selects it.
+- A photo grows out of its place in the grid and shrinks back into it.
+- Tap the line with size and date on a swipe card for all details of the file.
+
+### Review
+- One large button with the space it frees. "Keep all" and "Move these instead" are in the menu.
+- Sort by size or by what was added last.
+
 ## 2.0.0
 
 ### Swipe tab

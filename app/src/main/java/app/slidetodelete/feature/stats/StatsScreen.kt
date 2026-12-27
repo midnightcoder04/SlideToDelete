@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -23,6 +24,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -72,12 +76,37 @@ fun StatsRoute(onBack: () -> Unit, viewModel: StatsViewModel = hiltViewModel()) 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     ShareIntentEffect(viewModel.shareIntents)
     val palette = shareCardPalette()
-    StatsScreen(state, onBack, onShare = { viewModel.share(palette) })
+    StatsScreen(
+        state,
+        onBack,
+        onShare = { viewModel.share(palette) },
+        onSetGoal = viewModel::setGoal,
+        onClearGoal = viewModel::clearGoal,
+        onGoalCelebrated = viewModel::onGoalCelebrated,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatsScreen(state: StatsUiState, onBack: () -> Unit, onShare: () -> Unit = {}) {
+fun StatsScreen(
+    state: StatsUiState,
+    onBack: () -> Unit,
+    onShare: () -> Unit = {},
+    onSetGoal: (Long) -> Unit = {},
+    onClearGoal: () -> Unit = {},
+    onGoalCelebrated: () -> Unit = {},
+) {
+    var goalDialog by rememberSaveable { mutableStateOf(false) }
+    if (goalDialog) {
+        GoalDialog(
+            current = state.goal?.goal?.targetBytes,
+            onDismiss = { goalDialog = false },
+            onSet = {
+                goalDialog = false
+                onSetGoal(it)
+            },
+        )
+    }
     Scaffold(
         contentWindowInsets = AppInsets.content,
         topBar = {
@@ -113,6 +142,16 @@ fun StatsScreen(state: StatsUiState, onBack: () -> Unit, onShare: () -> Unit = {
                             style = MaterialTheme.typography.numberHero,
                             color = MaterialTheme.appColors.onBrandCard,
                         )
+                    }
+                }
+                item(key = "goal") {
+                    Box(Modifier.animateItem()) {
+                        val goal = state.goal
+                        if (goal == null) {
+                            SetGoalCard(onSetGoal = { goalDialog = true })
+                        } else {
+                            GoalCard(goal, onNewGoal = { goalDialog = true }, onClear = onClearGoal, onCelebrated = onGoalCelebrated)
+                        }
                     }
                 }
                 item(key = "tiles") {

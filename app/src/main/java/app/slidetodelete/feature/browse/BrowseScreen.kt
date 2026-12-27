@@ -97,6 +97,7 @@ import app.slidetodelete.data.media.MediaItem
 import app.slidetodelete.data.swipe.DeckId
 import app.slidetodelete.data.swipe.DeckOrder
 import app.slidetodelete.feature.swipe.FullScreenViewer
+import app.slidetodelete.ui.components.TileBounds
 import app.slidetodelete.ui.components.stagedMessage
 import app.slidetodelete.navigation.HideNavigationChrome
 import app.slidetodelete.ui.components.AppInsets
@@ -262,6 +263,7 @@ fun BrowseScreen(
 ) {
     var overlay by remember { mutableStateOf<BrowseOverlay?>(null) }
     var viewing by remember { mutableStateOf<Long?>(null) }
+    val bounds = remember { TileBounds() }
     var searching by rememberSaveable { mutableStateOf(state.nameInput.isNotEmpty()) }
     val gridState = rememberLazyGridState()
     ScrollToTopEffect { gridState.glideToTop() }
@@ -318,6 +320,7 @@ fun BrowseScreen(
                     loadingFirstPage -> LinearProgressIndicator(Modifier.fillMaxWidth())
                     items.itemCount == 0 && state.summary != null -> EmptyResult(state.query.filter.activeCount > 0, actions.onResetFilters)
                     else -> BrowseGrid(
+                        bounds = bounds,
                         items = items,
                         state = gridState,
                         columns = state.columns,
@@ -334,7 +337,7 @@ fun BrowseScreen(
         }
     }
 
-    viewing?.let { startId -> BrowseViewer(startId, items, gridState, actions, onClose = { viewing = null }) }
+    viewing?.let { startId -> BrowseViewer(startId, items, gridState, bounds, actions, onClose = { viewing = null }) }
 
     when (val o = overlay) {
         is BrowseOverlay.Filters -> FilterSheet(
@@ -396,7 +399,14 @@ fun BrowseScreen(
  * items around the one showing and leaves the grid at that item when the viewer closes.
  */
 @Composable
-private fun BrowseViewer(startId: Long, items: LazyPagingItems<BrowseEntry>, gridState: LazyGridState, actions: BrowseActions, onClose: () -> Unit) {
+private fun BrowseViewer(
+    startId: Long,
+    items: LazyPagingItems<BrowseEntry>,
+    gridState: LazyGridState,
+    bounds: TileBounds,
+    actions: BrowseActions,
+    onClose: () -> Unit,
+) {
     val snapshot = items.itemSnapshotList
     val entries = remember(snapshot) { snapshot.items.filterIsInstance<BrowseEntry.Item>() }
     val byId = remember(entries) { entries.associateBy { it.item.id } }
@@ -410,6 +420,7 @@ private fun BrowseViewer(startId: Long, items: LazyPagingItems<BrowseEntry>, gri
             onClose()
             actions.onOpenTrim(it.id)
         },
+        bounds = bounds,
         decisions = ViewerDecisions(
             markOf = { item -> byId[item.id]?.let { ViewerMark(it.isStaged, it.isKept, it.isProtected) } ?: ViewerMark() },
             onDelete = { item -> actions.onToggleStaged(item, byId[item.id]?.isStaged == true) },

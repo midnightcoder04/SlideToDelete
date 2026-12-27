@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -77,6 +78,9 @@ import app.slidetodelete.ui.components.SectionHeader
 import app.slidetodelete.ui.components.formatItemCount
 import app.slidetodelete.ui.components.formatSize
 import app.slidetodelete.ui.components.listPadding
+import app.slidetodelete.feature.swipe.FullScreenViewer
+import app.slidetodelete.feature.swipe.ViewerSelection
+import app.slidetodelete.ui.components.TileBounds
 import app.slidetodelete.ui.theme.Spacing
 import app.slidetodelete.ui.theme.appColors
 import app.slidetodelete.ui.theme.numberHero
@@ -187,6 +191,19 @@ private fun ChooseContent(
     onClearVideos: () -> Unit,
 ) {
     val c = state.candidates
+    val bounds = remember { TileBounds() }
+    var openId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val open: (Long) -> Unit = { openId = it }
+    openId?.let { id ->
+        val removable = remember(c) { (c.duplicateExtras.map { it.id } + c.videoIds).toSet() }
+        FullScreenViewer(
+            items = remember(c) { (c.duplicates.flatMap { it.items } + c.videos).map { it.item }.distinctBy { it.id } },
+            startId = id,
+            onDismiss = { openId = null },
+            selection = ViewerSelection(isSelected = { it.id in state.selected }, canSelect = { it.id in removable }, onToggle = { onToggle(it.id) }),
+            bounds = bounds,
+        )
+    }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 104.dp),
         modifier = Modifier.fillMaxSize(),
@@ -223,7 +240,7 @@ private fun ChooseContent(
                     modifier = Modifier.padding(horizontal = Spacing.xs),
                 )
             }
-            c.duplicates.forEach { duplicateGroup(it, state, onToggle) }
+            c.duplicates.forEach { duplicateGroup(it, state, bounds, open, onToggle) }
         }
         if (c.videos.isNotEmpty()) {
             header("video-title") {
@@ -243,7 +260,9 @@ private fun ChooseContent(
                 MediaTile(
                     item = video.item,
                     selected = video.id in state.selected,
-                    onClick = { onToggle(video.id) },
+                    onOpen = { open(video.id) },
+                    onToggle = { onToggle(video.id) },
+                    bounds = bounds,
                     enabled = !state.busy,
                     caption = video.item.durationMillis?.let { DurationFormat.format(it) + " · " + formatSize(video.item.sizeBytes) },
                     modifier = Modifier.animateItem(),
@@ -258,7 +277,13 @@ private fun LazyGridScope.header(key: String, content: @Composable () -> Unit) {
 }
 
 /** One group: the copy that stays is marked and cannot be selected; the extra copies start selected. */
-private fun LazyGridScope.duplicateGroup(group: DuplicateGroup, state: QuickWinUiState, onToggle: (Long) -> Unit) {
+private fun LazyGridScope.duplicateGroup(
+    group: DuplicateGroup,
+    state: QuickWinUiState,
+    bounds: TileBounds,
+    onOpen: (Long) -> Unit,
+    onToggle: (Long) -> Unit,
+) {
     val removable = group.removable().mapTo(HashSet()) { it.id }
     header("dup-h-${group.hash}") {
         Text(
@@ -272,7 +297,9 @@ private fun LazyGridScope.duplicateGroup(group: DuplicateGroup, state: QuickWinU
         MediaTile(
             item = member.item,
             selected = member.id in state.selected,
-            onClick = { onToggle(member.id) },
+            onOpen = { onOpen(member.id) },
+            onToggle = { onToggle(member.id) },
+            bounds = bounds,
             enabled = !state.busy && member.id in removable,
             badge = when {
                 member.id == group.defaultKeeperId -> stringResource(R.string.smart_badge_keep)

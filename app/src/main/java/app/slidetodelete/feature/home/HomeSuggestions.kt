@@ -1,43 +1,43 @@
 package app.slidetodelete.feature.home
 
-import androidx.compose.foundation.gestures.snapping.SnapPosition
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.slidetodelete.R
+import app.slidetodelete.data.smart.SimilarSummary
 import app.slidetodelete.data.smart.SmartCard
 import app.slidetodelete.data.suggestions.Suggestion
 import app.slidetodelete.data.suggestions.SuggestionKind
 import app.slidetodelete.data.suggestions.SuggestionPrompt
 import app.slidetodelete.data.suggestions.SuggestionRanker
-import app.slidetodelete.data.suggestions.SuggestionStrip
-import app.slidetodelete.feature.smart.category
 import app.slidetodelete.feature.smart.labelRes
 import app.slidetodelete.navigation.AppRoute
 import app.slidetodelete.ui.components.AccessPrompt
+import app.slidetodelete.ui.components.AppCard
 import app.slidetodelete.ui.components.SectionHeader
+import app.slidetodelete.ui.components.art.ArtTile
+import app.slidetodelete.ui.components.art.DeckArt
 import app.slidetodelete.ui.components.formatSize
 import app.slidetodelete.ui.theme.Spacing
-import app.slidetodelete.ui.theme.StorageCategory
-import app.slidetodelete.ui.theme.appColors
-import app.slidetodelete.ui.theme.numberLarge
+import app.slidetodelete.ui.theme.numberMedium
 import java.text.NumberFormat
 
 /** Where each quick win leads: the existing result screen with the same items. */
@@ -50,75 +50,100 @@ fun SuggestionKind.route(): AppRoute = when (this) {
     SuggestionKind.DUPLICATE_FILES -> AppRoute.DuplicateFiles
 }
 
-/** What a quick win frees, for the colour of its figure (the cleanup's own category colour). */
-fun SuggestionKind.category(): StorageCategory = when (this) {
-    SuggestionKind.DUPLICATES -> SmartCard.DUPLICATES.category()
-    SuggestionKind.OLD_SCREENSHOTS -> SmartCard.SCREENSHOTS.category()
-    SuggestionKind.LARGE_VIDEOS -> SmartCard.LARGE_VIDEOS.category()
-    SuggestionKind.CHAT_MEDIA -> SmartCard.CHAT_MEDIA.category()
-    SuggestionKind.UNUSED_APPS -> StorageCategory.APPS
-    SuggestionKind.DUPLICATE_FILES -> SmartCard.DUPLICATE_FILES.category()
+fun SuggestionKind.art(): DeckArt = when (this) {
+    SuggestionKind.DUPLICATES -> DeckArt.DUPLICATES
+    SuggestionKind.OLD_SCREENSHOTS -> DeckArt.SCREENSHOTS
+    SuggestionKind.LARGE_VIDEOS -> DeckArt.VIDEOS
+    SuggestionKind.CHAT_MEDIA -> DeckArt.CHAT
+    SuggestionKind.UNUSED_APPS -> DeckArt.UNUSED_APPS
+    SuggestionKind.DUPLICATE_FILES -> DeckArt.DUPLICATE_FILES
 }
 
+/** A line of "Free up space" on Home. */
+sealed interface FreeUpRow {
+    data class Similar(val summary: SimilarSummary) : FreeUpRow
+    data class Win(val suggestion: Suggestion) : FreeUpRow
+
+    companion object {
+        /**
+         * Similar photos and the other quick wins as one list, the biggest saving first. Similar photos that were not
+         * looked for yet have no size, so that row comes last.
+         */
+        fun list(similar: SimilarSummary?, suggestions: List<Suggestion>): List<FreeUpRow> {
+            val found = similar?.takeIf { it.count > 0 }
+            val sized = suggestions.map { it.bytes to Win(it) } + listOfNotNull(found?.let { it.bytes to Similar(it) })
+            return sized.sortedByDescending { it.first }.map { it.second } +
+                listOfNotNull(similar?.takeIf { it.count == 0 && it.worthShowing }?.let(::Similar))
+        }
+    }
+}
+
+/** What clearing each kind of clutter frees, biggest first, and the one access that would find more. */
 @Composable
-fun SuggestionsStrip(
-    strip: SuggestionStrip,
+fun FreeUpSpace(
+    rows: List<FreeUpRow>,
+    prompt: SuggestionPrompt?,
     onNavigate: (AppRoute) -> Unit,
     onDismissPrompt: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-        SectionHeader(stringResource(R.string.suggestions_title), supporting = stringResource(R.string.suggestions_subtitle))
-        if (strip.items.isNotEmpty()) {
-            val listState = rememberLazyListState()
-            // A carousel that snaps card by card. It bleeds to the screen edges (negative margin of the list's
-            // own padding) so the next card peeks in as a hint that the row scrolls.
-            LazyRow(
-                state = listState,
-                flingBehavior = rememberSnapFlingBehavior(listState, SnapPosition.Start),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.m),
-                contentPadding = PaddingValues(horizontal = Spacing.screen),
-                modifier = Modifier.layout { measurable, constraints ->
-                    val bleed = Spacing.screen.roundToPx()
-                    val placeable = measurable.measure(constraints.copy(maxWidth = constraints.maxWidth + 2 * bleed))
-                    layout(constraints.maxWidth, placeable.height) { placeable.place(-bleed, 0) }
-                },
-            ) {
-                items(strip.items, key = { it.kind.name }) { s ->
-                    Card(
-                        onClick = { onNavigate(s.kind.route()) },
-                        modifier = Modifier.width(220.dp).animateItem(),
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    ) {
-                        Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                            Text(
-                                formatSize(s.bytes),
-                                style = MaterialTheme.typography.numberLarge,
-                                color = MaterialTheme.appColors.category(s.kind.category()).color,
-                            )
-                            Text(
-                                suggestionTitle(s),
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
+        if (rows.isNotEmpty()) {
+            SectionHeader(stringResource(R.string.suggestions_title), supporting = stringResource(R.string.suggestions_subtitle))
+            AppCard(contentPadding = PaddingValues(vertical = Spacing.s)) {
+                rows.forEach { row ->
+                    when (row) {
+                        is FreeUpRow.Similar -> {
+                            val similar = row.summary
+                            FreeUpLine(
+                                art = DeckArt.SIMILAR,
+                                title = if (similar.count > 0) {
+                                    pluralStringResource(R.plurals.home_similar_found, similar.count, NumberFormat.getIntegerInstance().format(similar.count))
+                                } else {
+                                    stringResource(R.string.home_similar_look)
+                                },
+                                bytes = similar.bytes.takeIf { similar.count > 0 },
+                                onClick = { onNavigate(AppRoute.SmartResult(SmartCard.SIMILAR.key, startAnalysis = !similar.complete)) },
                             )
                         }
+                        is FreeUpRow.Win -> FreeUpLine(
+                            art = row.suggestion.kind.art(),
+                            title = suggestionTitle(row.suggestion),
+                            bytes = row.suggestion.bytes,
+                            onClick = { onNavigate(row.suggestion.kind.route()) },
+                        )
                     }
                 }
             }
         }
-        if (strip.prompt == SuggestionPrompt.USAGE_ACCESS) {
+        if (prompt == SuggestionPrompt.USAGE_ACCESS) {
             AccessPrompt(
                 title = stringResource(R.string.feature_apps_title),
                 body = stringResource(R.string.suggestions_prompt_usage),
                 actionLabel = stringResource(R.string.suggestions_prompt_open),
                 onAction = { onNavigate(AppRoute.UnusedApps) },
-                icon = R.drawable.ic_apps,
+                art = DeckArt.UNUSED_APPS,
                 dismissLabel = stringResource(R.string.suggestions_prompt_dismiss_short),
                 onDismiss = onDismissPrompt,
             )
         }
+    }
+}
+
+/** [bytes] is null when there is nothing to show a size for yet. */
+@Composable
+private fun FreeUpLine(art: DeckArt, title: String, bytes: Long?, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = Spacing.l, vertical = Spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ArtTile(art, size = 52.dp)
+        Spacer(Modifier.width(Spacing.l))
+        Column(Modifier.weight(1f)) {
+            if (bytes != null) Text(formatSize(bytes), style = MaterialTheme.typography.numberMedium)
+            Text(title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

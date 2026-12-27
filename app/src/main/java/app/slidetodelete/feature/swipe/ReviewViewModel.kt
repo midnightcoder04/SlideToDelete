@@ -77,6 +77,9 @@ sealed interface ReviewMessage {
     data class Restored(val restored: Int, val stillInTrash: Int) : ReviewMessage
 }
 
+/** [ADDED]: what was put on the delete list last comes first. */
+enum class ReviewSort { ADDED, SIZE }
+
 data class ReviewUiState(
     val loading: Boolean = true,
     val items: List<ReviewItem> = emptyList(),
@@ -89,6 +92,7 @@ data class ReviewUiState(
     val completed: ReviewMessage.Done? = null,
     /** "Restore these" is running. */
     val restoring: Boolean = false,
+    val sort: ReviewSort = ReviewSort.ADDED,
 ) {
     val selected: List<ReviewItem> get() = items.filter { it.selected }
     val selectedFiles: List<ReviewFile> get() = files.filter { it.selected }
@@ -178,22 +182,34 @@ class ReviewViewModel @Inject constructor(
         val restoring: Boolean = false,
     )
 
-    private val items = combine(repository.observeStagedMedia(), unstagedHere) { staged, unstaged ->
+    private val sort = MutableStateFlow(ReviewSort.ADDED)
+
+    fun setSort(value: ReviewSort) {
+        sort.value = value
+    }
+
+    private val items = combine(repository.observeStagedMedia(), unstagedHere, sort) { staged, unstaged, sort ->
         val stagedIds = staged.mapTo(HashSet()) { it.item.id }
         (staged.map { ReviewItem(it.item, it.row, selected = true) } +
             unstaged.values.filter { it.item.id !in stagedIds }.map { ReviewItem(it.item, it.row, selected = false) })
-            .sortedWith(compareByDescending<ReviewItem> { it.row.stagedAtMillis }.thenByDescending { it.item.id })
+            .sortedWith(
+                compareByDescending<ReviewItem> { if (sort == ReviewSort.SIZE) it.item.sizeBytes else it.row.stagedAtMillis }
+                    .thenByDescending { it.item.id },
+            )
     }
 
-    private val files = combine(filesRepository.observeStagedFiles(), unstagedFilesHere) { staged, unstaged ->
+    private val files = combine(filesRepository.observeStagedFiles(), unstagedFilesHere, sort) { staged, unstaged, sort ->
         val stagedKeys = staged.mapTo(HashSet()) { it.location }
         (staged.map { ReviewFile(it, selected = true) } +
             unstaged.values.filter { it.location !in stagedKeys }.map { ReviewFile(it, selected = false) })
-            .sortedWith(compareByDescending<ReviewFile> { it.row.stagedAtMillis }.thenBy { it.row.location })
+            .sortedWith(
+                compareByDescending<ReviewFile> { if (sort == ReviewSort.SIZE) it.row.sizeBytes else it.row.stagedAtMillis }
+                    .thenBy { it.row.location },
+            )
     }
 
-    val uiState: StateFlow<ReviewUiState> = combine(items, files, preferences.deletionSettings, commit) { items, files, settings, c ->
-        ReviewUiState(false, items, files, settings, c.phase, c.request, c.message, c.completed, c.restoring)
+    val uiState: StateFlow<ReviewUiState> = combine(items, files, preferences.deletionSettings, commit, sort) { items, files, settings, c, sort ->
+        ReviewUiState(false, items, files, settings, c.phase, c.request, c.message, c.completed, c.restoring, sort)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReviewUiState())
 
     // Commit bookkeeping. Lives only in memory: if the process dies while a system dialog is open,

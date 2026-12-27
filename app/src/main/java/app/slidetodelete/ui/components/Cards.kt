@@ -20,6 +20,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.contentColorFor
+import app.slidetodelete.ui.components.art.ArtTile
+import app.slidetodelete.ui.components.art.DeckArt
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -107,20 +110,18 @@ fun AccessPrompt(
     onSecondary: (() -> Unit)? = null,
     onDismiss: (() -> Unit)? = null,
     dismissLabel: String? = null,
+    art: DeckArt? = null,
 ) {
-    Surface(modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.tertiaryContainer) {
+    // With a drawing it is an offer among other cards, not a notice: the drawing brings the colour.
+    val container = if (art == null) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainer
+    Surface(modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = container, contentColor = contentColorFor(container)) {
         Column(Modifier.padding(Spacing.card), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             Row(verticalAlignment = Alignment.Top) {
-                Icon(
-                    painterResource(icon),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                    modifier = Modifier.padding(top = 2.dp).size(24.dp),
-                )
+                if (art != null) ArtTile(art, size = 52.dp) else Icon(painterResource(icon), contentDescription = null, modifier = Modifier.padding(top = 2.dp).size(24.dp))
                 Spacer(Modifier.width(Spacing.m))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                    Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    Text(body, style = MaterialTheme.typography.bodyMedium)
                 }
             }
             FlowRow(

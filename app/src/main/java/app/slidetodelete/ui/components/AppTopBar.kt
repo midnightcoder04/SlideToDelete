@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -28,12 +27,11 @@ import app.slidetodelete.R
 /**
  * The one top app bar of the app.
  *
- * - [large] true: a large title that collapses on scroll (top-level screens). Pass a
- *   `TopAppBarDefaults.exitUntilCollapsedScrollBehavior()` and connect its nested scroll to the screen.
+ * - [large] true: the same bar with a bigger title (top-level screens). Pass a `TopAppBarDefaults.pinnedScrollBehavior()`
+ *   and connect its nested scroll to the screen, so the bar is tinted once content scrolls under it.
  * - [large] false: a small bar; with [onBack] it shows the back arrow (every pushed screen).
  *
- * The title is one line with an ellipsis in the small bar; the large bar lets it wrap to two lines so long
- * titles stay readable at large font sizes. A small bar can carry a one-line [subtitle] (e.g. progress); the bar then
+ * The title is one line with an ellipsis. A small bar can carry a one-line [subtitle] (e.g. progress); the bar then
  * grows with the font size so neither line is clipped.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -56,13 +54,15 @@ fun AppTopBar(
         scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
     )
     if (large) {
-        LargeTopAppBar(
+        val titleStyle = MaterialTheme.typography.headlineSmall
+        TopAppBar(
             title = {
-                Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+                Text(title, style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
             },
             modifier = modifier,
             navigationIcon = nav,
             actions = actions,
+            expandedHeight = twoLineBarHeight(titleStyle, titleStyle, 0),
             colors = colors,
             scrollBehavior = scrollBehavior,
         )

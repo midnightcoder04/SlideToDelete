@@ -4,31 +4,23 @@ import androidx.compose.animation.AnimatedVisibility
 import app.slidetodelete.ui.components.stagedMessage
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -50,23 +42,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.slidetodelete.R
 import app.slidetodelete.data.smart.AgePreset
 import app.slidetodelete.data.smart.ChatDirection
 import app.slidetodelete.data.smart.ChatMediaType
+import app.slidetodelete.data.smart.CleanupGroup
+import app.slidetodelete.data.smart.GroupQueue
+import app.slidetodelete.feature.swipe.FullScreenViewer
+import app.slidetodelete.feature.swipe.ViewerSelection
+import app.slidetodelete.ui.components.TileBounds
+import app.slidetodelete.ui.components.TopBarAction
 import app.slidetodelete.data.smart.DuplicateGroup
 import app.slidetodelete.data.smart.SimilarGroup
 import app.slidetodelete.data.smart.SmartCard
@@ -86,11 +79,9 @@ import app.slidetodelete.ui.components.formatItemCount
 import app.slidetodelete.ui.components.formatSize
 import app.slidetodelete.ui.components.listPadding
 import app.slidetodelete.ui.theme.Spacing
-import app.slidetodelete.ui.theme.SwipeDeleteColor
 import app.slidetodelete.ui.theme.appColors
 import app.slidetodelete.ui.theme.numberMedium
 import app.slidetodelete.util.DurationFormat
-import coil3.compose.AsyncImage
 import java.text.NumberFormat
 import kotlin.math.roundToInt
 
@@ -117,23 +108,39 @@ fun SmartResultRoute(
                     if (result == SnackbarResult.ActionPerformed) navigate(AppRoute.Review)
                 }
                 is SmartEvent.Kept -> snackbar.showSnackbar(resources.getQuantityString(R.plurals.smart_kept_done, event.count, nf.format(event.count)))
+                SmartEvent.OneCopyStays -> snackbar.showSnackbar(resources.getString(R.string.group_one_stays))
                 SmartEvent.NothingSelected -> snackbar.showSnackbar(resources.getString(R.string.smart_nothing_selected))
             }
         }
     }
-    SmartResultScreen(state, snackbar, onBack, viewModel)
+    val queue by viewModel.queue.collectAsStateWithLifecycle()
+    SmartResultScreen(state, queue, snackbar, onBack, onReview = { navigate(AppRoute.Review) }, viewModel)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SmartResultScreen(
     state: SmartResultUiState,
+    queue: GroupQueue,
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
+    onReview: () -> Unit,
     vm: SmartResultViewModel,
 ) {
-    var compareKey by rememberSaveable { mutableStateOf<Long?>(null) }
+    val grouped = state.card == SmartCard.DUPLICATES || state.card == SmartCard.SIMILAR
+    var listed by rememberSaveable { mutableStateOf(false) }
+    // With nothing found (yet), the list has the words for it and how far the analysis is.
+    val oneByOne = grouped && !listed && queue.total > 0
+    var compareKey by rememberSaveable { mutableStateOf<String?>(null) }
     var previewId by rememberSaveable { mutableStateOf<Long?>(null) }
+    // The photo shown large, and the group it is in where there are groups.
+    var openId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var openGroup by rememberSaveable { mutableStateOf<String?>(null) }
+    val open: (Long, String?) -> Unit = { id, group ->
+        openGroup = group
+        openId = id
+    }
+    val bounds = remember { TileBounds() }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         contentWindowInsets = AppInsets.content,
@@ -142,7 +149,14 @@ private fun SmartResultScreen(
                 title = stringResource(state.category?.titleRes() ?: state.card.titleRes()),
                 onBack = onBack,
                 actions = {
-                    if (!state.isEmpty && !state.loading) {
+                    if (grouped && queue.total > 0) {
+                        TopBarAction(
+                            icon = if (listed) R.drawable.ic_view_list else R.drawable.ic_grid_view,
+                            label = stringResource(if (listed) R.string.group_view_one else R.string.group_view_all),
+                            onClick = { listed = !listed },
+                        )
+                    }
+                    if (!oneByOne && !state.isEmpty && !state.loading) {
                         val all = state.selected.size >= state.selectableCount
                         TextButton(onClick = if (all) vm::clearSelection else vm::selectAll, enabled = !state.busy) {
                             Text(stringResource(if (all) R.string.review_select_none else R.string.review_select_all))
@@ -152,6 +166,20 @@ private fun SmartResultScreen(
             )
         },
         bottomBar = {
+            val group = queue.current
+            if (oneByOne) {
+                if (group != null) {
+                    GroupActions(
+                        group = group,
+                        marks = queue.marksOf(group),
+                        onDelete = { vm.deleteMarked(group) },
+                        onKeepAll = { vm.keepAll(group) },
+                        onSkip = { vm.skip(group) },
+                        onCompare = { compareKey = group.key },
+                    )
+                }
+                return@Scaffold
+            }
             AnimatedVisibility(
                 visible = !state.isEmpty && !state.loading,
                 enter = slideInVertically { it },
@@ -179,6 +207,19 @@ private fun SmartResultScreen(
             modifier = Modifier.fillMaxSize(),
             loading = { LoadingState(Modifier.padding(padding)) },
         ) {
+            if (oneByOne) {
+                GroupReview(
+                    queue = queue,
+                    bounds = bounds,
+                    padding = padding,
+                    onOpen = { group, item -> open(item.id, group.key) },
+                    onToggle = { group, item -> vm.toggleMark(group, item.id) },
+                    onUndo = vm::undoStep,
+                    onSkippedAgain = vm::showSkippedAgain,
+                    onReview = onReview,
+                )
+                return@PhaseContent
+            }
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 104.dp),
                 modifier = Modifier.fillMaxSize(),
@@ -196,15 +237,17 @@ private fun SmartResultScreen(
                     }
                 }
                 when (state.card) {
-                    SmartCard.DUPLICATES -> state.duplicates.forEach { duplicateGroup(it, state, vm) }
-                    SmartCard.SIMILAR -> state.similar.forEach { group -> similarGroup(group, state, vm, onCompare = { compareKey = group.key }) }
+                    SmartCard.DUPLICATES -> state.duplicates.forEach { duplicateGroup(it, state, vm, bounds, open, onCompare = { compareKey = it.hash }) }
+                    SmartCard.SIMILAR -> state.similar.forEach { group -> similarGroup(group, state, vm, bounds, open, onCompare = { compareKey = group.key.toString() }) }
                     else -> items(state.items, key = { it.item.id }) { listed ->
                         val item = listed.item
                         val motion = state.card == SmartCard.MOTION_PHOTOS
                         MediaTile(
                             item = item.item,
                             selected = item.id in state.selected,
-                            onClick = { vm.toggle(item.id) },
+                            onOpen = { open(item.id, null) },
+                            onToggle = { vm.toggle(item.id) },
+                            bounds = bounds,
                             enabled = !state.busy,
                             caption = caption(state.card, listed),
                             // Selecting a motion photo means "keep only the photo", not "delete".
@@ -221,15 +264,54 @@ private fun SmartResultScreen(
     if (previewed != null) {
         MotionClipDialog(previewed.item.item, previewed.score?.toLong() ?: 0L, onDismiss = { previewId = null })
     }
-    val compared = compareKey?.let { key -> state.similar.firstOrNull { it.key == key } }
+    val compared = compareKey?.let { groupOf(it, state, queue.current.takeIf { oneByOne }) }
     if (compared != null) {
-        CompareDialog(compared, state.selected, onToggle = vm::toggle, onDismiss = { compareKey = null })
+        CompareScreen(
+            group = compared,
+            onDone = { losers ->
+                compareKey = null
+                if (oneByOne) vm.setMarks(compared, losers) else vm.applyComparison(compared, losers)
+            },
+            onDismiss = { compareKey = null },
+        )
+    }
+    val inGroup = openGroup?.let { groupOf(it, state, queue.current.takeIf { oneByOne }) }
+    val shown = if (openGroup != null) inGroup?.items.orEmpty() else state.items.map { it.item }
+    openId?.let { id ->
+        val motion = state.card == SmartCard.MOTION_PHOTOS
+        FullScreenViewer(
+            items = remember(shown) { shown.map { it.item } },
+            startId = id,
+            onDismiss = { openId = null },
+            selection = ViewerSelection(
+                isSelected = { item -> if (oneByOne && inGroup != null) item.id in queue.marksOf(inGroup) else item.id in state.selected },
+                // The copy that stays, and kept or protected ones, can't be marked here either.
+                canSelect = { item ->
+                    if (oneByOne && inGroup != null) {
+                        inGroup.toggled(queue.marksOf(inGroup), item.id) != null
+                    } else {
+                        item.id !in state.keepers.values && shown.none { it.id == item.id && it.isSpared }
+                    }
+                },
+                onToggle = { item -> if (oneByOne && inGroup != null) vm.toggleMark(inGroup, item.id) else vm.toggle(item.id) },
+                selectedLabel = if (motion) R.string.viewer_selected else R.string.viewer_marked_delete,
+                unselectedLabel = if (motion) R.string.viewer_select else R.string.viewer_mark_delete,
+                tone = if (motion) SelectionTone.NEUTRAL else SelectionTone.DESTRUCTIVE,
+            ),
+            bounds = bounds,
+        )
     }
     // The group can disappear (all of it staged elsewhere); close the dialog then.
     LaunchedEffect(compared == null, state.loading) {
         if (compared == null && !state.loading) compareKey = null
     }
 }
+
+/** The group with [key]: the one on screen, or one of the list of all groups. */
+private fun groupOf(key: String, state: SmartResultUiState, current: CleanupGroup?): CleanupGroup? =
+    current?.takeIf { it.key == key }
+        ?: state.duplicates.firstOrNull { it.hash == key }?.let { CleanupGroup.of(it, state.keepers[key] ?: it.defaultKeeperId) }
+        ?: state.similar.firstOrNull { it.key.toString() == key }?.let(CleanupGroup::of)
 
 private fun LazyGridScope.header(key: String, content: @Composable () -> Unit) {
     item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
@@ -494,19 +576,29 @@ private fun ChatControls(state: SmartResultUiState, vm: SmartResultViewModel) {
     }
 }
 
-private fun LazyGridScope.duplicateGroup(group: DuplicateGroup, state: SmartResultUiState, vm: SmartResultViewModel) {
+private fun LazyGridScope.duplicateGroup(
+    group: DuplicateGroup,
+    state: SmartResultUiState,
+    vm: SmartResultViewModel,
+    bounds: TileBounds,
+    onOpen: (Long, String?) -> Unit,
+    onCompare: () -> Unit,
+) {
     val keeper = state.keepers[group.hash] ?: group.defaultKeeperId
     header("dup-h-${group.hash}") {
         SectionHeader(
             stringResource(R.string.smart_duplicate_group, formatItemCount(group.items.size), formatSize(group.items.first().item.sizeBytes)),
             modifier = Modifier.padding(horizontal = Spacing.xs),
+            action = { TextButton(onClick = onCompare) { Text(stringResource(R.string.smart_compare)) } },
         )
     }
     items(group.items, key = { "dup-${group.hash}-${it.id}" }) { member ->
         MediaTile(
             item = member.item,
             selected = member.id in state.selected,
-            onClick = { vm.toggle(member.id) },
+            onOpen = { onOpen(member.id, group.hash) },
+            onToggle = { vm.toggle(member.id) },
+            bounds = bounds,
             enabled = !state.busy,
             badge = when {
                 member.id == keeper -> stringResource(R.string.smart_badge_keep)
@@ -522,7 +614,14 @@ private fun LazyGridScope.duplicateGroup(group: DuplicateGroup, state: SmartResu
     }
 }
 
-private fun LazyGridScope.similarGroup(group: SimilarGroup, state: SmartResultUiState, vm: SmartResultViewModel, onCompare: () -> Unit) {
+private fun LazyGridScope.similarGroup(
+    group: SimilarGroup,
+    state: SmartResultUiState,
+    vm: SmartResultViewModel,
+    bounds: TileBounds,
+    onOpen: (Long, String?) -> Unit,
+    onCompare: () -> Unit,
+) {
     header("sim-h-${group.key}") {
         // Title, then the group's actions on their own line so neither squeezes the other at large font sizes.
         Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.xs)) {
@@ -544,7 +643,9 @@ private fun LazyGridScope.similarGroup(group: SimilarGroup, state: SmartResultUi
         MediaTile(
             item = member.item,
             selected = member.id in state.selected,
-            onClick = { vm.toggle(member.id) },
+            onOpen = { onOpen(member.id, group.key.toString()) },
+            onToggle = { vm.toggle(member.id) },
+            bounds = bounds,
             enabled = !state.busy,
             badge = when {
                 member.id == group.bestId -> stringResource(R.string.smart_badge_best)
@@ -554,77 +655,5 @@ private fun LazyGridScope.similarGroup(group: SimilarGroup, state: SmartResultUi
             isProtected = member.isProtected,
             modifier = Modifier.animateItem(),
         )
-    }
-}
-
-/** Full-screen pager over one similar group: swipe between shots and mark each to keep or stage. */
-@Composable
-private fun CompareDialog(group: SimilarGroup, selected: Set<Long>, onToggle: (Long) -> Unit, onDismiss: () -> Unit) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        val pager = rememberPagerState { group.items.size }
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
-            HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
-                AsyncImage(
-                    model = group.items[page].item.uri,
-                    contentDescription = group.items[page].item.displayName,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            val member = group.items[pager.currentPage.coerceIn(0, group.items.lastIndex)]
-            val staged = member.id in selected
-            Row(
-                Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onDismiss) {
-                    Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.action_close), tint = Color.White)
-                }
-                Text(
-                    stringResource(R.string.smart_compare_position, pager.currentPage + 1, group.items.size),
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                if (member.id == group.bestId) {
-                    Text(stringResource(R.string.smart_badge_best), color = MaterialTheme.colorScheme.primaryContainer)
-                }
-            }
-            Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.6f))
-                    .navigationBarsPadding().padding(Spacing.l),
-                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-            ) {
-                val sharpness = group.sharpness[member.id]
-                Text(
-                    listOfNotNull(
-                        formatSize(member.item.sizeBytes),
-                        sharpness?.let { stringResource(R.string.smart_sharpness, it.roundToInt().toString()) },
-                    ).joinToString(" · "),
-                    color = Color.White,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Text(
-                    stringResource(if (staged) R.string.smart_compare_delete else R.string.smart_compare_keep),
-                    color = if (staged) SwipeDeleteColor else Color.White,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Button(
-                    onClick = { onToggle(member.id) },
-                    enabled = !member.isKept || staged,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = if (staged) {
-                        ButtonDefaults.buttonColors()
-                    } else {
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.appColors.destructive,
-                            contentColor = MaterialTheme.appColors.onDestructive,
-                        )
-                    },
-                ) {
-                    Text(stringResource(if (staged) R.string.smart_compare_toggle_keep else R.string.smart_compare_toggle_delete))
-                }
-            }
-        }
     }
 }

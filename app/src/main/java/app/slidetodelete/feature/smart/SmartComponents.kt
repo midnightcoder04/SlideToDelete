@@ -1,7 +1,7 @@
 package app.slidetodelete.feature.smart
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -33,21 +33,25 @@ import app.slidetodelete.ui.components.BottomActionBar
 import app.slidetodelete.ui.components.DestructiveButton
 import app.slidetodelete.ui.components.SelectableMediaTile
 import app.slidetodelete.ui.components.SelectionTone
+import app.slidetodelete.ui.components.TileBounds
+import app.slidetodelete.ui.components.tileBounds
 import app.slidetodelete.ui.components.formatItemCount
 import app.slidetodelete.ui.components.formatSize
 import app.slidetodelete.ui.theme.Spacing
 
 /**
  * A media tile of the smart cleanup views: the shared [SelectableMediaTile] in the destructive tone (selected
- * means "will be staged for deletion"). [badge] is a short label such as "Best" or "Keep"; [onSetKeeper] adds a
- * bookmark button (duplicate groups).
+ * means "will be staged for deletion"). Tapping opens the photo; the round mark, or holding the photo, selects it.
+ * [badge] is a short label such as "Best" or "Keep"; [onSetKeeper] adds a bookmark button (duplicate groups).
  */
 @Composable
 fun MediaTile(
     item: MediaItem,
     selected: Boolean,
-    onClick: () -> Unit,
+    onOpen: () -> Unit,
+    onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    bounds: TileBounds? = null,
     badge: String? = null,
     caption: String? = null,
     enabled: Boolean = true,
@@ -56,8 +60,15 @@ fun MediaTile(
     isProtected: Boolean = false,
     tone: SelectionTone = SelectionTone.DESTRUCTIVE,
     onPreview: (() -> Unit)? = null,
+    aspect: Float = 1f,
+    large: Boolean = false,
+    onAspect: ((Float) -> Unit)? = null,
 ) {
     val haptics = LocalHapticFeedback.current
+    val toggle = {
+        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        onToggle()
+    }
     SelectableMediaTile(
         thumbnailUri = item.uri,
         contentDescription = item.displayName,
@@ -71,12 +82,21 @@ fun MediaTile(
         } else {
             null
         },
+        aspect = aspect,
+        large = large,
+        onAspect = onAspect,
+        onToggle = toggle,
+        toggleEnabled = enabled,
+        toggleLabel = stringResource(R.string.tile_select, item.displayName),
         modifier = modifier
+            .tileBounds(bounds, item.id)
             .clip(MaterialTheme.shapes.small)
-            .clickable(enabled = enabled) {
-                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                onClick()
-            },
+            .combinedClickable(
+                onClickLabel = stringResource(R.string.tile_open),
+                onLongClickLabel = stringResource(R.string.browse_select_item),
+                onLongClick = { if (enabled) onToggle() },
+                onClick = onOpen,
+            ),
         topEnd = if (onSetKeeper != null) {
             {
                 // 48dp touch target (the visible badge stays small).
