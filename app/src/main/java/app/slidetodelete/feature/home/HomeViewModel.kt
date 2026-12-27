@@ -14,41 +14,40 @@ import app.slidetodelete.data.media.IndexingState
 import app.slidetodelete.data.media.MediaBreakdown
 import app.slidetodelete.data.media.MediaIndexScheduler
 import app.slidetodelete.data.media.MediaRepository
-import app.slidetodelete.data.storage.DeviceStorage
-import app.slidetodelete.data.storage.DeviceStorageRepository
-import app.slidetodelete.data.swipe.SwipeRepository
 import app.slidetodelete.data.prefs.UserPreferencesRepository
-import app.slidetodelete.data.stats.GoalMath
-import app.slidetodelete.data.stats.GoalProgress
 import app.slidetodelete.data.quickwin.QuickWinOffer
 import app.slidetodelete.data.quickwin.QuickWinProgress
 import app.slidetodelete.data.quickwin.QuickWinRules
 import app.slidetodelete.data.quickwin.QuickWinStatus
 import app.slidetodelete.data.smart.SimilarSummary
 import app.slidetodelete.data.smart.SmartCleanupRepository
+import app.slidetodelete.data.stats.GoalMath
+import app.slidetodelete.data.stats.GoalProgress
+import app.slidetodelete.data.storage.DeviceStorage
+import app.slidetodelete.data.storage.DeviceStorageRepository
 import app.slidetodelete.data.suggestions.SuggestionStrip
 import app.slidetodelete.data.suggestions.SuggestionsRepository
+import app.slidetodelete.data.swipe.SwipeRepository
 import app.slidetodelete.feature.swipe.DeckEntry
+import app.slidetodelete.feature.swipe.LastDeck
 import app.slidetodelete.feature.swipe.OnThisDay
-import app.slidetodelete.widget.WidgetUpdater
-import java.time.Clock
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 data class HomeUiState(
     val storage: DeviceStorage? = null,
@@ -67,10 +66,16 @@ data class HomeUiState(
     val onThisDay: DeckEntry? = null,
     /** Similar photos to clear, or not yet looked for; null until read. */
     val similar: SimilarSummary? = null,
+    /** The deck swiped last, while it has cards left: where "Start swiping" goes on. */
+    val lastDeck: DeckEntry? = null,
+    /** Whether the storage card lists what the space is used for. */
+    val storageDetailsOpen: Boolean = false,
 )
 
 /** The parts of [HomeUiState] that come from the app's own data. */
-private data class HomeExtras(val goal: GoalProgress?, val suggestions: SuggestionStrip, val quickWin: QuickWinOffer, val onThisDay: DeckEntry?, val similar: SimilarSummary?)
+private data class HomeExtras(val goal: GoalProgress?, val suggestions: SuggestionStrip, val quickWin: QuickWinOffer, val onThisDay: DeckEntry?, val similar: SimilarSummary?, val view: HomeView)
+
+private data class HomeView(val lastDeck: DeckEntry?, val storageDetailsOpen: Boolean)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -84,9 +89,8 @@ class HomeViewModel @Inject constructor(
     swipeRepository: SwipeRepository,
     private val preferences: UserPreferencesRepository,
     private val suggestionsRepository: SuggestionsRepository,
-    private val widgets: WidgetUpdater,
-    private val clock: Clock,
     onThisDay: OnThisDay,
+    lastDeck: LastDeck,
 ) : ViewModel() {
 
     private val goal = combine(preferences.goal, preferences.cleanupTotals) { goal, totals ->
@@ -132,7 +136,11 @@ class HomeViewModel @Inject constructor(
         .mapLatest { smartCleanup.similarSummary() }
         .onStart<SimilarSummary?> { emit(null) }
 
-    private val extras = combine(goal, suggestionsRepository.observe(), quickWin, onThisDay.entry, similar, ::HomeExtras)
+    private val view = combine(lastDeck.entry, preferences.storageDetailsOpen, ::HomeView)
+
+    private val extras = combine(goal, suggestionsRepository.observe(), quickWin, onThisDay.entry, combine(similar, view, ::Pair)) { goal, suggestions, quickWin, today, (similar, view) ->
+        HomeExtras(goal, suggestions, quickWin, today, similar, view)
+    }
 
     private val storage = MutableStateFlow<DeviceStorage?>(null)
 
@@ -161,6 +169,8 @@ class HomeViewModel @Inject constructor(
             quickWin = extras.quickWin,
             onThisDay = extras.onThisDay,
             similar = extras.similar,
+            lastDeck = extras.view.lastDeck,
+            storageDetailsOpen = extras.view.storageDetailsOpen,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
@@ -178,23 +188,8 @@ class HomeViewModel @Inject constructor(
 
     fun appSettingsIntent(): Intent = accessRepository.appSettingsIntent()
 
-    /** Starts a new goal from now: only space freed from this moment on counts toward it. */
-    fun setGoal(targetBytes: Long) {
-        viewModelScope.launch {
-            preferences.startGoal(targetBytes, clock.millis(), GoalMath::newGoal)
-            widgets.requestUpdate()
-        }
-    }
-
-    fun clearGoal() {
-        viewModelScope.launch {
-            preferences.clearGoal()
-            widgets.requestUpdate()
-        }
-    }
-
-    fun onGoalCelebrated() {
-        viewModelScope.launch { preferences.setGoalCelebrated() }
+    fun setStorageDetailsOpen(open: Boolean) {
+        viewModelScope.launch { preferences.setStorageDetailsOpen(open) }
     }
 
     /** "Not now" on the quick win card: it is never offered again. */

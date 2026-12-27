@@ -1,4 +1,4 @@
-package app.slidetodelete.feature.home
+package app.slidetodelete.feature.stats
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween

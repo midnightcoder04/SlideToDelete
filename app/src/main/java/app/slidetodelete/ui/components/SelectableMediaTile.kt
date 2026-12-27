@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -23,7 +24,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -31,6 +34,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,6 +43,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.slidetodelete.R
 import app.slidetodelete.ui.theme.Spacing
+import app.slidetodelete.ui.theme.SwipeKeepColor
 import app.slidetodelete.ui.theme.appColors
 import coil3.compose.AsyncImage
 
@@ -55,6 +61,10 @@ enum class SelectionTone { NEUTRAL, DESTRUCTIVE }
  * [showMark] shows the empty circle on unselected tiles (selection mode). [dimUnselected] fades unselected tiles
  * (Review: unselected means "keep"). [cornerRadius] is the tile's resting corner (0 for the dense Browse grid).
  * The caller adds `clickable` and accessibility actions through [modifier].
+ *
+ * With [onToggle] the mark is a control of its own with a 48 dp touch area: tapping it selects, while tapping the photo
+ * does what the caller's `clickable` says (open it). [toggleLabel] is what TalkBack calls it. [aspect] is width by height;
+ * [large] loads the photo itself over its thumbnail, for tiles bigger than a thumbnail is sharp.
  */
 @Composable
 fun SelectableMediaTile(
@@ -71,6 +81,12 @@ fun SelectableMediaTile(
     label: String? = null,
     isVideo: Boolean = false,
     extra: (@Composable BoxScope.() -> Unit)? = null,
+    onToggle: (() -> Unit)? = null,
+    toggleEnabled: Boolean = true,
+    toggleLabel: String? = null,
+    aspect: Float = 1f,
+    large: Boolean = false,
+    onAspect: ((Float) -> Unit)? = null,
 ) {
     val accent = if (tone == SelectionTone.DESTRUCTIVE) MaterialTheme.appColors.destructive else MaterialTheme.colorScheme.primary
     val container = if (tone == SelectionTone.DESTRUCTIVE) {
@@ -87,7 +103,7 @@ fun SelectableMediaTile(
     val baseCorner = cornerRadius
     Box(
         modifier
-            .aspectRatio(1f)
+            .aspectRatio(aspect)
             .semantics { this.selected = selected }
             .drawBehind {
                 // Tinted container behind the inset photo; drawn only while (partly) selected.
@@ -100,7 +116,8 @@ fun SelectableMediaTile(
                 .fillMaxSize()
                 .graphicsLayer {
                     val p = progress
-                    val s = 1f - INSET_SCALE * p
+                    // A large photo is there to be looked at: a thin frame, so it keeps nearly all of its size.
+                    val s = 1f - (if (large) LARGE_INSET_SCALE else INSET_SCALE) * p
                     scaleX = s
                     scaleY = s
                     val corner = baseCorner.toPx() + (SELECTED_CORNER.toPx() - baseCorner.toPx()).coerceAtLeast(0f) * p
@@ -120,12 +137,33 @@ fun SelectableMediaTile(
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
+                onSuccess = onAspect?.let { report ->
+                    { result ->
+                        val size = result.painter.intrinsicSize
+                        if (size.isSpecified && size.height > 0f) report(size.width / size.height)
+                    }
+                },
             )
+            if (large) {
+                AsyncImage(model = thumbnailUri, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }
             if (caption != null || label != null || isVideo) {
-                TileCaption(caption, label, isVideo, Modifier.align(Alignment.BottomStart))
+                TileCaption(caption, label, isVideo, large, Modifier.align(Alignment.BottomStart))
             }
         }
-        if (showMark || selected) {
+        if (onToggle != null) {
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .toggleable(value = selected, enabled = toggleEnabled, role = Role.Checkbox) { onToggle() }
+                    .semantics { if (toggleLabel != null) this.contentDescription = toggleLabel },
+            ) {
+                // The same spot as the plain mark, inside the larger touch area.
+                if (showMark || selected) SelectionMark(selected, accent, Modifier.padding(Spacing.xs).size(28.dp), described = false)
+            }
+        } else if (showMark || selected) {
             SelectionMark(selected, accent, Modifier.align(Alignment.TopStart).padding(Spacing.xs))
         }
         topEnd?.invoke(this)
@@ -135,7 +173,7 @@ fun SelectableMediaTile(
 
 /** Bottom caption over a soft gradient: optional accent [label] ("Best"), play mark, size or duration. */
 @Composable
-private fun TileCaption(caption: String?, label: String?, isVideo: Boolean, modifier: Modifier) {
+private fun TileCaption(caption: String?, label: String?, isVideo: Boolean, large: Boolean, modifier: Modifier) {
     Row(
         modifier
             .fillMaxWidth()
@@ -151,12 +189,12 @@ private fun TileCaption(caption: String?, label: String?, isVideo: Boolean, modi
             Text(
                 label,
                 color = Color.White,
-                style = MaterialTheme.typography.labelSmall,
+                style = if (large) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .background(MaterialTheme.colorScheme.primary, CircleShape)
-                    .padding(horizontal = 6.dp),
+                    .background(SwipeKeepColor, CircleShape)
+                    .padding(horizontal = if (large) 10.dp else 6.dp, vertical = if (large) 2.dp else 0.dp),
             )
             Spacer(Modifier.width(4.dp))
         }
@@ -164,7 +202,7 @@ private fun TileCaption(caption: String?, label: String?, isVideo: Boolean, modi
             Text(
                 caption,
                 color = Color.White,
-                style = MaterialTheme.typography.labelSmall,
+                style = if (large) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
@@ -175,14 +213,20 @@ private fun TileCaption(caption: String?, label: String?, isVideo: Boolean, modi
 
 /** Filled check (selected) or hollow ring (selectable). */
 @Composable
-fun SelectionMark(selected: Boolean, accent: Color, modifier: Modifier = Modifier) {
+fun SelectionMark(selected: Boolean, accent: Color, modifier: Modifier = Modifier, described: Boolean = true) {
+    val tick = when (accent) {
+        MaterialTheme.appColors.destructive -> MaterialTheme.appColors.onDestructive
+        MaterialTheme.colorScheme.primary -> MaterialTheme.colorScheme.onPrimary
+        else -> Color.White
+    }
     Icon(
         painterResource(if (selected) R.drawable.ic_check_circle else R.drawable.ic_circle_outline),
-        contentDescription = stringResource(if (selected) R.string.browse_cell_selected else R.string.browse_cell_unselected),
+        contentDescription = if (described) stringResource(if (selected) R.string.browse_cell_selected else R.string.browse_cell_unselected) else null,
         tint = if (selected) accent else Color.White,
         modifier = modifier
             .size(24.dp)
-            .background(if (selected) Color.White else Color.Black.copy(alpha = 0.28f), CircleShape),
+            // The tick is a hole in the icon: what is behind it has to stand out from the accent, which is light in dark themes.
+            .background(if (selected) tick else Color.Black.copy(alpha = 0.28f), CircleShape),
     )
 }
 
@@ -201,6 +245,7 @@ fun TileBadge(icon: Int, label: String, color: Color, modifier: Modifier = Modif
 }
 
 private const val INSET_SCALE = 0.14f
+private const val LARGE_INSET_SCALE = 0.05f
 private const val DIM_ALPHA = 0.45f
 private val SELECTED_CORNER = 16.dp
 

@@ -67,6 +67,8 @@ import app.slidetodelete.feature.swipe.formatMonth
 import app.slidetodelete.ui.components.SelectableMediaTile
 import app.slidetodelete.ui.components.SelectionMark
 import app.slidetodelete.ui.components.TileBadge
+import app.slidetodelete.ui.components.TileBounds
+import app.slidetodelete.ui.components.tileBounds
 import app.slidetodelete.ui.components.formatSize
 import app.slidetodelete.ui.theme.SwipeDeleteColor
 import app.slidetodelete.ui.theme.SwipeKeepColor
@@ -96,6 +98,7 @@ fun BrowseGrid(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onColumns: (Int) -> Unit = {},
+    bounds: TileBounds? = null,
 ) {
     val selecting = selection.active
     val currentSelection by rememberUpdatedState(selection)
@@ -244,6 +247,7 @@ fun BrowseGrid(
                         }
                         val toggleLabel = stringResource(R.string.browse_select_item)
                         val cellModifier = Modifier
+                            .tileBounds(bounds, entry.item.id)
                             .clickable(onClick = onClick)
                             .semantics {
                                 onLongClick(label = toggleLabel) {

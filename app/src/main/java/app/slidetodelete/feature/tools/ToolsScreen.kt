@@ -1,8 +1,5 @@
 package app.slidetodelete.feature.tools
 
-import app.slidetodelete.navigation.glideToTop
-import app.slidetodelete.navigation.ScrollToTopEffect
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +12,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -25,21 +23,21 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.slidetodelete.R
 import app.slidetodelete.navigation.AppRoute
+import app.slidetodelete.navigation.ScrollToTopEffect
+import app.slidetodelete.navigation.glideToTop
 import app.slidetodelete.ui.components.AppInsets
 import app.slidetodelete.ui.components.AppTopBar
-import app.slidetodelete.ui.components.listPadding
-import app.slidetodelete.ui.components.IconBadge
 import app.slidetodelete.ui.components.NavigationRow
 import app.slidetodelete.ui.components.SectionHeader
+import app.slidetodelete.ui.components.art.ArtTile
+import app.slidetodelete.ui.components.listPadding
 import app.slidetodelete.ui.theme.SlideToDeleteTheme
 import app.slidetodelete.ui.theme.Spacing
-import app.slidetodelete.ui.theme.appColors
 
 @Composable
 fun ToolsRoute(onNavigate: (AppRoute) -> Unit) {
@@ -49,7 +47,7 @@ fun ToolsRoute(onNavigate: (AppRoute) -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ToolsScreen(tools: List<Tool>, links: List<ToolLink>, onNavigate: (AppRoute) -> Unit) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val gridState = rememberLazyGridState()
     ScrollToTopEffect(scrollBehavior) { gridState.glideToTop() }
     Scaffold(
@@ -92,8 +90,6 @@ fun ToolsScreen(tools: List<Tool>, links: List<ToolLink>, onNavigate: (AppRoute)
 
 @Composable
 private fun ToolTile(tool: Tool, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    // Neutral tile, coloured badge: one fixed accent per tool, the same with or without dynamic colour.
-    val accent = MaterialTheme.appColors.accent(tool.tone)
     Card(
         onClick = onClick,
         modifier = modifier.fillMaxWidth().heightIn(min = 168.dp),
@@ -101,7 +97,8 @@ private fun ToolTile(tool: Tool, onClick: () -> Unit, modifier: Modifier = Modif
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(Modifier.padding(Spacing.l)) {
-            IconBadge(painterResource(tool.icon), size = 48.dp, containerColor = accent.container, contentColor = accent.onContainer)
+            // Smart cleanup finds the most, so it stands out a little.
+            ArtTile(tool.art, size = 64.dp, sparkling = tool == Tool.SMART)
             Spacer(Modifier.height(Spacing.l))
             Text(stringResource(tool.title), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(Spacing.xs))

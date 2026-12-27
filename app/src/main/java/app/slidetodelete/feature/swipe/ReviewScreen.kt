@@ -1,5 +1,13 @@
 package app.slidetodelete.feature.swipe
 
+import app.slidetodelete.ui.components.TileBounds
+import app.slidetodelete.ui.components.tileBounds
+import app.slidetodelete.ui.components.TopBarAction
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.combinedClickable
@@ -126,6 +134,7 @@ fun ReviewRoute(
         onDismissConfirm = viewModel::onDismissConfirm,
         onMessageShown = viewModel::onMessageShown,
         onRestore = viewModel::restoreJustTrashed,
+        onSort = viewModel::setSort,
         pendingCard = if (pending.isEmpty) {
             null
         } else {
@@ -150,13 +159,15 @@ fun ReviewScreen(
     onDismissConfirm: () -> Unit,
     onMessageShown: () -> Unit,
     onRestore: () -> Unit = {},
+    onSort: (ReviewSort) -> Unit = {},
     pendingCard: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val snackbar = remember { SnackbarHostState() }
     val messageText = state.message?.let { reviewMessageText(it) }
     MessageSnackbarEffect(messageText, snackbar, onMessageShown)
     val haptics = LocalHapticFeedback.current
-    // The photo or video held down to see it large.
+    val bounds = remember { TileBounds() }
+    // The photo or video shown large.
     var viewing by remember { mutableStateOf<Long?>(null) }
 
     Scaffold(
@@ -168,13 +179,7 @@ fun ReviewScreen(
                 onBack = onBack,
                 actions = {
                     if (!state.isEmpty && state.completed == null) {
-                        val allSelected = state.allSelected
-                        TextButton(
-                            onClick = if (allSelected) onSelectNone else onSelectAll,
-                            enabled = !state.busy,
-                        ) {
-                            Text(stringResource(if (allSelected) R.string.review_select_none else R.string.review_select_all))
-                        }
+                        ReviewMenu(state, onSort, onKeepAll = onSelectNone, onDeleteAll = onSelectAll, onMoveInstead = onMoveInstead)
                     }
                 },
             )
@@ -188,7 +193,7 @@ fun ReviewScreen(
                 CommitBar(state, onCommit = {
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                     onCommit()
-                }, onMoveInstead = onMoveInstead, onKeepInstead = onSelectNone, onPutBack = onSelectAll, onDone = onBack)
+                }, onPutBack = onSelectAll, onDone = onBack)
             }
         },
     ) { padding ->
@@ -246,7 +251,10 @@ fun ReviewScreen(
                         }
                     }
                     items(visualItems, key = { it.item.id }) { item ->
-                        val toggleLabel = stringResource(if (item.selected) R.string.review_action_keep else R.string.review_action_delete)
+                        val toggle = {
+                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            onToggle(item)
+                        }
                         SelectableMediaTile(
                             thumbnailUri = item.item.uri,
                             contentDescription = item.item.displayName,
@@ -256,18 +264,19 @@ fun ReviewScreen(
                             caption = formatSize(item.item.sizeBytes),
                             isVideo = item.item.type == MediaType.VIDEO,
                             extra = if (item.selected) null else { { KeptPill(Modifier.align(Alignment.Center)) } },
+                            onToggle = toggle,
+                            toggleEnabled = !state.busy,
+                            toggleLabel = stringResource(R.string.review_mark_named, item.item.displayName),
                             modifier = Modifier
                                 .animateItem()
+                                .tileBounds(bounds, item.item.id)
                                 .clip(MaterialTheme.shapes.small)
                                 .combinedClickable(
-                                    enabled = !state.busy,
-                                    onClickLabel = toggleLabel,
-                                    onLongClickLabel = stringResource(R.string.swipe_action_open),
-                                    onLongClick = { viewing = item.item.id },
-                                ) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                    onToggle(item)
-                                },
+                                    onClickLabel = stringResource(R.string.tile_open),
+                                    onLongClickLabel = stringResource(R.string.browse_select_item),
+                                    onLongClick = { if (!state.busy) toggle() },
+                                    onClick = { viewing = item.item.id },
+                                ),
                         )
                     }
                     if (audioItems.isNotEmpty()) {
@@ -311,6 +320,7 @@ fun ReviewScreen(
                 onDelete = toggle,
                 onKeep = toggle,
             ),
+            bounds = bounds,
         )
     }
 
@@ -419,8 +429,6 @@ private fun ReviewFileRow(file: ReviewFile, enabled: Boolean, onClick: () -> Uni
 private fun CommitBar(
     state: ReviewUiState,
     onCommit: () -> Unit,
-    onMoveInstead: () -> Unit,
-    onKeepInstead: () -> Unit,
     onPutBack: () -> Unit,
     onDone: () -> Unit,
 ) {
@@ -457,20 +465,53 @@ private fun CommitBar(
             if (permanent) R.string.review_commit_delete else R.string.review_commit_trash,
             formatSize(state.selectedBytes),
         )
-        if (permanent) {
-            DestructiveButton(label, onClick = onCommit)
-        } else {
-            Button(onClick = onCommit, modifier = Modifier.fillMaxWidth()) {
-                Text(label, textAlign = TextAlign.Center)
+        DestructiveButton(label, onClick = onCommit, modifier = Modifier.heightIn(min = 56.dp))
+    }
+}
+
+/** The order of the list, and what else can be done with everything on it. */
+@Composable
+private fun ReviewMenu(
+    state: ReviewUiState,
+    onSort: (ReviewSort) -> Unit,
+    onKeepAll: () -> Unit,
+    onDeleteAll: () -> Unit,
+    onMoveInstead: () -> Unit,
+) {
+    var sorting by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
+    Box {
+        TopBarAction(R.drawable.ic_sort, stringResource(R.string.review_sort), onClick = { sorting = true })
+        DropdownMenu(expanded = sorting, onDismissRequest = { sorting = false }) {
+            ReviewSort.entries.forEach { sort ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(if (sort == ReviewSort.ADDED) R.string.review_sort_added else R.string.review_sort_size)) },
+                    onClick = {
+                        sorting = false
+                        onSort(sort)
+                    },
+                    trailingIcon = if (sort == state.sort) ({ Icon(painterResource(R.drawable.ic_check), contentDescription = null) }) else null,
+                    modifier = Modifier.semantics { selected = sort == state.sort },
+                )
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = onKeepInstead, modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.review_keep_instead), textAlign = TextAlign.Center)
+    }
+    Box {
+        TopBarAction(R.drawable.ic_more_vert, stringResource(R.string.action_more), onClick = { more = true }, enabled = !state.busy)
+        DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+            val item = @Composable { label: Int, enabled: Boolean, action: () -> Unit ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(label)) },
+                    enabled = enabled,
+                    onClick = {
+                        more = false
+                        action()
+                    },
+                )
             }
-            OutlinedButton(onClick = onMoveInstead, modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.review_move_instead), textAlign = TextAlign.Center)
-            }
+            item(R.string.group_keep_all, state.selectedCount > 0, onKeepAll)
+            item(R.string.review_delete_all, !state.allSelected, onDeleteAll)
+            item(R.string.review_move_instead, state.selectedCount > 0, onMoveInstead)
         }
     }
 }

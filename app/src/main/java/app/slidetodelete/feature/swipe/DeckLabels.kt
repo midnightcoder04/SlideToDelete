@@ -9,6 +9,8 @@ import app.slidetodelete.R
 import app.slidetodelete.data.categories.PhotoCategory
 import app.slidetodelete.data.swipe.DeckId
 import app.slidetodelete.feature.smart.titleRes
+import app.slidetodelete.ui.components.art.DeckArt
+import app.slidetodelete.ui.components.art.art
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -47,6 +49,18 @@ fun deckDescription(deckId: DeckId): String? = when (deckId) {
     DeckId.Audio -> stringResource(R.string.deck_audio_body)
     is DeckId.Category -> stringResource(R.string.deck_category_body)
     else -> null
+}
+
+/** The drawing of a deck; folders and months normally show a photo of their own instead. */
+fun DeckId.art(): DeckArt = when (this) {
+    DeckId.Screenshots -> DeckArt.SCREENSHOTS
+    DeckId.Videos -> DeckArt.VIDEOS
+    DeckId.Largest -> DeckArt.LARGEST
+    DeckId.Random, DeckId.Round -> DeckArt.RANDOM
+    DeckId.Audio -> DeckArt.AUDIO
+    is DeckId.Custom -> DeckArt.SAVED
+    is DeckId.Category -> PhotoCategory.fromKey(categoryKey)?.art() ?: DeckArt.ALL
+    DeckId.All, DeckId.OnThisDay, is DeckId.Folder, is DeckId.Month -> DeckArt.ALL
 }
 
 /** "May" in the device locale, for a tile under its year. */

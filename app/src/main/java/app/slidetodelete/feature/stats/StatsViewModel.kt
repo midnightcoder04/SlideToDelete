@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.slidetodelete.data.prefs.CleanupTotals
 import app.slidetodelete.data.prefs.UserPreferencesRepository
+import app.slidetodelete.data.stats.GoalMath
+import app.slidetodelete.data.stats.GoalProgress
 import app.slidetodelete.data.stats.SourceBreakdown
 import app.slidetodelete.data.stats.StatsRepository
 import app.slidetodelete.data.stats.WeekBucket
@@ -14,19 +16,20 @@ import app.slidetodelete.feature.share.ShareCardContent
 import app.slidetodelete.feature.share.ShareCardFormat
 import app.slidetodelete.feature.share.ShareCardMaker
 import app.slidetodelete.feature.share.ShareCardPalette
+import app.slidetodelete.widget.WidgetUpdater
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
 import java.time.Clock
 import java.time.temporal.WeekFields
 import java.util.Locale
 import javax.inject.Inject
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 data class StatsUiState(
     val loaded: Boolean = false,
@@ -38,15 +41,18 @@ data class StatsUiState(
     val trackingSinceMillis: Long? = null,
     /** The share card's content; null (and the Share action hidden) while nothing has been freed. */
     val share: ShareCardContent? = null,
+    /** Null when no goal is set. */
+    val goal: GoalProgress? = null,
 )
 
 @HiltViewModel
 class StatsViewModel @Inject constructor(
-    preferences: UserPreferencesRepository,
+    private val preferences: UserPreferencesRepository,
     stats: StatsRepository,
     swipeRepository: SwipeRepository,
-    clock: Clock,
+    private val clock: Clock,
     private val shareCards: ShareCardMaker,
+    private val widgets: WidgetUpdater,
 ) : ViewModel() {
 
     private val zone = clock.zone
@@ -54,12 +60,12 @@ class StatsViewModel @Inject constructor(
     private val now = clock.millis()
 
     val uiState: StateFlow<StatsUiState> = combine(
-        preferences.cleanupTotals,
+        combine(preferences.cleanupTotals, preferences.goal, ::Pair),
         stats.observeBySource(),
         stats.observeSince(WeeklyHistory.windowStartMillis(now, zone, firstDay, WEEKS)),
         swipeRepository.observeKeepCount(),
         stats.observeTrackingSince(),
-    ) { totals, bySource, events, kept, since ->
+    ) { (totals, goal), bySource, events, kept, since ->
         StatsUiState(
             loaded = true,
             totals = totals,
@@ -68,8 +74,28 @@ class StatsViewModel @Inject constructor(
             weeks = WeeklyHistory.buckets(events, clock.millis(), zone, firstDay, WEEKS),
             trackingSinceMillis = since,
             share = ShareCardFormat.content(totals, bySource, since),
+            goal = goal?.let { GoalMath.progress(it, totals.bytesFreed) },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatsUiState())
+
+    /** Starts a new goal from now: only space freed from this moment on counts toward it. */
+    fun setGoal(targetBytes: Long) {
+        viewModelScope.launch {
+            preferences.startGoal(targetBytes, clock.millis(), GoalMath::newGoal)
+            widgets.requestUpdate()
+        }
+    }
+
+    fun clearGoal() {
+        viewModelScope.launch {
+            preferences.clearGoal()
+            widgets.requestUpdate()
+        }
+    }
+
+    fun onGoalCelebrated() {
+        viewModelScope.launch { preferences.setGoalCelebrated() }
+    }
 
     private val _shareIntents = Channel<Intent>(Channel.BUFFERED)
 

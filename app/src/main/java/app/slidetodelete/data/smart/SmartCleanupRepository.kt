@@ -95,6 +95,36 @@ class SmartCleanupRepository @Inject constructor(
         present.size
     }
 
+    /**
+     * One step of the "one group at a time" view: puts [ids] of [group] on the delete list and returns exactly the ones
+     * added, for [undoStage]. Checked against the database as it is now, because the view can be a moment behind: kept and
+     * protected items are left alone, and nothing is added when no identical copy would be left outside the list.
+     */
+    suspend fun stageStep(group: CleanupGroup, ids: Set<Long>, card: SmartCard): List<Long> = db.withTransaction {
+        val now = clock.millis()
+        val present = present(group.ids)
+        val staged = present.chunked(CHUNK).flatMapTo(HashSet()) { browseDao.stagedIds(it) }
+        val spared = present.chunked(CHUNK).flatMapTo(HashSet()) { browseDao.protectedIds(it) + browseDao.keptIds(it) }
+        val adding = present.filter { it in group.safeMarks(ids) && it !in staged && it !in spared }
+        if (group.exact && present.all { it in staged || it in adding }) return@withTransaction emptyList()
+        adding.chunked(CHUNK).forEach { chunk -> browseDao.insertStagedIfAbsent(chunk.map { StagedDeletionEntity(it, now, sourceKey(card)) }) }
+        adding
+    }
+
+    /** Marks all of [group] as kept and returns exactly the ones that were not before, for [undoKeep]. */
+    suspend fun keepStep(group: CleanupGroup, card: SmartCard): List<Long> = db.withTransaction {
+        val now = clock.millis()
+        val present = present(group.ids)
+        val decided = present.chunked(CHUNK).flatMapTo(HashSet()) { browseDao.keptIds(it) + browseDao.stagedIds(it) }
+        val adding = present.filter { it !in decided }
+        adding.chunked(CHUNK).forEach { chunk -> browseDao.insertKeepsIfAbsent(chunk.map { KeepDecisionEntity(it, now, sourceKey(card)) }) }
+        adding
+    }
+
+    suspend fun undoStage(ids: List<Long>) = db.withTransaction { ids.chunked(CHUNK).forEach { browseDao.deleteStaged(it) } }
+
+    suspend fun undoKeep(ids: List<Long>) = db.withTransaction { ids.chunked(CHUNK).forEach { browseDao.deleteKeeps(it) } }
+
     private suspend fun present(ids: Collection<Long>): List<Long> =
         ids.distinct().chunked(CHUNK).flatMap { browseDao.indexedIds(it) }
 

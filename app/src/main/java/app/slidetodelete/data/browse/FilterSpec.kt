@@ -215,6 +215,24 @@ data class BrowseQuery(
 }
 
 /**
+ * What Browse shows for this deck: the same items in the same order. Null for decks it cannot show (random picks, "On this
+ * day", audio) and for [DeckId.Custom], whose query is stored in the database.
+ */
+fun DeckId.browseQuery(): BrowseQuery? = when (this) {
+    DeckId.All -> BrowseQuery()
+    DeckId.Screenshots -> BrowseQuery(filter = FilterSpec(kinds = setOf(MediaKind.SCREENSHOT)), sort = DeckOrder.OLDEST)
+    DeckId.Videos -> BrowseQuery(filter = FilterSpec(kinds = setOf(MediaKind.VIDEO, MediaKind.SCREEN_RECORDING)), sort = DeckOrder.LARGEST)
+    DeckId.Largest -> BrowseQuery(sort = DeckOrder.LARGEST)
+    is DeckId.Folder -> BrowseQuery(filter = FilterSpec(bucketIds = setOf(bucketId)))
+    is DeckId.Month -> BrowseQuery(filter = FilterSpec(date = DateRule(year = year, month = month)), sort = DeckOrder.OLDEST)
+    is DeckId.Category -> BrowseQuery(filter = FilterSpec(category = categoryKey))
+    DeckId.Random, DeckId.Round, DeckId.OnThisDay, DeckId.Audio, is DeckId.Custom -> null
+}
+
+/** Whether "View in Browse" can be offered for this deck. */
+val DeckId.browsable: Boolean get() = this is DeckId.Custom || browseQuery() != null
+
+/**
  * JSON form of [BrowseQuery] stored in `custom_deck.spec_json` and the browser's saved state. Decoding is
  * tolerant: unknown fields are ignored, missing fields take their defaults, unknown enum values fall back to
  * the default (or are dropped from sets), so rows written by other app versions still load.

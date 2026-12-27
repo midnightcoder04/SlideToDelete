@@ -21,6 +21,7 @@ class TopLevelTabTest {
     @Test fun filteredBrowseIsAPushedScreen() {
         assertNull(TopLevelTab.of(AppRoute.Browse(bucketId = 7L)))
         assertNull(TopLevelTab.of(AppRoute.Browse(smartSet = "dups")))
+        assertNull(TopLevelTab.of(AppRoute.Browse(deckKey = "all")))
     }
 
     @Test fun pushedScreensHaveNoTab() {

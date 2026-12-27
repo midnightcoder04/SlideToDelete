@@ -158,8 +158,22 @@ class UserPreferencesRepository @Inject constructor(
 
     /** Order of the folder and month decks, and whether finished decks are hidden, on the Swipe tab. */
     val deckListOptions: Flow<DeckListOptions> = dataStore.data.map {
-        DeckListOptions(sort = DeckSort.fromKey(it[Keys.DECK_SORT]), hideFinished = it[Keys.HIDE_FINISHED_DECKS] ?: false)
+        DeckListOptions(
+            sort = DeckSort.fromKey(it[Keys.DECK_SORT]),
+            hideFinished = it[Keys.HIDE_FINISHED_DECKS] ?: false,
+            pinned = pinnedDecks(it[Keys.PINNED_DECKS]),
+        )
     }
+
+    /** Puts a deck ([key] is a `DeckId.key`) at the top of the Swipe tab, or takes it back down. The newest pin is first. */
+    suspend fun setDeckPinned(key: String, pinned: Boolean) {
+        dataStore.edit {
+            val others = pinnedDecks(it[Keys.PINNED_DECKS]) - key
+            it[Keys.PINNED_DECKS] = (if (pinned) listOf(key) + others else others).joinToString("\n")
+        }
+    }
+
+    private fun pinnedDecks(stored: String?): List<String> = stored.orEmpty().split('\n').filter { it.isNotEmpty() }
 
     suspend fun setDeckSort(sort: DeckSort) {
         dataStore.edit { it[Keys.DECK_SORT] = sort.key }
@@ -167,6 +181,13 @@ class UserPreferencesRepository @Inject constructor(
 
     suspend fun setHideFinishedDecks(hide: Boolean) {
         dataStore.edit { it[Keys.HIDE_FINISHED_DECKS] = hide }
+    }
+
+    /** Whether the storage card on Home shows what the space is used for. */
+    val storageDetailsOpen: Flow<Boolean> = dataStore.data.map { it[Keys.STORAGE_DETAILS_OPEN] ?: false }
+
+    suspend fun setStorageDetailsOpen(open: Boolean) {
+        dataStore.edit { it[Keys.STORAGE_DETAILS_OPEN] = open }
     }
 
     /** Size asked for in the last quick round, for "Another round". */
@@ -460,6 +481,8 @@ class UserPreferencesRepository @Inject constructor(
         val SWIPE_ALBUM_NAME = stringPreferencesKey("swipe_album_name")
         val DECK_SORT = stringPreferencesKey("deck_sort")
         val HIDE_FINISHED_DECKS = booleanPreferencesKey("hide_finished_decks")
+        val PINNED_DECKS = stringPreferencesKey("pinned_decks")
+        val STORAGE_DETAILS_OPEN = booleanPreferencesKey("storage_details_open")
         val ROUND_SIZE = intPreferencesKey("round_size")
         val SWIPE_SOUNDS = booleanPreferencesKey("swipe_sounds")
         val SWIPE_BUTTONS = stringPreferencesKey("swipe_buttons")

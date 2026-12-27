@@ -106,6 +106,8 @@ class KeeperRulesTest {
             KeeperRules.chooseBest(listOf(QualityCandidate(1, 50.0, 100), QualityCandidate(2, 80.0, 10), QualityCandidate(3, null, 1000))),
         )
         assertEquals(3L, KeeperRules.chooseBest(listOf(QualityCandidate(1, 50.0, 100), QualityCandidate(3, 50.0, 200))))
+        // Nearly equal scores: the larger original, not the smaller copy that scores a little higher.
+        assertEquals(5L, KeeperRules.chooseBest(listOf(QualityCandidate(4, 1150.0, 100), QualityCandidate(5, 1126.0, 200))))
         assertEquals(1L, KeeperRules.chooseBest(listOf(QualityCandidate(4, null, 1), QualityCandidate(1, null, 1))))
     }
 }

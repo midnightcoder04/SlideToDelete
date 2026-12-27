@@ -13,6 +13,8 @@ data class KeeperCandidate(
 data class QualityCandidate(val id: Long, val sharpness: Double?, val pixels: Long)
 
 object KeeperRules {
+    /** At least this share of the best sharpness counts as equally sharp. */
+    private const val SAME_SHARPNESS = 0.9
     private val NUMBERED_CAMERA = Regex("""\d{3}[A-Za-z_]+""")
 
     /**
@@ -41,12 +43,18 @@ object KeeperRules {
         return folder.equals("Camera", ignoreCase = true) || NUMBERED_CAMERA.matches(folder)
     }
 
-    /** The sharpest member of a similar group (ties: more pixels, then lowest id). Unknown sharpness ranks last. */
+    /**
+     * The sharpest member of a similar group. Scores this close say nothing, while a smaller copy of the same photo (sent by
+     * a messenger, say) really has less detail: among nearly equally sharp ones the one with the most pixels wins, then the
+     * sharper one, then the lowest id. Unknown sharpness ranks last.
+     */
     fun chooseBest(members: Collection<QualityCandidate>): Long {
         require(members.isNotEmpty()) { "empty group" }
+        val sharpest = members.maxOf { it.sharpness ?: Double.NEGATIVE_INFINITY }
         return members.minWith(
-            compareByDescending<QualityCandidate> { it.sharpness ?: Double.NEGATIVE_INFINITY }
+            compareByDescending<QualityCandidate> { sharpest.isInfinite() || (it.sharpness ?: Double.NEGATIVE_INFINITY) >= sharpest * SAME_SHARPNESS }
                 .thenByDescending { it.pixels }
+                .thenByDescending { it.sharpness ?: Double.NEGATIVE_INFINITY }
                 .thenBy { it.id },
         ).id
     }

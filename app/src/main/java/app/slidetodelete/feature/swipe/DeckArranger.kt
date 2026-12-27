@@ -13,6 +13,8 @@ data class MonthGroup(val year: Int?, val months: List<DeckEntry>, val done: Int
 /** What the Swipe tab lists after searching, hiding and sorting. */
 data class ArrangedDecks(
     val onThisDay: DeckEntry?,
+    /** Pinned decks of any kind; they are left out of their own section. */
+    val pinned: List<DeckEntry>,
     val builtIns: List<DeckEntry>,
     val categories: List<DeckEntry>,
     val saved: List<DeckEntry>,
@@ -23,10 +25,13 @@ data class ArrangedDecks(
     val monthsTotal: Int,
 ) {
     val isEmpty: Boolean
-        get() = onThisDay == null && builtIns.isEmpty() && categories.isEmpty() && saved.isEmpty() && folders.isEmpty() && months.isEmpty()
+        get() = onThisDay == null && pinned.isEmpty() && builtIns.isEmpty() && categories.isEmpty() && saved.isEmpty() && folders.isEmpty() && months.isEmpty()
 }
 
 val DeckEntry.finished: Boolean get() = undecidedCount == 0
+
+/** How many items are kept, on the delete list or otherwise decided. */
+val DeckEntry.sortedCount: Int get() = (itemCount - undecidedCount).coerceAtLeast(0)
 
 object DeckArranger {
     /** [titleOf] gives the name a deck is shown with: searching and sorting by name use it. */
@@ -38,8 +43,12 @@ object DeckArranger {
             val title = fold(titleOf(entry))
             return words.all { it in title }
         }
-        val folders = decks.folders.filter(::shown).sortedFor(options.sort, titleOf)
-        val months = decks.months.filter(::shown).sortedFor(options.sort, titleOf)
+        val every = (decks.builtIns + decks.categories + decks.saved + decks.folders + decks.months).associateBy { it.id.key }
+        val pins = options.pinned.toSet()
+        val pinned = options.pinned.mapNotNull(every::get)
+        fun listed(entry: DeckEntry) = entry.id.key !in pins && shown(entry)
+        val folders = decks.folders.filter(::listed).sortedFor(options.sort, titleOf)
+        val months = decks.months.filter(::listed).sortedFor(options.sort, titleOf)
         val byYear = options.sort == DeckSort.DEFAULT || options.sort == DeckSort.DATE
         val groups = when {
             months.isEmpty() -> emptyList()
@@ -54,9 +63,10 @@ object DeckArranger {
         }
         return ArrangedDecks(
             onThisDay = decks.onThisDay?.takeIf(::shown),
-            builtIns = decks.builtIns.filter(::shown),
-            categories = decks.categories.filter(::shown),
-            saved = decks.saved.filter(::shown),
+            pinned = pinned.filter(::shown),
+            builtIns = decks.builtIns.filter(::listed),
+            categories = decks.categories.filter(::listed),
+            saved = decks.saved.filter(::listed),
             folders = folders,
             months = groups,
             monthsDone = decks.months.count { it.finished },

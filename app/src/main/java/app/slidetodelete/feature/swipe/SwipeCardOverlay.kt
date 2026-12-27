@@ -32,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -125,6 +126,9 @@ fun SwipeCardOverlay(
         }
     }
 
+    var showDetails by remember(top?.id) { mutableStateOf(false) }
+    if (showDetails && top != null) MediaDetailsSheet(top, onDismiss = { showDetails = false })
+
     val undo = @Composable { onPhoto: Boolean ->
         UndoButton(enabled = canUndo, onPhoto = onPhoto, pop = rememberPulseBounce(pulses, null)) {
             haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
@@ -153,7 +157,7 @@ fun SwipeCardOverlay(
             verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            InfoText(top)
+            InfoText(top, onClick = { showDetails = true })
             if (spec.albumChip) AlbumChip(album, onChangeAlbum)
             if (top.type == MediaType.VIDEO) SoundButton(soundOn) { onSoundChange(!soundOn) }
         }
@@ -252,9 +256,12 @@ fun SwipeCardOverlay(
     }
 }
 
-/** Size, resolution or duration, date and folder of [item]; up to two lines, then an ellipsis (large font sizes). */
+/**
+ * Size, resolution or duration, date and folder of [item]; up to two lines, then an ellipsis (large font sizes). Tapping it
+ * opens all the details.
+ */
 @Composable
-private fun InfoText(item: MediaItem) {
+private fun InfoText(item: MediaItem, onClick: () -> Unit) {
     val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(item.effectiveDateMillis))
     val detail = when {
         item.type != MediaType.IMAGE && item.durationMillis != null -> DurationFormat.format(item.durationMillis)
@@ -263,19 +270,30 @@ private fun InfoText(item: MediaItem) {
     }
     val rest = listOfNotNull(detail, date, item.bucketName?.takeIf { it.isNotBlank() })
     val separator = stringResource(R.string.swipe_info_separator)
-    Text(
-        buildAnnotatedString {
-            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(formatSize(item.sizeBytes)) }
-            rest.forEach {
-                append(separator)
-                append(it)
-            }
-        },
-        color = OnPhoto,
-        style = MaterialTheme.typography.bodySmall.copy(shadow = Shadow(PhotoScrim, blurRadius = TEXT_SHADOW_BLUR)),
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-    )
+    Row(
+        // Low, so it covers little of the photo; the touch area reaches past it.
+        Modifier
+            .clip(MaterialTheme.shapes.small)
+            .clickable(onClickLabel = stringResource(R.string.details_open), role = Role.Button, onClick = onClick)
+            .padding(vertical = Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_info), contentDescription = null, tint = OnPhoto, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(Spacing.xs))
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(formatSize(item.sizeBytes)) }
+                rest.forEach {
+                    append(separator)
+                    append(it)
+                }
+            },
+            color = OnPhoto,
+            style = MaterialTheme.typography.bodySmall.copy(shadow = Shadow(PhotoScrim, blurRadius = TEXT_SHADOW_BLUR)),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 /** "Album: X" (or "Choose album"); tapping it opens the album picker. */

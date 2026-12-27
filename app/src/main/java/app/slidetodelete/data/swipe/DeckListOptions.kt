@@ -14,4 +14,5 @@ enum class DeckSort(val key: String) {
     }
 }
 
-data class DeckListOptions(val sort: DeckSort = DeckSort.DEFAULT, val hideFinished: Boolean = false)
+/** [pinned] are `DeckId.key`s, in the order they are shown. */
+data class DeckListOptions(val sort: DeckSort = DeckSort.DEFAULT, val hideFinished: Boolean = false, val pinned: List<String> = emptyList())

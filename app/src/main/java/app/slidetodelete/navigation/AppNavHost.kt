@@ -114,7 +114,10 @@ private fun AppNavGraph(navController: NavHostController, startDestination: AppR
         }
         composable<AppRoute.Swipe> {
             TopLevelContent {
-                DeckPickerRoute(onOpenDeck = { deck -> navController.navigate(AppRoute.SwipeDeck(deck.key)) })
+                DeckPickerRoute(
+                    onOpenDeck = { deck -> navController.navigate(AppRoute.SwipeDeck(deck.key)) },
+                    onBrowseDeck = { deck -> navController.navigate(AppRoute.Browse(deckKey = deck.key)) },
+                )
             }
         }
         composable<AppRoute.Tools> {

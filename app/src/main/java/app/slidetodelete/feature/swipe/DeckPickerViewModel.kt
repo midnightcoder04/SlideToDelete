@@ -165,27 +165,30 @@ object NextDeck {
     }
 }
 
-@HiltViewModel
-class DeckPickerViewModel @Inject constructor(
-    decks: DeckList,
-    private val preferences: UserPreferencesRepository,
-    resolver: DeckResolver,
-    private val repository: SwipeRepository,
-) : ViewModel() {
-
-    val uiState: StateFlow<DeckPickerUiState> = decks.state
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DeckPickerUiState())
-
-    /** The deck last swiped in, while it exists and has cards left; null otherwise. "On this day" has its own card. */
+/** The deck last swiped in, while it exists and has cards left; null otherwise. "On this day" has its own card. */
+class LastDeck @Inject constructor(preferences: UserPreferencesRepository, resolver: DeckResolver, repository: SwipeRepository) {
     @OptIn(ExperimentalCoroutinesApi::class)
-    val lastDeck: StateFlow<DeckEntry?> = preferences.lastDeckKey.distinctUntilChanged()
+    val entry: Flow<DeckEntry?> = preferences.lastDeckKey.distinctUntilChanged()
         .flatMapLatest { key ->
             val deck = key?.let(DeckId::parse)?.takeIf { it != DeckId.OnThisDay }?.let { resolver.resolve(it) } ?: return@flatMapLatest flowOf(null)
             repository.observeStats(deck.definition).map { s ->
                 DeckEntry(deck.definition.id, s.itemCount, s.totalBytes, s.remainingCount, label = deck.label).takeIf { s.remainingCount > 0 }
             }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+}
+
+@HiltViewModel
+class DeckPickerViewModel @Inject constructor(
+    decks: DeckList,
+    private val preferences: UserPreferencesRepository,
+    last: LastDeck,
+    private val repository: SwipeRepository,
+) : ViewModel() {
+
+    val uiState: StateFlow<DeckPickerUiState> = decks.state
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DeckPickerUiState())
+
+    val lastDeck: StateFlow<DeckEntry?> = last.entry.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Sort order and "Hide finished"; null until read, so the list never shows in another order first. */
     val options: StateFlow<DeckListOptions?> = preferences.deckListOptions
@@ -197,6 +200,18 @@ class DeckPickerViewModel @Inject constructor(
 
     fun setHideFinished(hide: Boolean) {
         viewModelScope.launch { preferences.setHideFinishedDecks(hide) }
+    }
+
+    fun setPinned(id: DeckId, pinned: Boolean) {
+        viewModelScope.launch { preferences.setDeckPinned(id.key, pinned) }
+    }
+
+    /** Brings back the cards skipped in [id]; what was kept or put on the delete list stays as it is. */
+    fun startOver(id: DeckId, onDone: () -> Unit) {
+        viewModelScope.launch {
+            repository.restartSession(id.key)
+            onDone()
+        }
     }
 
     private var startingRound = false

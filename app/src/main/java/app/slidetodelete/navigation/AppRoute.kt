@@ -25,9 +25,9 @@ sealed interface AppRoute {
     // Phase 3
     /**
      * Filterable grid of the library, optionally opened pre-filtered to one folder ([bucketId]) or to a stored
-     * smart-cleanup result ([smartSet], a `smart_set_member.set_key`).
+     * smart-cleanup result ([smartSet], a `smart_set_member.set_key`) or to a swipe deck ([deckKey], a `DeckId.key`).
      */
-    @Serializable data class Browse(val bucketId: Long? = null, val smartSet: String? = null) : AppRoute
+    @Serializable data class Browse(val bucketId: Long? = null, val smartSet: String? = null, val deckKey: String? = null) : AppRoute
 
     /** Every folder by total size; opening one goes to [Browse] filtered to it. */
     @Serializable data object Folders : AppRoute

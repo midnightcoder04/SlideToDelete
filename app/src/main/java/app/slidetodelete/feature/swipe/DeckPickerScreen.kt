@@ -1,116 +1,129 @@
 package app.slidetodelete.feature.swipe
 
-import app.slidetodelete.navigation.glideToTop
-import app.slidetodelete.navigation.ScrollToTopEffect
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.slidetodelete.R
 import app.slidetodelete.data.swipe.DeckId
-import app.slidetodelete.ui.components.AppInsets
-import app.slidetodelete.ui.components.AppTopBar
-import app.slidetodelete.ui.components.ContentPhase
-import app.slidetodelete.ui.components.LoadingState
-import app.slidetodelete.ui.components.MediaThumbnail
-import app.slidetodelete.ui.components.PhaseContent
-import app.slidetodelete.ui.components.SectionHeader
-import app.slidetodelete.ui.components.formatItemCount
-import app.slidetodelete.ui.components.formatSize
-import app.slidetodelete.ui.components.listPadding
-import app.slidetodelete.ui.theme.Spacing
-import coil3.compose.AsyncImage
-import androidx.activity.compose.BackHandler
-import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import app.slidetodelete.data.swipe.DeckListOptions
 import app.slidetodelete.data.swipe.DeckSort
+import app.slidetodelete.navigation.ScrollToTopEffect
+import app.slidetodelete.navigation.glideToTop
 import app.slidetodelete.ui.components.AppCard
+import app.slidetodelete.ui.components.AppInsets
+import app.slidetodelete.ui.components.AppTopBar
 import app.slidetodelete.ui.components.CenteredMessage
+import app.slidetodelete.ui.components.ContentPhase
+import app.slidetodelete.ui.components.LoadingState
+import app.slidetodelete.ui.components.PhaseContent
+import app.slidetodelete.ui.components.SectionHeader
 import app.slidetodelete.ui.components.TopBarAction
+import app.slidetodelete.ui.components.art.ArtImage
+import app.slidetodelete.ui.components.listPadding
+import app.slidetodelete.ui.theme.Spacing
 import java.text.NumberFormat
+import kotlinx.coroutines.launch
 
 @Composable
 fun DeckPickerRoute(
     onOpenDeck: (DeckId) -> Unit,
+    onBrowseDeck: (DeckId) -> Unit,
     viewModel: DeckPickerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lastDeck by viewModel.lastDeck.collectAsStateWithLifecycle()
     val options by viewModel.options.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val startedOver = stringResource(R.string.deck_started_over)
     DeckPickerScreen(
         state = state,
-        onOpenDeck = onOpenDeck,
+        actions = DeckActions(
+            isPinned = { it.key in options?.pinned.orEmpty() },
+            open = onOpenDeck,
+            pin = viewModel::setPinned,
+            browse = onBrowseDeck,
+            startOver = { id -> viewModel.startOver(id) { scope.launch { snackbar.showSnackbar(startedOver) } } },
+        ),
         lastDeck = lastDeck,
         options = options,
         onSort = viewModel::setSort,
         onHideFinished = viewModel::setHideFinished,
         onStartRound = { size -> viewModel.startRound(size) { onOpenDeck(DeckId.Round) } },
+        snackbar = snackbar,
     )
 }
 
@@ -119,16 +132,18 @@ fun DeckPickerRoute(
 @Composable
 fun DeckPickerScreen(
     state: DeckPickerUiState,
-    onOpenDeck: (DeckId) -> Unit,
+    actions: DeckActions,
     lastDeck: DeckEntry? = null,
     /** Null until read. */
     options: DeckListOptions? = DeckListOptions(),
     onSort: (DeckSort) -> Unit = {},
     onHideFinished: (Boolean) -> Unit = {},
     onStartRound: (Int) -> Unit = {},
+    snackbar: SnackbarHostState = remember { SnackbarHostState() },
 ) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     ScrollToTopEffect(scrollBehavior) { listState.glideToTop() }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -145,6 +160,7 @@ fun DeckPickerScreen(
     val decks = remember(state, shown, query, resources) {
         DeckArranger.arrange(state, query, shown) { deckTitle(resources, it.id, it.label) }
     }
+    val loading = state.loading || options == null
     val menuActions: @Composable RowScope.() -> Unit = {
         TopBarAction(
             if (searching) R.drawable.ic_close else R.drawable.ic_search,
@@ -153,85 +169,70 @@ fun DeckPickerScreen(
         )
         SortMenu(shown, onSort, onHideFinished)
     }
-    Scaffold(
-        // The search bar does not collapse, so it must not take part in the scroll.
-        modifier = if (searching) Modifier else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        contentWindowInsets = AppInsets.content,
-        topBar = {
-            if (searching) {
-                SearchBar(query, { search(it, true) }, menuActions)
-            } else {
-                AppTopBar(stringResource(R.string.deck_picker_title), large = true, scrollBehavior = scrollBehavior, actions = menuActions)
-            }
-        },
-    ) { padding ->
-        PhaseContent(
-            phase = if (state.loading || options == null) ContentPhase.LOADING else ContentPhase.CONTENT,
-            modifier = Modifier.fillMaxSize(),
-            loading = { LoadingState(Modifier.padding(padding)) },
-        ) {
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val contentPadding = listPadding(padding)
-                val direction = LocalLayoutDirection.current
-                val listWidth = maxWidth - contentPadding.calculateStartPadding(direction) - contentPadding.calculateEndPadding(direction)
-                val columns = monthColumns(listWidth.value, LocalDensity.current.fontScale)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val fontScale = LocalDensity.current.fontScale
+        val listWidth = (maxWidth - Spacing.screen * 2).value
+        val tileColumns = tileColumns(listWidth, fontScale)
+        val monthColumns = monthColumns(listWidth, fontScale)
+        val rows = remember(decks, tileColumns, monthColumns, searching, state.canStartRound) {
+            DeckRows.of(decks, tileColumns, monthColumns, searching, state.canStartRound)
+        }
+        val jumps = remember(rows) { DeckRows.jumps(rows) }
+        Scaffold(
+            // The search bar does not collapse, so it must not take part in the scroll.
+            modifier = if (searching) Modifier else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+            contentWindowInsets = AppInsets.content,
+            snackbarHost = { SnackbarHost(snackbar) },
+            topBar = {
+                if (searching) {
+                    SearchBar(query, { search(it, true) }, menuActions)
+                } else {
+                    Column {
+                        AppTopBar(stringResource(R.string.deck_picker_title), large = true, scrollBehavior = scrollBehavior, actions = menuActions)
+                        if (!loading && jumps.size > 1) {
+                            JumpBar(jumps, listState, raised = { scrollBehavior.state.overlappedFraction > 0.01f }) { index ->
+                                scope.launch { listState.jumpTo(index) }
+                            }
+                        }
+                    }
+                }
+            },
+        ) { padding ->
+            PhaseContent(
+                phase = if (loading) ContentPhase.LOADING else ContentPhase.CONTENT,
+                modifier = Modifier.fillMaxSize(),
+                loading = { LoadingState(Modifier.padding(padding)) },
+            ) {
                 LazyColumn(
                     state = listState,
-                    contentPadding = contentPadding,
+                    contentPadding = listPadding(padding, top = Spacing.xs),
                     verticalArrangement = Arrangement.spacedBy(Spacing.s),
                 ) {
-                    if (!searching) {
-                        item(key = "intro") {
-                            Text(
-                                stringResource(R.string.deck_picker_intro),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(bottom = Spacing.s),
-                            )
-                        }
-                        // Always composed: an item added above the first one later would sit out of view until scrolled to.
-                        item(key = "continue") {
-                            AnimatedVisibility(lastDeck != null) { lastDeck?.let { ContinueCard(it, onClick = { onOpenDeck(it.id) }) } }
-                        }
-                        if (state.canStartRound) {
-                            item(key = "round") {
+                    items(rows, key = { it.key }, contentType = { it::class }) { row ->
+                        when (row) {
+                            DeckListRow.Continue -> AnimatedVisibility(lastDeck != null) {
+                                lastDeck?.let { ContinueCard(it, onClick = { actions.open(it.id) }) }
+                            }
+                            DeckListRow.Round -> {
                                 val surprise = remember(state) { SurpriseDeck.pick(state) }
                                 QuickRoundCard(
                                     onStart = onStartRound,
-                                    onSurprise = surprise?.let { { onOpenDeck(it.id) } },
+                                    onSurprise = surprise?.let { { actions.open(it.id) } },
                                     modifier = Modifier.animateItem(),
                                 )
                             }
-                        }
-                    }
-                    decks.onThisDay?.let { entry ->
-                        item(key = entry.id.key) { OnThisDayCard(entry, onClick = { onOpenDeck(entry.id) }, Modifier.animateItem()) }
-                    }
-                    if (decks.isEmpty) {
-                        item(key = "nothing") {
-                            CenteredMessage(
+                            is DeckListRow.Today -> OnThisDayCard(row.entry, onClick = { actions.open(row.entry.id) }, Modifier.animateItem())
+                            DeckListRow.Nothing -> CenteredMessage(
                                 if (query.isBlank()) stringResource(R.string.deck_all_hidden) else stringResource(R.string.deck_search_nothing, query.trim()),
                             )
-                        }
-                    }
-                    deckSection("builtins", R.string.deck_section_quick, decks.builtIns, onOpenDeck)
-                    deckSection("categories", R.string.deck_section_categories, decks.categories, onOpenDeck)
-                    deckSection("saved", R.string.deck_section_saved, decks.saved, onOpenDeck)
-                    deckSection("folders", R.string.deck_section_folders, decks.folders, onOpenDeck)
-                    if (decks.months.isNotEmpty()) {
-                        item(key = "months-header") {
-                            SectionHeader(
-                                stringResource(R.string.deck_section_months),
-                                supporting = monthsDone(decks.monthsDone, decks.monthsTotal),
+                            is DeckListRow.Header -> SectionHeader(
+                                stringResource(row.section.title),
+                                supporting = if (row.section == DeckSection.MONTHS) monthsDone(decks.monthsDone, decks.monthsTotal) else null,
                             )
-                        }
-                        decks.months.forEach { group ->
-                            if (group.year != null) {
-                                item(key = "year-${group.year}") { YearHeader(group.year, group.done, group.total) }
-                            }
-                            items(group.months.chunked(columns), key = { "row-${it.first().id.key}" }) { row ->
-                                MonthRow(row, columns, underYear = group.year != null, onOpenDeck, Modifier.animateItem())
-                            }
+                            is DeckListRow.Tiles -> DeckTileRow(row.decks, tileColumns, actions, Modifier.animateItem())
+                            is DeckListRow.Wide -> DeckRow(row.deck, actions, Modifier.animateItem())
+                            is DeckListRow.Year -> YearHeader(row.year, row.done, row.total)
+                            is DeckListRow.Months -> MonthRow(row.months, monthColumns, row.underYear, actions, Modifier.animateItem())
                         }
                     }
                 }
@@ -240,19 +241,41 @@ fun DeckPickerScreen(
     }
 }
 
-private fun LazyListScope.deckSection(key: String, title: Int, decks: List<DeckEntry>, onOpenDeck: (DeckId) -> Unit) {
-    if (decks.isEmpty()) return
-    item(key = "$key-header") { SectionHeader(stringResource(title)) }
-    items(decks, key = { it.id.key }) { entry ->
-        DeckRow(
-            entry,
-            deckTitle(entry.id, entry.label),
-            entry.description ?: deckDescription(entry.id),
-            onClick = { onOpenDeck(entry.id) },
-            Modifier.animateItem(),
-        )
+/** One button per section, under the title; the section on screen is marked. */
+@Composable
+private fun JumpBar(jumps: List<Pair<DeckSection, Int>>, listState: LazyListState, raised: () -> Boolean, onJump: (Int) -> Unit) {
+    val current by remember(jumps) {
+        derivedStateOf {
+            // At the very bottom the last section counts as shown even when it is too short to reach the top.
+            val index = if (!listState.canScrollForward && listState.canScrollBackward) Int.MAX_VALUE else listState.firstVisibleItemIndex
+            DeckRows.sectionAt(jumps, index)
+        }
+    }
+    val colors = MaterialTheme.colorScheme
+    val lifted by remember { derivedStateOf(raised) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(if (lifted) colors.surfaceContainer else colors.surface)
+            .horizontalScroll(rememberScrollState())
+            .windowInsetsPadding(AppInsets.content.only(WindowInsetsSides.Horizontal))
+            .padding(horizontal = Spacing.screen),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+    ) {
+        jumps.forEach { (section, index) ->
+            FilterChip(selected = section == current, onClick = { onJump(index) }, label = { Text(stringResource(section.jump)) })
+        }
     }
 }
+
+/** Glides to [index]; from far away it first skips to a few rows before it. */
+private suspend fun LazyListState.jumpTo(index: Int) {
+    val away = index - firstVisibleItemIndex
+    if (away > JUMP_ROWS) scrollToItem(index - JUMP_ROWS) else if (away < -JUMP_ROWS) scrollToItem(index + JUMP_ROWS)
+    animateScrollToItem(index)
+}
+
+private const val JUMP_ROWS = 8
 
 @Composable
 private fun monthsDone(done: Int, total: Int): String {
@@ -385,7 +408,7 @@ private fun ContinueCard(entry: DeckEntry, onClick: () -> Unit) {
         ),
     ) {
         Row(Modifier.padding(Spacing.l), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.ic_swipe), contentDescription = null)
+            ArtImage(entry.id.art(), Modifier.size(48.dp))
             Spacer(Modifier.width(Spacing.l))
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.deck_continue), style = MaterialTheme.typography.labelLarge)
@@ -400,75 +423,6 @@ private fun ContinueCard(entry: DeckEntry, onClick: () -> Unit) {
                 )
             }
             Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null)
-        }
-    }
-}
-
-/** One deck: cover, title, what it is, size, and how much of it is still to sort (bar plus count). */
-@Composable
-private fun DeckRow(entry: DeckEntry, title: String, description: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Card(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    ) {
-        Row(Modifier.padding(Spacing.m), verticalAlignment = Alignment.CenterVertically) {
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                modifier = Modifier.size(64.dp),
-            ) {
-                if (entry.coverUri != null) {
-                    AsyncImage(
-                        model = entry.coverUri.let(::MediaThumbnail),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Icon(
-                        painterResource(R.drawable.ic_swipe),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(Spacing.l),
-                    )
-                }
-            }
-            Spacer(Modifier.width(Spacing.l))
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (description != null) {
-                    Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Spacer(Modifier.height(Spacing.xs))
-                Text(
-                    stringResource(R.string.home_folder_details, formatItemCount(entry.itemCount), formatSize(entry.totalBytes)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(Spacing.s))
-                val sorted = if (entry.itemCount == 0) 1f else 1f - entry.undecidedCount.toFloat() / entry.itemCount
-                LinearProgressIndicator(
-                    progress = { sorted.coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth(),
-                    strokeCap = StrokeCap.Round,
-                )
-                Spacer(Modifier.height(Spacing.xs))
-                Text(
-                    if (entry.undecidedCount == 0) {
-                        stringResource(R.string.deck_all_sorted)
-                    } else {
-                        pluralStringResource(
-                            R.plurals.deck_undecided,
-                            entry.undecidedCount,
-                            NumberFormat.getIntegerInstance().format(entry.undecidedCount),
-                        )
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
         }
     }
 }

@@ -1,8 +1,8 @@
 package app.slidetodelete.feature.home
 
-import app.slidetodelete.navigation.glideToTop
-import app.slidetodelete.navigation.ScrollToTopEffect
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -26,11 +28,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -38,9 +41,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -54,13 +59,16 @@ import app.slidetodelete.data.media.IndexingState
 import app.slidetodelete.data.media.MediaBreakdown
 import app.slidetodelete.data.media.TypeSummary
 import app.slidetodelete.data.quickwin.QuickWinOffer
-import app.slidetodelete.feature.quickwin.QuickWinCard
-import app.slidetodelete.feature.swipe.OnThisDayCard
+import app.slidetodelete.data.stats.GoalProgress
 import app.slidetodelete.data.storage.DeviceStorage
-import app.slidetodelete.data.smart.SimilarSummary
-import app.slidetodelete.data.smart.SmartCard
-import app.slidetodelete.ui.components.CoverCard
+import app.slidetodelete.data.swipe.DeckId
+import app.slidetodelete.feature.quickwin.QuickWinCard
+import app.slidetodelete.feature.swipe.DeckEntry
+import app.slidetodelete.feature.swipe.OnThisDayCard
+import app.slidetodelete.feature.swipe.deckTitle
 import app.slidetodelete.navigation.AppRoute
+import app.slidetodelete.navigation.ScrollToTopEffect
+import app.slidetodelete.navigation.glideToTop
 import app.slidetodelete.ui.access.rememberAccessRequester
 import app.slidetodelete.ui.components.AccessPrompt
 import app.slidetodelete.ui.components.AnimatedSizeText
@@ -103,9 +111,7 @@ fun HomeRoute(
         onNavigate = onNavigate,
         onRequestFullAccess = requestFullAccess,
         onOpenSettings = { context.startActivity(viewModel.appSettingsIntent()) },
-        onSetGoal = viewModel::setGoal,
-        onClearGoal = viewModel::clearGoal,
-        onGoalCelebrated = viewModel::onGoalCelebrated,
+        onStorageDetails = viewModel::setStorageDetailsOpen,
         onDismissSuggestionPrompt = viewModel::dismissSuggestionPrompt,
         onDismissQuickWin = viewModel::dismissQuickWin,
     )
@@ -119,26 +125,13 @@ fun HomeScreen(
     onRequestFullAccess: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
-    onSetGoal: (Long) -> Unit = {},
-    onClearGoal: () -> Unit = {},
-    onGoalCelebrated: () -> Unit = {},
+    onStorageDetails: (Boolean) -> Unit = {},
     onDismissSuggestionPrompt: () -> Unit = {},
     onDismissQuickWin: () -> Unit = {},
 ) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val listState = rememberLazyListState()
     ScrollToTopEffect(scrollBehavior) { listState.glideToTop() }
-    var goalDialog by rememberSaveable { mutableStateOf(false) }
-    if (goalDialog) {
-        GoalDialog(
-            current = state.goal?.goal?.targetBytes,
-            onDismiss = { goalDialog = false },
-            onSet = {
-                goalDialog = false
-                onSetGoal(it)
-            },
-        )
-    }
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         contentWindowInsets = AppInsets.content,
@@ -194,7 +187,13 @@ fun HomeScreen(
                 StorageHero(
                     storage = state.storage,
                     media = state.media,
-                    onStart = { onNavigate(AppRoute.Swipe) },
+                    goal = state.goal,
+                    lastDeck = state.lastDeck,
+                    detailsOpen = state.storageDetailsOpen,
+                    onDetails = onStorageDetails,
+                    onStart = { onNavigate(AppRoute.SwipeDeck((state.lastDeck?.id ?: DeckId.All).key)) },
+                    onChooseDeck = { onNavigate(AppRoute.Swipe) },
+                    onGoal = { onNavigate(AppRoute.Stats) },
                     modifier = Modifier.animateItem(),
                 )
             }
@@ -203,32 +202,13 @@ fun HomeScreen(
                     OnThisDayCard(today, onClick = { onNavigate(AppRoute.SwipeDeck(today.id.key)) }, Modifier.animateItem())
                 }
             }
-            // Not while a new user is offered the quick win, unless there is something to show already.
-            state.similar?.takeIf { it.worthShowing && (it.count > 0 || quickWin !is QuickWinOffer.Show) }?.let { similar ->
-                item(key = "similar") {
-                    SimilarPhotosCard(
-                        similar,
-                        onClick = { onNavigate(AppRoute.SmartResult(SmartCard.SIMILAR.key, startAnalysis = !similar.complete)) },
-                        Modifier.animateItem(),
-                    )
-                }
-            }
-            item(key = "goal") {
-                val goal = state.goal
-                Box(Modifier.animateItem()) {
-                    if (goal == null) {
-                        SetGoalCard(onSetGoal = { goalDialog = true })
-                    } else {
-                        GoalCard(goal, onNewGoal = { goalDialog = true }, onClear = onClearGoal, onCelebrated = onGoalCelebrated)
-                    }
-                }
-            }
-            // While the quick win is on offer the app asks for nothing else (no usage-access prompt).
-            val suggestions = if (quickWin is QuickWinOffer.Show) state.suggestions.copy(prompt = null) else state.suggestions
-            if (suggestions.items.isNotEmpty() || suggestions.prompt != null) {
-                item(key = "suggestions") {
-                    SuggestionsStrip(suggestions, onNavigate, onDismissSuggestionPrompt, Modifier.animateItem())
-                }
+            // While the quick win is on offer the app asks for nothing else (no usage-access prompt, no search for similar photos).
+            val offering = quickWin is QuickWinOffer.Show
+            val freeUp = FreeUpRow.list(state.similar?.takeIf { it.count > 0 || !offering }, state.suggestions.items)
+            val prompt = state.suggestions.prompt.takeUnless { offering }
+            // Not before similar photos are counted: a row that joins the list later moves the others under a finger.
+            if (state.similar != null && (freeUp.isNotEmpty() || prompt != null)) {
+                item(key = "free_up") { FreeUpSpace(freeUp, prompt, onNavigate, onDismissSuggestionPrompt, Modifier.animateItem()) }
             }
             if (state.largestFolders.isNotEmpty()) {
                 item(key = "folders") {
@@ -242,28 +222,6 @@ fun HomeScreen(
             }
         }
     }
-}
-
-/** The way to the similar photos: how much clearing all but the best shots frees, or an invitation to look for them. */
-@Composable
-private fun SimilarPhotosCard(similar: SimilarSummary, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    CoverCard(
-        title = stringResource(R.string.home_similar_title),
-        body = if (similar.count > 0) {
-            pluralStringResource(
-                R.plurals.home_similar_found,
-                similar.count,
-                NumberFormat.getIntegerInstance().format(similar.count),
-                formatSize(similar.bytes),
-            )
-        } else {
-            stringResource(R.string.home_similar_look)
-        },
-        coverUri = similar.coverUri,
-        icon = R.drawable.ic_content_copy,
-        onClick = onClick,
-        modifier = modifier,
-    )
 }
 
 @Composable
@@ -299,14 +257,23 @@ private fun IndexingCard(indexing: IndexingState, modifier: Modifier = Modifier)
 }
 
 /**
- * The storage hero: a ring of photos / videos / everything else / free, the free space as a big counting-up
- * figure, a legend, and the one primary action of the screen.
+ * The storage hero: a ring of photos / videos / everything else / free, the free space as a big counting-up figure, and
+ * the one primary action of the screen, straight into the cards. Tapping the figures shows what the colours stand for.
  */
 @Composable
-private fun StorageHero(storage: DeviceStorage?, media: MediaBreakdown, onStart: () -> Unit, modifier: Modifier = Modifier) {
+private fun StorageHero(
+    storage: DeviceStorage?,
+    media: MediaBreakdown,
+    goal: GoalProgress?,
+    lastDeck: DeckEntry?,
+    detailsOpen: Boolean,
+    onDetails: (Boolean) -> Unit,
+    onStart: () -> Unit,
+    onChooseDeck: () -> Unit,
+    onGoal: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     AppCard(modifier, containerColor = MaterialTheme.appColors.heroContainer) {
-        Text(stringResource(R.string.home_storage_title), style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(Spacing.l))
         if (storage == null) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
             Spacer(Modifier.height(Spacing.s))
@@ -322,7 +289,7 @@ private fun StorageHero(storage: DeviceStorage?, media: MediaBreakdown, onStart:
                 formatSize(storage.freeBytes),
             )
             val ring = @Composable {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(136.dp)) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(RING_SIZE)) {
                     StorageRing(
                         segments = listOf(
                             RingSegment(shares.photos, storageColors.photos),
@@ -331,9 +298,9 @@ private fun StorageHero(storage: DeviceStorage?, media: MediaBreakdown, onStart:
                             RingSegment(shares.other, storageColors.other),
                         ),
                         trackColor = storageColors.free,
-                        strokeWidth = 14.dp,
+                        strokeWidth = 13.dp,
                         description = ringDescription,
-                        modifier = Modifier.size(136.dp),
+                        modifier = Modifier.size(RING_SIZE),
                     )
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
@@ -359,53 +326,127 @@ private fun StorageHero(storage: DeviceStorage?, media: MediaBreakdown, onStart:
                     )
                 }
             }
+            val toggle = Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.medium)
+                .clickable(
+                    onClickLabel = stringResource(if (detailsOpen) R.string.home_storage_hide else R.string.home_storage_show),
+                    onClick = { onDetails(!detailsOpen) },
+                )
+            val turn by animateFloatAsState(if (detailsOpen) -90f else 90f, label = "details")
+            val arrow = @Composable {
+                Icon(
+                    painterResource(R.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.graphicsLayer { rotationZ = turn },
+                )
+            }
             // Side by side normally; stacked when large text would squeeze the figure next to the ring.
             if (LocalDensity.current.fontScale > STACK_FONT_SCALE) {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(toggle, horizontalAlignment = Alignment.CenterHorizontally) {
                     ring()
                     Spacer(Modifier.height(Spacing.l))
-                    Box(Modifier.fillMaxWidth()) { figure() }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { figure() }
+                        arrow()
+                    }
                 }
             } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(toggle, verticalAlignment = Alignment.CenterVertically) {
                     ring()
-                    Spacer(Modifier.width(Spacing.xl))
+                    Spacer(Modifier.width(Spacing.l))
                     Box(Modifier.weight(1f)) { figure() }
+                    arrow()
                 }
             }
-            Spacer(Modifier.height(Spacing.l))
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                // The same colours as the ring, in the ring's order.
-                LegendRow(storageColors.photos, stringResource(R.string.home_media_photos), media.photos.bytes, media.photos.count)
-                LegendRow(storageColors.videos, stringResource(R.string.home_media_videos), media.videos.bytes, media.videos.count)
-                if (media.audio.count > 0) {
-                    LegendRow(storageColors.audio, stringResource(R.string.home_media_audio), media.audio.bytes, media.audio.count)
+            AnimatedVisibility(detailsOpen) {
+                Column(Modifier.padding(top = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    // The same colours as the ring, in the ring's order.
+                    LegendRow(storageColors.photos, stringResource(R.string.home_media_photos), media.photos.bytes, media.photos.count)
+                    LegendRow(storageColors.videos, stringResource(R.string.home_media_videos), media.videos.bytes, media.videos.count)
+                    if (media.audio.count > 0) {
+                        LegendRow(storageColors.audio, stringResource(R.string.home_media_audio), media.audio.bytes, media.audio.count)
+                    }
+                    LegendRow(
+                        storageColors.other,
+                        stringResource(R.string.home_legend_other),
+                        (storage.usedBytes - media.totalBytes - media.audio.bytes).coerceAtLeast(0L),
+                        null,
+                    )
+                    LegendRow(storageColors.free, stringResource(R.string.home_legend_free), storage.freeBytes, null)
                 }
-                LegendRow(
-                    storageColors.other,
-                    stringResource(R.string.home_legend_other),
-                    (storage.usedBytes - media.totalBytes - media.audio.bytes).coerceAtLeast(0L),
-                    null,
-                )
-                LegendRow(storageColors.free, stringResource(R.string.home_legend_free), storage.freeBytes, null)
             }
+            if (goal != null) GoalLine(goal, onGoal)
             if (media.totalCount == 0) {
                 Spacer(Modifier.height(Spacing.s))
                 Text(stringResource(R.string.home_media_empty), style = MaterialTheme.typography.bodyMedium)
             }
         }
         Spacer(Modifier.height(Spacing.l))
-        Text(
-            stringResource(R.string.home_start_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(Spacing.m))
-        Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) {
-            Icon(painterResource(R.drawable.ic_swipe), contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(Spacing.s))
-            Text(stringResource(R.string.home_start_action), textAlign = TextAlign.Center)
+        Button(onClick = onStart, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+            Icon(painterResource(R.drawable.ic_swipe), contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(Spacing.m))
+            if (lastDeck == null) {
+                Text(stringResource(R.string.home_start_action), style = MaterialTheme.typography.titleMedium)
+            } else {
+                Column(Modifier.weight(1f, fill = false)) {
+                    Text(
+                        stringResource(R.string.home_continue, deckTitle(lastDeck.id, lastDeck.label)),
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        pluralStringResource(
+                            R.plurals.swipe_remaining,
+                            lastDeck.undecidedCount,
+                            NumberFormat.getIntegerInstance().format(lastDeck.undecidedCount),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
         }
+        TextButton(onClick = onChooseDeck, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.home_choose_deck)) }
+    }
+}
+
+/** The goal in one line with a thin bar; everything else about it is on the Stats screen. */
+@Composable
+private fun GoalLine(progress: GoalProgress, onClick: () -> Unit) {
+    val target = formatSize(progress.goal.targetBytes)
+    Spacer(Modifier.height(Spacing.s))
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(vertical = Spacing.s),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.CenterVertically),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(if (progress.complete) R.string.goal_done_title else R.string.goal_title, target),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.weight(1f),
+            )
+            if (!progress.complete) {
+                Text(
+                    stringResource(R.string.goal_left, formatSize(progress.remainingBytes)),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        LinearProgressIndicator(
+            progress = { progress.fraction },
+            modifier = Modifier.fillMaxWidth().height(4.dp),
+            strokeCap = StrokeCap.Round,
+            gapSize = 0.dp,
+            drawStopIndicator = {},
+        )
     }
 }
 
@@ -448,6 +489,7 @@ private fun FoldersSection(folders: List<FolderSummary>, onOpenFolder: (Long) ->
 }
 
 private const val STACK_FONT_SCALE = 1.3f
+private val RING_SIZE = 116.dp
 
 @Preview(showBackground = true)
 @Composable

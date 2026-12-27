@@ -10,6 +10,7 @@ import androidx.paging.insertSeparators
 import androidx.paging.map
 import app.slidetodelete.data.browse.BrowseQuery
 import app.slidetodelete.data.browse.BrowseQueryCodec
+import app.slidetodelete.data.browse.browseQuery
 import app.slidetodelete.data.browse.BrowseRepository
 import app.slidetodelete.data.browse.CustomDeckRepository
 import app.slidetodelete.data.browse.FilterSpec
@@ -139,11 +140,12 @@ class BrowseViewModel @Inject constructor(
 ) : ViewModel() {
 
     // The filter and sort survive process death as JSON in the saved state.
-    private val initialQuery: BrowseQuery =
-        savedStateHandle.get<String>(KEY_QUERY)?.let(BrowseQueryCodec::decode)
-            ?: savedStateHandle.toRoute<AppRoute.Browse>().let { route ->
-                BrowseQuery(filter = FilterSpec(bucketIds = setOfNotNull(route.bucketId), smartSet = route.smartSet))
-            }
+    private val restoredQuery: BrowseQuery? = savedStateHandle.get<String>(KEY_QUERY)?.let(BrowseQueryCodec::decode)
+    private val route = savedStateHandle.toRoute<AppRoute.Browse>()
+    private val deck: DeckId? = route.deckKey?.let(DeckId::parse)
+    private val initialQuery: BrowseQuery = restoredQuery
+        ?: deck?.browseQuery()
+        ?: BrowseQuery(filter = FilterSpec(bucketIds = setOfNotNull(route.bucketId), smartSet = route.smartSet))
 
     private val query = MutableStateFlow(initialQuery)
     private val nameInput = MutableStateFlow(initialQuery.filter.nameQuery)
@@ -206,6 +208,15 @@ class BrowseViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BrowseUiState(query = initialQuery, nameInput = initialQuery.filter.nameQuery))
 
     init {
+        // A saved filter's own query is in the database.
+        if (restoredQuery == null && deck is DeckId.Custom) {
+            viewModelScope.launch {
+                customDecks.load(deck)?.let { stored ->
+                    query.value = stored.query
+                    nameInput.value = stored.query.filter.nameQuery
+                }
+            }
+        }
         query.onEach { savedStateHandle[KEY_QUERY] = BrowseQueryCodec.encode(it) }.launchIn(viewModelScope)
         // A select-all selection is relative to the filter, so any filter change starts over.
         query.map { it.filter }.distinctUntilChanged().drop(1).onEach { selection.value = Selection.None }.launchIn(viewModelScope)

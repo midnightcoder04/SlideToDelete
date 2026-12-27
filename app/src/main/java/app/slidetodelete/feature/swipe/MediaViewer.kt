@@ -30,6 +30,13 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.animation.core.AnimationVector1D
 import android.widget.Toast
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import app.slidetodelete.ui.components.SelectionMark
+import app.slidetodelete.ui.components.SelectionTone
+import app.slidetodelete.ui.components.TileBounds
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.core.Animatable
@@ -160,12 +167,24 @@ class ViewerDecisions(
     val onKeep: (MediaItem) -> Unit,
 )
 
+/** The viewer's select button, for lists where photos are picked for an action. */
+class ViewerSelection(
+    val isSelected: (MediaItem) -> Boolean,
+    /** False hides the button, for items that have to stay as they are. */
+    val canSelect: (MediaItem) -> Boolean = { true },
+    val onToggle: (MediaItem) -> Unit,
+    val selectedLabel: Int = R.string.viewer_marked_delete,
+    val unselectedLabel: Int = R.string.viewer_mark_delete,
+    val tone: SelectionTone = SelectionTone.DESTRUCTIVE,
+)
+
 /**
  * Full-screen view of [items], opened on [startId]: swipe sideways for the previous or next one, drag down to close.
  * Photos zoom with a pinch or a double tap; while zoomed, one finger moves the photo instead. Videos play with sound.
  * An info button toggles a panel with the file's name, size, date, resolution and folder; with [onTrim] videos get a trim
  * button, with [decisions] there are Delete and Keep buttons, which move on to the next item. [onShown] is told which
- * item is showing, so a paged list can load more around it.
+ * item is showing, so a paged list can load more around it. With [selection] there is a button to select the item. With
+ * [bounds] a photo grows out of its tile in the grid and shrinks back into it when the viewer closes.
  *
  * The predictive back gesture shrinks and rounds the viewer as the user drags, then closes it; cancelling the
  * gesture springs it back. The handler is registered on the dialog's own back dispatcher (a Compose Dialog is a
@@ -179,6 +198,8 @@ fun FullScreenViewer(
     onTrim: ((MediaItem) -> Unit)? = null,
     decisions: ViewerDecisions? = null,
     onShown: (MediaItem) -> Unit = {},
+    selection: ViewerSelection? = null,
+    bounds: TileBounds? = null,
 ) {
     val dismiss by rememberUpdatedState(onDismiss)
     if (items.isEmpty()) {
@@ -192,6 +213,8 @@ fun FullScreenViewer(
     val pager = rememberPagerState(initialPage = items.indexOfFirst { it.id == startId }.coerceAtLeast(0)) { latestItems.size }
     val item = items[pager.currentPage.coerceIn(items.indices)]
     LaunchedEffect(item.id) { shown(item) }
+    // Not again after the screen is turned or the app comes back.
+    var opened by rememberSaveable { mutableStateOf(false) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -200,10 +223,29 @@ fun FullScreenViewer(
         val scope = rememberCoroutineScope()
         val backProgress = remember { Animatable(0f) }
         val pull = remember { Animatable(0f) }
+        val flight = rememberPhotoFlight(bounds, item.uri, startOpen = opened)
+        if (bounds != null) PlainDialogWindow()
+        LaunchedEffect(Unit) {
+            flight.open(item.id)
+            opened = true
+        }
+        val close: () -> Unit = {
+            if (!flight.closing) {
+                scope.launch {
+                    // From wherever a pull or the back gesture has left the photo.
+                    flight.close(item.id) { full ->
+                        val center = flight.root?.size?.let { Offset(it.width / 2f, it.height / 2f) } ?: full.center
+                        val s = viewerScale(backProgress.value, pull.value, center.y * 2)
+                        Rect(center + (full.topLeft - center) * s, full.size * s).translate(0f, pull.value)
+                    }
+                    dismiss()
+                }
+            }
+        }
         PredictiveBackHandler { events ->
             try {
                 events.collect { backProgress.snapTo(it.progress) }
-                dismiss()
+                close()
             } catch (e: CancellationException) {
                 backProgress.animateTo(0f)
                 throw e
@@ -213,12 +255,12 @@ fun FullScreenViewer(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val p = maxOf(backProgress.value, (pull.value / (size.height * PULL_FULL_FRACTION)).coerceIn(0f, 1f))
-                    val s = 1f - BACK_SCALE * p
+                    val p = viewerProgress(backProgress.value, pull.value, size.height)
+                    val s = viewerScale(backProgress.value, pull.value, size.height)
                     scaleX = s
                     scaleY = s
                     translationY = pull.value
-                    alpha = 1f - BACK_FADE * p
+                    alpha = (1f - BACK_FADE * p) * flight.backdropAlpha
                     shape = RoundedCornerShape(BACK_CORNER * p)
                     clip = p > 0f
                 }
@@ -227,7 +269,10 @@ fun FullScreenViewer(
             HorizontalPager(
                 state = pager,
                 key = { latestItems.getOrNull(it)?.id ?: it },
-                modifier = Modifier.fillMaxSize().pullDownToClose(pull, onClose = { dismiss() }),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = if (flight.flying) 0f else 1f }
+                    .pullDownToClose(pull, onClose = close),
             ) { page ->
                 val pageItem = items.getOrNull(page) ?: return@HorizontalPager
                 val current = page == pager.settledPage
@@ -253,11 +298,12 @@ fun FullScreenViewer(
                     Icon(painterResource(R.drawable.ic_info), contentDescription = stringResource(R.string.viewer_details))
                 }
                 Spacer(Modifier.width(8.dp))
-                FilledTonalIconButton(onClick = onDismiss) {
+                FilledTonalIconButton(onClick = close) {
                     Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.action_close))
                 }
             }
-            if (detailsOpen || decisions != null) {
+            val selectable = selection?.canSelect?.invoke(item) == true
+            if (detailsOpen || decisions != null || selectable) {
                 Column(
                     Modifier
                         .align(Alignment.BottomCenter)
@@ -276,9 +322,50 @@ fun FullScreenViewer(
                             onKeep = { made -> decide(scope, pager, made) { decisions.onKeep(item) } },
                         )
                     }
+                    if (selection != null && selectable) SelectButton(selection, item)
                 }
             }
         }
+        // Over everything, and outside the layer a pull moves.
+        Box(Modifier.fillMaxSize().photoFlight(flight))
+    }
+}
+
+/** How far a pull or the back gesture has taken the viewer towards closing, 0 to 1. */
+private fun viewerProgress(back: Float, pull: Float, height: Float): Float =
+    maxOf(back, if (height > 0f) (pull / (height * PULL_FULL_FRACTION)).coerceIn(0f, 1f) else 0f)
+
+private fun viewerScale(back: Float, pull: Float, height: Float): Float = 1f - BACK_SCALE * viewerProgress(back, pull, height)
+
+/** The viewer brings its own way in and out, so the window's animation and the dimming behind it would only show twice. */
+@Composable
+internal fun PlainDialogWindow() {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
+    SideEffect {
+        window.setWindowAnimations(0)
+        window.setDimAmount(0f)
+    }
+}
+
+@Composable
+private fun SelectButton(selection: ViewerSelection, item: MediaItem) {
+    val selected = selection.isSelected(item)
+    val haptics = LocalHapticFeedback.current
+    val accent = if (selection.tone == SelectionTone.DESTRUCTIVE) SwipeDeleteColor else MaterialTheme.colorScheme.primary
+    Button(
+        onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+            selection.onToggle(item)
+        },
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (selected && selection.tone == SelectionTone.DESTRUCTIVE) accent else Color.White.copy(alpha = 0.16f),
+            contentColor = Color.White,
+        ),
+        modifier = Modifier.fillMaxWidth().semantics { this.selected = selected },
+    ) {
+        SelectionMark(selected, accent, described = false)
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(if (selected) selection.selectedLabel else selection.unselectedLabel), textAlign = TextAlign.Center)
     }
 }
 
@@ -376,7 +463,7 @@ private fun Modifier.pullDownToClose(pull: Animatable<Float, AnimationVector1D>,
 }
 
 @Composable
-private fun MediaDetails(item: MediaItem, modifier: Modifier = Modifier) {
+internal fun MediaDetails(item: MediaItem, modifier: Modifier = Modifier) {
     val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.effectiveDateMillis))
     val lines = buildList {
         add(formatSize(item.sizeBytes))
