@@ -27,7 +27,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -132,6 +135,15 @@ fun HomeScreen(
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val listState = rememberLazyListState()
     ScrollToTopEffect(scrollBehavior) { listState.glideToTop() }
+    // A list keeps its first card in place, so a card that joins above it would stay out of sight. At the top, show it.
+    val topCards = Triple(state.mediaAccess == AccessStatus.PARTIAL, state.quickWin is QuickWinOffer.Show, state.indexing.running)
+    val shownTopCards = remember { mutableStateOf(topCards) }
+    SideEffect {
+        if (shownTopCards.value != topCards) {
+            shownTopCards.value = topCards
+            if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) listState.requestScrollToItem(0)
+        }
+    }
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         contentWindowInsets = AppInsets.content,

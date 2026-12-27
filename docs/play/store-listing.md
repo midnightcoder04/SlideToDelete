@@ -29,7 +29,8 @@ you prefer.
 
 SMART CLEANUPS
 - Exact duplicates, checked on the original file contents
-- Similar photos and bursts, with the sharpest suggested as the keeper
+- Similar photos and bursts, one group at a time, with the best one suggested. Compare two side by side: they zoom
+  and move together
 - Blurry and very dark photos
 - Old screenshots and screen recordings
 - Media from chat apps such as WhatsApp and Telegram
@@ -90,19 +91,33 @@ The source code is public under the Apache License 2.0.
 |---|---|---|
 | App icon | `icon-512.png` | 512 x 512 PNG, drawn from the launcher artwork |
 | Feature graphic | `feature-graphic-1024x500.png` | 1024 x 500 PNG |
-| Phone screenshots, with captions | `screenshots/phone-captioned/01..08-*.png` | 1080 x 1920 PNG, no alpha |
-| Phone screenshots, plain | `screenshots/phone/01..08-*.png` | 1080 x 1920 PNG, no alpha |
+| Phone screenshots, with captions | `screenshots/phone-captioned/01..08-*.png` | 1080 x 2480 PNG, no alpha |
+| Phone screenshots, plain | `screenshots/phone/01..08-*.png` | 1080 x 2392 PNG, no alpha |
 
 Upload one screenshot set, not both. Play accepts 2 to 8 phone screenshots; the order in the file names is the
-suggested order. Tablet screenshots (7-inch and 10-inch) are optional and have not been made.
+suggested order. The long side may be at most 2.3 times the short side. Google only considers an app for its larger
+promoted placements with at least four 9:16 screenshots (1080 x 1920 or more), which these are not. Tablet screenshots
+(7-inch and 10-inch) are optional and have not been made.
 
-The screenshots show the `play` release build (version 1.0.0) on an Android 16 emulator at 1080 x 1920 with a demo
-gallery. The sample photos are from picsum.photos (Unsplash licence); the font in the captions and the feature
+The screenshots show the `play` release code of version 2.1.0 on a phone (Android 17), in a separate user with only a
+demo gallery. The sample photos are from picsum.photos (Unsplash licence); the font in the captions and the feature
 graphic is Roboto (SIL Open Font License). No personal photos appear in them.
 
 ## Privacy policy URL
 
 https://github.com/midnightcoder04/SlideToDelete/blob/main/docs/play/privacy-policy.md
+
+## Release notes (2.1.1, also covers 2.1.0)
+
+```
+Similar photos and duplicates: one group at a time, with large photos and undo.
+Compare two photos side by side; they zoom and move together.
+Tap a photo to open it, tap its round mark to select it.
+New drawings for every deck and tool.
+Home starts your last deck in one tap. Goals moved to Stats.
+Hold a deck to pin it or start it over.
+Tap the info line on a card for all photo details.
+```
 
 ## Release notes (2.0.0)
 

@@ -18,6 +18,10 @@ The first version for iPhone and iPad (iOS 27 and later), written in Swift.
 - Copies to a USB drive with a byte check, and duplicate and large files in a folder.
 - Widgets, a Control Center button, Siri and Shortcuts, reminders, goals and stats with a card to share.
 
+## 2.1.1
+
+- Home: the "Show me" card for new users no longer appears just above the visible part of the screen.
+
 ## 2.1.0
 
 ### Own drawings
