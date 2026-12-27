@@ -99,8 +99,8 @@ struct ImageSignalTests {
 }
 
 struct SmartSnapshotTests {
-    func item(_ id: Int64, millis: Int64 = 0, size: Int64? = 1000, added: Int64 = 0, video: Bool = false, kept: Bool = false, protected: Bool = false, filed: Bool = false) -> SmartItem {
-        SmartItem(id: id, assetID: "a\(id)", isVideo: video, sizeBytes: size, createdMillis: millis, durationMillis: nil, pixels: 100, isKept: kept, isProtected: protected, isFiled: filed, addedMillis: added)
+    func item(_ id: Int64, millis: Int64 = 0, size: Int64? = 1000, added: Int64 = 0, video: Bool = false, kept: Bool = false, protected: Bool = false, filed: Bool = false, pixels: Int64 = 100) -> SmartItem {
+        SmartItem(id: id, assetID: "a\(id)", isVideo: video, sizeBytes: size, createdMillis: millis, durationMillis: nil, pixels: pixels, isKept: kept, isProtected: protected, isFiled: filed, addedMillis: added)
     }
 
     func photo(_ item: SmartItem, hash: UInt64? = nil, sharpness: Double? = nil, luminance: Double? = nil, full: String? = nil) -> SmartSnapshot.Row {
@@ -151,6 +151,19 @@ struct SmartSnapshotTests {
         #expect(s.similar.map { $0.items.map(\.id) } == [[1, 2, 3]])
         #expect(s.similar[0].best == 2)
         #expect(s.similar[0].allButBest.map(\.id) == [1, 3])
+    }
+
+    @Test func similarPrefersTheOriginalOverANearlyEquallySharpSmallerCopy() {
+        func best(_ scores: [(Double?, Int64)]) -> Int64 {
+            SmartSnapshot(scores.enumerated().map { n, s in
+                photo(item(Int64(n + 1), millis: Int64(n) * 1000, pixels: s.1), hash: 0xFF00, sharpness: s.0)
+            }).similar[0].best
+        }
+        #expect(best([(1150, 100), (1126, 200)]) == 2)
+        #expect(best([(80, 100), (50, 200)]) == 1) // clearly sharper wins
+        #expect(best([(80, 100), (nil, 200)]) == 1) // no score ranks last
+        #expect(best([(nil, 100), (nil, 200)]) == 2)
+        #expect(best([(0, 100), (0, 200)]) == 2)
     }
 
     @Test func blurryLeavesOutDarkAndDarkLeavesOutText() {
