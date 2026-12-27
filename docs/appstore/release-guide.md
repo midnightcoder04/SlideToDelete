@@ -45,6 +45,7 @@ The two install side by side.
 1. In Xcode choose "Any iOS Device" as the destination, then Product, Archive.
 2. In the window that opens: Distribute App, App Store Connect, Upload.
 3. The build shows up in TestFlight after some minutes. Install it from there and try it before you submit.
+   Texts for testers: `testflight.md`.
 
 For every later upload raise `CURRENT_PROJECT_VERSION` in `ios/Config/App.xcconfig`. `MARKETING_VERSION` is what people see.
 
