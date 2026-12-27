@@ -91,6 +91,7 @@ import app.slidetodelete.ui.components.LoadingState
 import app.slidetodelete.ui.components.PhaseContent
 import app.slidetodelete.ui.components.SectionHeader
 import app.slidetodelete.ui.components.TopBarAction
+import app.slidetodelete.ui.components.glideTo
 import app.slidetodelete.ui.components.art.ArtImage
 import app.slidetodelete.ui.components.listPadding
 import app.slidetodelete.ui.theme.Spacing
@@ -143,7 +144,6 @@ fun DeckPickerScreen(
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
     ScrollToTopEffect(scrollBehavior) { listState.glideToTop() }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -190,9 +190,7 @@ fun DeckPickerScreen(
                     Column {
                         AppTopBar(stringResource(R.string.deck_picker_title), large = true, scrollBehavior = scrollBehavior, actions = menuActions)
                         if (!loading && jumps.size > 1) {
-                            JumpBar(jumps, listState, raised = { scrollBehavior.state.overlappedFraction > 0.01f }) { index ->
-                                scope.launch { listState.jumpTo(index) }
-                            }
+                            JumpBar(jumps, listState, raised = { scrollBehavior.state.overlappedFraction > 0.01f })
                         }
                     }
                 }
@@ -243,7 +241,10 @@ fun DeckPickerScreen(
 
 /** One button per section, under the title; the section on screen is marked. */
 @Composable
-private fun JumpBar(jumps: List<Pair<DeckSection, Int>>, listState: LazyListState, raised: () -> Boolean, onJump: (Int) -> Unit) {
+private fun JumpBar(jumps: List<Pair<DeckSection, Int>>, listState: LazyListState, raised: () -> Boolean) {
+    val scope = rememberCoroutineScope()
+    // While the list moves, the section it is going to is marked and not each one it passes.
+    var goingTo by remember { mutableStateOf<DeckSection?>(null) }
     val current by remember(jumps) {
         derivedStateOf {
             // At the very bottom the last section counts as shown even when it is too short to reach the top.
@@ -263,19 +264,23 @@ private fun JumpBar(jumps: List<Pair<DeckSection, Int>>, listState: LazyListStat
         horizontalArrangement = Arrangement.spacedBy(Spacing.s),
     ) {
         jumps.forEach { (section, index) ->
-            FilterChip(selected = section == current, onClick = { onJump(index) }, label = { Text(stringResource(section.jump)) })
+            FilterChip(
+                selected = section == (goingTo ?: current),
+                onClick = {
+                    scope.launch {
+                        goingTo = section
+                        try {
+                            listState.glideTo(index)
+                        } finally {
+                            if (goingTo == section) goingTo = null
+                        }
+                    }
+                },
+                label = { Text(stringResource(section.jump)) },
+            )
         }
     }
 }
-
-/** Glides to [index]; from far away it first skips to a few rows before it. */
-private suspend fun LazyListState.jumpTo(index: Int) {
-    val away = index - firstVisibleItemIndex
-    if (away > JUMP_ROWS) scrollToItem(index - JUMP_ROWS) else if (away < -JUMP_ROWS) scrollToItem(index + JUMP_ROWS)
-    animateScrollToItem(index)
-}
-
-private const val JUMP_ROWS = 8
 
 @Composable
 private fun monthsDone(done: Int, total: Int): String {

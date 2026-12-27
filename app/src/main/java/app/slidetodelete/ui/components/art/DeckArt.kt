@@ -185,7 +185,7 @@ enum class DeckArt(val tone: AccentTone, draw: ArtBuilder.() -> Unit) {
         line(WHITE, "M33,28v9M29,33.5l4,4l4,-4", 2.6)
     }),
 
-    // Cleanup suggestions that are not a deck or a tool
+    // Cleanups that are not a deck or a tool
     DUPLICATES(AccentTone.INDIGO, {
         rect(DEEP, 5, 5, 25, 27, 4)
         circle(GOLD, 11, 11, 2.4)
@@ -217,6 +217,66 @@ enum class DeckArt(val tone: AccentTone, draw: ArtBuilder.() -> Unit) {
         path(MAIN, "M20.5,14h11.5l9,9v16a3.5,3.5 0 0 1 -3.5,3.5h-17a3.5,3.5 0 0 1 -3.5,-3.5v-21.5a3.5,3.5 0 0 1 3.5,-3.5z")
         path(PALE, "M32,14l9,9h-7a2,2 0 0 1 -2,-2z")
         line(WHITE, "M22,28.5h13M22,34.5h9", 2.4)
+    }),
+    BLURRY(AccentTone.AMBER, {
+        rect(MAIN, 3, 9, 32, 30, 5, 0.35)
+        rect(MAIN, 13, 9, 32, 30, 5, 0.35)
+        rect(MAIN, 8, 9, 32, 30, 5)
+        circle(PALE, 19, 20, 5, 0.45)
+        circle(PALE, 29, 20, 5, 0.45)
+        circle(PALE, 24, 20, 5.5)
+        path(PALE, "M10,36a9,9.5 0 0 1 18,0z", 0.45)
+        path(PALE, "M20,36a9,9.5 0 0 1 18,0z", 0.45)
+        path(PALE, "M14.5,36a9.5,10 0 0 1 19,0z")
+    }),
+    DARK(AccentTone.SLATE, {
+        rect(MAIN, 5, 8, 38, 32, 5)
+        rect(DEEP, 8, 11, 32, 26, 3)
+        path(GOLD, "M31,14a6,6 0 1 0 5.6,8.6a5,5 0 0 1 -5.6,-8.6z")
+        circle(PALE, 14, 17, 1.2)
+        circle(PALE, 20.5, 14.5, 0.9)
+        circle(PALE, 18.5, 21.5, 0.9)
+        path(MAIN, "M8,33.5l7.5,-7.5l6,6l4,-3.5l8,8.5h-22.5a3,3 0 0 1 -3,-3z")
+    }),
+    SCREEN_RECORDINGS(AccentTone.ROSE, {
+        rect(DEEP, 9, 4, 21, 40, 5)
+        rect(PALE, 11.5, 8, 16, 32, 2)
+        rect(MAIN, 14, 12, 11, 8, 2)
+        rect(WHITE, 14, 23, 9, 3, 1.5)
+        circle(WHITE, 32, 32, 11)
+        circle(MAIN, 32, 32, 9)
+        circle(WHITE, 32, 32, 6.5)
+        circle(RED, 32, 32, 4.8)
+    }),
+    LONG_VIDEOS(AccentTone.INDIGO, {
+        rect(DEEP, 4, 7, 36, 28, 5)
+        rect(PALE, 6.8, 11, 3.2, 4, 1.2)
+        rect(PALE, 6.8, 19, 3.2, 4, 1.2)
+        rect(PALE, 6.8, 27, 3.2, 4, 1.2)
+        rect(MAIN, 12.5, 10, 24.5, 22, 2.5)
+        path(WHITE, "M18.5,14.5v11l9,-5.5z")
+        circle(WHITE, 34, 33, 11)
+        circle(GOLD, 34, 33, 9)
+        line(DEEP, "M34,27.5v5.5l3.8,2.4", 2.4)
+    }),
+    MOTION_PHOTOS(AccentTone.ROSE, {
+        line(DEEP, "M4,15h6M2.5,24h7.5M4,33h6", 2.8)
+        rect(MAIN, 13, 7, 31, 34, 5)
+        circle(GOLD, 36.5, 14.5, 2.6)
+        path(PALE, "M16,35l8,-9.5l6,6.5l3.5,-4l7.5,8.5a3,3 0 0 1 -2.5,1.5h-19.5a3,3 0 0 1 -3,-3z")
+        circle(WHITE, 24, 18, 6.5)
+        path(DEEP, "M22,14.4v7.2l6,-3.6z")
+    }),
+    DOWNLOADS(AccentTone.TEAL, {
+        path(MAIN, "M5,27h9.5l3,5h13l3,-5h9.5v11a5,5 0 0 1 -5,5h-28a5,5 0 0 1 -5,-5z")
+        path(DEEP, "M9.5,17h29l4.5,10h-9.5l-3,5h-13l-3,-5h-9.5z")
+        path(GOLD, "M20.5,4h7v12h6.5l-10,11l-10,-11h6.5z")
+    }),
+    EMPTY_FOLDERS(AccentTone.AMBER, {
+        path(DEEP, "M9,8h10l4.5,5h15.5a4,4 0 0 1 4,4v18a4,4 0 0 1 -4,4h-30a4,4 0 0 1 -4,-4v-23a4,4 0 0 1 4,-4z")
+        rect(WHITE, 9, 17, 30, 14, 2)
+        path(MAIN, "M4.5,24h39a2,2 0 0 1 2,2.4l-2.4,12.4a4,4 0 0 1 -3.9,3.2h-30.4a4,4 0 0 1 -3.9,-3.2l-2.4,-12.4a2,2 0 0 1 2,-2.4z")
+        line(PALE, "M19,33h10", 2.8)
     }),
     ;
 

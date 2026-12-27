@@ -31,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -47,6 +48,8 @@ import app.slidetodelete.ui.components.AppCard
 import app.slidetodelete.ui.components.AppInsets
 import app.slidetodelete.ui.components.AppTopBar
 import app.slidetodelete.ui.components.SectionHeader
+import app.slidetodelete.ui.components.art.ArtTile
+import app.slidetodelete.ui.components.art.art
 import app.slidetodelete.ui.components.formatItemCount
 import app.slidetodelete.ui.components.listPadding
 import app.slidetodelete.ui.theme.Spacing
@@ -175,7 +178,9 @@ private fun CategoryRowView(row: CategoryRow, onOpen: () -> Unit, modifier: Modi
     val summary = row.summary
     val openable = summary != null && summary.count > 0
     AppCard(modifier.animateContentSize(), onClick = if (openable) onOpen else null) {
-        Row(verticalAlignment = Alignment.Top) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ArtTile(row.category.art(), size = 52.dp)
+            Spacer(Modifier.width(Spacing.l))
             Column(Modifier.weight(1f)) {
                 Text(stringResource(row.category.titleRes()), style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -292,7 +297,9 @@ private fun HubCardView(
 ) {
     val openable = !card.needsAccess && card.summary != null
     AppCard(modifier.animateContentSize(), onClick = if (openable) onOpen else null) {
-        Row(verticalAlignment = Alignment.Top) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ArtTile(card.card.art(), size = 52.dp)
+            Spacer(Modifier.width(Spacing.l))
             Column(Modifier.weight(1f)) {
                 Text(stringResource(card.card.titleRes()), style = MaterialTheme.typography.titleMedium)
                 Text(

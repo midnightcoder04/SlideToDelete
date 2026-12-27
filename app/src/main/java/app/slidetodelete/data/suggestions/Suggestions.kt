@@ -7,16 +7,19 @@ import app.slidetodelete.data.smart.ChatMediaClassifier
 import app.slidetodelete.data.swipe.DeckQueryBuilder
 import app.slidetodelete.data.swipe.MediaKind
 import app.slidetodelete.data.swipe.SqlQuery
+import kotlinx.serialization.Serializable
 
 /** The "quick wins" Home can suggest. Each opens an existing screen. */
 enum class SuggestionKind { DUPLICATES, OLD_SCREENSHOTS, LARGE_VIDEOS, CHAT_MEDIA, UNUSED_APPS, DUPLICATE_FILES }
 
 /** One quick win: [count] items (or apps) totalling [bytes]. [apps] names the chat apps for CHAT_MEDIA. */
+@Serializable
 data class Suggestion(val kind: SuggestionKind, val count: Int, val bytes: Long, val apps: List<ChatApp> = emptyList())
 
 /** An access that would unlock more suggestions; Home shows at most one, gently. */
 enum class SuggestionPrompt { USAGE_ACCESS }
 
+@Serializable
 data class SuggestionStrip(val items: List<Suggestion>, val prompt: SuggestionPrompt?) {
     companion object {
         val Empty = SuggestionStrip(emptyList(), null)

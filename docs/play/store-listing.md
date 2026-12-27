@@ -107,6 +107,14 @@ graphic is Roboto (SIL Open Font License). No personal photos appear in them.
 
 https://github.com/midnightcoder04/SlideToDelete/blob/main/docs/play/privacy-policy.md
 
+## Release notes (2.1.2)
+
+```
+"Free up space" is there as soon as you open Home and no longer flickers.
+Jumping to a section on the Swipe tab is now one smooth movement.
+New drawings for everything in Smart cleanup.
+```
+
 ## Release notes (2.1.1, also covers 2.1.0)
 
 ```

@@ -29,8 +29,8 @@ android {
         minSdk = 30
         targetSdk = 36
         // Bump versionCode by one for every upload to Play (it must only ever increase).
-        versionCode = 5
-        versionName = "2.1.1"
+        versionCode = 6
+        versionName = "2.1.2"
     }
 
     flavorDimensions += "distribution"
