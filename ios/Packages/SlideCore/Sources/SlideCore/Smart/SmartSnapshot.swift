@@ -130,6 +130,9 @@ public struct SmartSnapshot: Equatable, Sendable {
         enum Kind: Sendable { case photo, screenshot, recording, video, other }
     }
 
+    /// At least this share of the best sharpness counts as equally sharp.
+    private static let sameSharpness = 0.9
+
     init(_ rows: [Row]) {
         let live = rows.filter { !$0.isStaged }
         let byID = Dictionary(uniqueKeysWithValues: live.map { ($0.item.id, $0) })
@@ -149,9 +152,14 @@ public struct SmartSnapshot: Equatable, Sendable {
         let signatures = photos.compactMap { row in row.hash.map { PhotoSignature(id: row.item.id, hash: $0, millis: row.item.createdMillis) } }.filter { !extras.contains($0.id) }
         similar = SimilarityClusterer().cluster(signatures).map { ids in
             let members = ids.compactMap { byID[$0] }
-            let best = members.min { a, b in
-                (-(a.sharpness ?? -1), -a.item.pixels, a.item.id) < (-(b.sharpness ?? -1), -b.item.pixels, b.item.id)
+            // Scores this close say nothing, while a smaller copy of a photo really has less detail: among nearly equally sharp
+            // ones the most pixels win, then the sharper one. A photo without a score ranks last.
+            let equallySharp = (members.map { $0.sharpness ?? -1 }.max() ?? -1) * Self.sameSharpness
+            func rank(_ row: Row) -> (Int, Int, Double, Int64) {
+                let sharpness = row.sharpness ?? -1
+                return (sharpness >= equallySharp ? 0 : 1, -Int(row.item.pixels), -sharpness, row.item.id)
             }
+            let best = members.min { rank($0) < rank($1) }
             return SimilarGroup(id: ids[0], items: members.map(\.item), best: best?.item.id ?? ids[0])
         }.reversed()
 

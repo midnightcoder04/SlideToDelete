@@ -13,6 +13,7 @@ The first version for iPhone and iPad (iOS 27 and later), written in Swift.
 - Browse with filters, saved filters, a viewer, and protected favourites and albums.
 - Smart cleanup: duplicates, similar photos with a side-by-side view, blurry and dark photos, old screenshots, recordings
   and large videos. Similar photos are also on Home, with "Keep best".
+- Of nearly equally sharp similar photos, the one with the most pixels is suggested, not a smaller copy.
 - Only on iOS: the "Biggest on this device" deck, and copying text from a screenshot before deleting it.
 - Smaller copies of photos and videos, trimming, and stills from Live Photos.
 - Copies to a USB drive with a byte check, and duplicate and large files in a folder.
