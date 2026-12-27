@@ -91,7 +91,7 @@ struct QuickWinCard: View {
                     Text("Up to \(win.bytes.sizeText) in extra copies and big videos. It takes about two minutes.").font(.subheadline).foregroundStyle(.secondary)
                     Button("Have a look") { isOpen = true }.buttonStyle(.borderedProminent).tint(.brandFill).buttonBorderShape(.capsule).accessibilityIdentifier("quickWin")
                 }
-                .sheet(isPresented: $isOpen) { QuickWinView() }
+                .sheet(isPresented: $isOpen) { QuickWinView().inApp(model) }
             }
         }
     }

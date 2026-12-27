@@ -265,7 +265,7 @@ struct ShrinkListView: View {
             if kind != .trim { Button(picked.count == candidates.count ? "Select none" : "Select all") { picked = picked.count == candidates.count ? [] : Set(candidates.map(\.id)) } }
         }
         .sensoryFeedback(.selection, trigger: picked)
-        .fullScreenCover(item: $trimming) { TrimView(target: $0) }
+        .fullScreenCover(item: $trimming) { TrimView(target: $0).inApp(model) }
     }
 
     private func start(_ chosen: [ShrinkCandidate]) {

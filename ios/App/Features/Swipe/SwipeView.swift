@@ -48,8 +48,8 @@ struct SwipeView: View {
             app.isDeckOpen = false
             model.close()
         }
-        .sheet(isPresented: $reviewing, onDismiss: { Task { await model.reloadAfterReview() } }) { ReviewView() }
-        .sheet(isPresented: $model.isPickingAlbum) { AlbumPicker() }
+        .sheet(isPresented: $reviewing, onDismiss: { Task { await model.reloadAfterReview() } }) { ReviewView().inApp(app) }
+        .sheet(isPresented: $model.isPickingAlbum) { AlbumPicker().inApp(app) }
         .sheet(item: $model.readingText) { TextSheet(assetID: $0.assetID) }
         .sheet(item: $model.sharing) { ShareSheet(assetIDs: [$0.assetID]) }
         .alert("Something didn't work", isPresented: Binding { model.notice != nil } set: { if !$0 { model.notice = nil } }) {} message: { Text(model.notice ?? "") }

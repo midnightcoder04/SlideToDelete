@@ -15,10 +15,14 @@ struct OpenDeck: Identifiable, Equatable {
 }
 
 extension View {
+    /// For everything presented: a sheet or cover can be drawn before it inherits the environment (seen on a Mac), which is fatal.
+    func inApp(_ app: AppModel) -> some View { environment(app).environment(app.preferences) }
+
     func swipeCover(_ open: Binding<OpenDeck?>, in zoom: Namespace.ID, app: AppModel) -> some View {
         fullScreenCover(item: open) { opened in
             SwipeView(deck: opened.id, title: opened.deck.title, app: app)
                 .navigationTransition(.zoom(sourceID: opened.source, in: zoom))
+                .inApp(app)
         }
     }
 }

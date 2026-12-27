@@ -54,11 +54,12 @@ struct MainTabs: View {
             .accessibilityIdentifier("reviewPill")
         }
         .id(resets)
-        .sheet(isPresented: $model.isReviewing) { ReviewView() }
+        .sheet(isPresented: $model.isReviewing) { ReviewView().inApp(model) }
         .sheet(isPresented: $isCleaningUp) {
             NavigationStack {
                 CleanupView().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { isCleaningUp = false } } }
             }
+            .inApp(model)
         }
         .swipeCover($deck, in: zoom, app: model)
         .alert("Everything is sorted", isPresented: $nothingLeft) {}

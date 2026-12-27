@@ -41,9 +41,9 @@ struct BrowseView: View {
             try? await Task.sleep(for: .milliseconds(250))
             if !Task.isCancelled { model.query.filter.name = search }
         }
-        .sheet(isPresented: $filtering) { FilterSheet(filter: $model.query.filter, count: model.rows?.count ?? 0) }
-        .sheet(isPresented: $managing) { SavedFiltersSheet(saved: saved) { load($0) } }
-        .sheet(item: $copying) { items in NavigationStack { CopyView(only: Set(items.assetIDs)) } }
+        .sheet(isPresented: $filtering) { FilterSheet(filter: $model.query.filter, count: model.rows?.count ?? 0).inApp(app) }
+        .sheet(isPresented: $managing) { SavedFiltersSheet(saved: saved) { load($0) }.inApp(app) }
+        .sheet(item: $copying) { items in NavigationStack { CopyView(only: Set(items.assetIDs)) }.inApp(app) }
         .sheet(item: $model.sharing) { ShareSheet(assetIDs: $0.assetIDs) }
         .alert("Save filter", isPresented: $saving) {
             TextField("Name", text: $name)

@@ -41,7 +41,7 @@ struct CopyView: View {
             let found = (try? await model.browse.currentRows(BrowseQuery(filter: filter, order: .oldest))) ?? []
             self.rows = only.map { ids in found.filter { ids.contains($0.assetID) } } ?? found
         }
-        .sheet(isPresented: $isFiltering) { FilterSheet(filter: $filter, count: rows.count) }
+        .sheet(isPresented: $isFiltering) { FilterSheet(filter: $filter, count: rows.count).inApp(model) }
         .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { picked in
             switch picked {
             case .success(let folder): start(folder)
