@@ -86,12 +86,12 @@ class ArtBuilder internal constructor() {
         Path().apply { addRoundRect(RoundRect(Rect(left, top, left + width.toFloat(), top + height.toFloat()), CornerRadius(corner.toFloat()))) }
     }
 
-    internal fun circle(shade: Shade, x: Number, y: Number, radius: Number) = add(shade) {
+    internal fun circle(shade: Shade, x: Number, y: Number, radius: Number, alpha: Number = 1f) = add(shade, alpha = alpha.toFloat()) {
         Path().apply { addOval(Rect(Offset(x.toFloat(), y.toFloat()), radius.toFloat())) }
     }
 
     /** [data] is SVG path data. */
-    internal fun path(shade: Shade, data: String) = add(shade) { PathParser().parsePathString(data).toPath() }
+    internal fun path(shade: Shade, data: String, alpha: Number = 1f) = add(shade, alpha = alpha.toFloat()) { PathParser().parsePathString(data).toPath() }
 
     internal fun line(shade: Shade, data: String, width: Number) = add(shade, stroke = width.toFloat()) { PathParser().parsePathString(data).toPath() }
 

@@ -29,6 +29,7 @@ import app.slidetodelete.data.swipe.SwipeActionMap
 import app.slidetodelete.data.swipe.SwipeButtons
 import app.slidetodelete.data.stats.FreedTotals
 import app.slidetodelete.data.stats.Goal
+import app.slidetodelete.data.suggestions.FreeUpHints
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -188,6 +189,15 @@ class UserPreferencesRepository @Inject constructor(
 
     suspend fun setStorageDetailsOpen(open: Boolean) {
         dataStore.edit { it[Keys.STORAGE_DETAILS_OPEN] = open }
+    }
+
+    /** What "Free up space" on Home listed last; null before the first count and after a format change. */
+    val freeUpHints: Flow<FreeUpHints?> = dataStore.data.map { prefs ->
+        prefs[Keys.FREE_UP_HINTS]?.let { runCatching { json.decodeFromString<FreeUpHints>(it) }.getOrNull() }
+    }
+
+    suspend fun setFreeUpHints(hints: FreeUpHints) {
+        dataStore.edit { it[Keys.FREE_UP_HINTS] = json.encodeToString(hints) }
     }
 
     /** Size asked for in the last quick round, for "Another round". */
@@ -483,6 +493,7 @@ class UserPreferencesRepository @Inject constructor(
         val HIDE_FINISHED_DECKS = booleanPreferencesKey("hide_finished_decks")
         val PINNED_DECKS = stringPreferencesKey("pinned_decks")
         val STORAGE_DETAILS_OPEN = booleanPreferencesKey("storage_details_open")
+        val FREE_UP_HINTS = stringPreferencesKey("free_up_hints")
         val ROUND_SIZE = intPreferencesKey("round_size")
         val SWIPE_SOUNDS = booleanPreferencesKey("swipe_sounds")
         val SWIPE_BUTTONS = stringPreferencesKey("swipe_buttons")

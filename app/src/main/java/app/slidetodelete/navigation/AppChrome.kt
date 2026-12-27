@@ -1,13 +1,5 @@
 package app.slidetodelete.navigation
 
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.material3.TopAppBarScrollBehavior
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -36,6 +28,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -44,6 +39,7 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -53,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -77,7 +74,11 @@ import app.slidetodelete.R
 import app.slidetodelete.data.db.StagedTotal
 import app.slidetodelete.ui.components.formatItemCount
 import app.slidetodelete.ui.components.formatSize
+import app.slidetodelete.ui.components.glideTo
 import app.slidetodelete.ui.theme.Spacing
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.collectLatest
 
 /**
  * Shared state of the navigation chrome. [hideRequests] lets a top-level screen hide the bar for a while (Browse
@@ -125,18 +126,9 @@ fun ScrollToTopEffect(scrollBehavior: TopAppBarScrollBehavior? = null, scroll: s
     }
 }
 
-/** Scrolls smoothly to the top, skipping most of the way when it is long. */
-suspend fun LazyListState.glideToTop() {
-    if (firstVisibleItemIndex > GLIDE_ITEMS) scrollToItem(GLIDE_ITEMS)
-    animateScrollToItem(0)
-}
+suspend fun LazyListState.glideToTop() = glideTo(0)
 
-suspend fun LazyGridState.glideToTop() {
-    if (firstVisibleItemIndex > GLIDE_ITEMS) scrollToItem(GLIDE_ITEMS)
-    animateScrollToItem(0)
-}
-
-private const val GLIDE_ITEMS = 30
+suspend fun LazyGridState.glideToTop() = glideTo(0)
 
 /** While [hidden] is true (and this is composed) the bottom bar or rail and the pill are hidden. */
 @Composable

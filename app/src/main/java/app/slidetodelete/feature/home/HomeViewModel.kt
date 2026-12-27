@@ -27,6 +27,7 @@ import app.slidetodelete.data.storage.DeviceStorage
 import app.slidetodelete.data.storage.DeviceStorageRepository
 import app.slidetodelete.data.suggestions.SuggestionStrip
 import app.slidetodelete.data.suggestions.SuggestionsRepository
+import app.slidetodelete.data.suggestions.FreeUpHints
 import app.slidetodelete.data.swipe.SwipeRepository
 import app.slidetodelete.feature.swipe.DeckEntry
 import app.slidetodelete.feature.swipe.LastDeck
@@ -40,11 +41,14 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
-import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -127,19 +131,34 @@ class HomeViewModel @Inject constructor(
     /** Counts visits to Home; each one reads the similar photos again. */
     private val visits = MutableStateFlow(0)
 
-    /** Read on each visit and when a scan starts or ends, never per swipe (see SmartCleanupRepository.similarSummary). */
-    private val similar: Flow<SimilarSummary?> = combine(
+    /** Counted on each visit and when a scan starts or ends, never per swipe (see SmartCleanupRepository.similarSummary). */
+    private val similar: Flow<SimilarSummary> = combine(
         visits,
         indexScheduler.indexingState.map { it.running }.distinctUntilChanged(),
         analysisScheduler.state.map { it.running }.distinctUntilChanged(),
     ) { visit, indexing, analysing -> Triple(visit, indexing, analysing) }
         .mapLatest { smartCleanup.similarSummary() }
-        .onStart<SimilarSummary?> { emit(null) }
+
+    private var lastHints: FreeUpHints? = null
+
+    /**
+     * "Free up space". Counting takes a moment, and starts over whenever Home is opened again, so until it is done the
+     * list stays as it was last seen, also after a restart of the app. Null only before the very first count.
+     */
+    private val freeUp: Flow<FreeUpHints?> = flow {
+        emit(lastHints ?: preferences.freeUpHints.first())
+        emitAll(
+            combine(suggestionsRepository.observe(), similar, ::FreeUpHints).distinctUntilChanged().onEach {
+                lastHints = it
+                preferences.setFreeUpHints(it.forNextStart())
+            },
+        )
+    }
 
     private val view = combine(lastDeck.entry, preferences.storageDetailsOpen, ::HomeView)
 
-    private val extras = combine(goal, suggestionsRepository.observe(), quickWin, onThisDay.entry, combine(similar, view, ::Pair)) { goal, suggestions, quickWin, today, (similar, view) ->
-        HomeExtras(goal, suggestions, quickWin, today, similar, view)
+    private val extras = combine(goal, freeUp, quickWin, onThisDay.entry, view) { goal, freeUp, quickWin, today, view ->
+        HomeExtras(goal, freeUp?.suggestions ?: SuggestionStrip.Empty, quickWin, today, freeUp?.similar, view)
     }
 
     private val storage = MutableStateFlow<DeviceStorage?>(null)

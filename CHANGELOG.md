@@ -19,6 +19,14 @@ The first version for iPhone and iPad (iOS 27 and later), written in Swift.
 - Copies to a USB drive with a byte check, and duplicate and large files in a folder.
 - Widgets, a Control Center button, Siri and Shortcuts, reminders, goals and stats with a card to share.
 
+## 2.1.2
+
+- Home: "Free up space" is there as soon as Home opens, and no longer disappears for a moment when you come back from
+  another tab. It shows the last known sizes until they are counted again.
+- Swipe tab: Quick, Categories, Folders and Months scroll there in one smooth movement. Tapping an open tab again to go
+  to the top does the same.
+- Smart cleanup: every cleanup and photo category has its own drawing.
+
 ## 2.1.1
 
 - Home: the "Show me" card for new users no longer appears just above the visible part of the screen.

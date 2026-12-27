@@ -4,6 +4,7 @@ import app.slidetodelete.data.categories.PhotoCategory
 import app.slidetodelete.data.media.MediaItem
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.serialization.Serializable
 
 /** Every card of the cleanup hub. [key] is used in navigation and smart-set keys; never change it. */
 enum class SmartCard(val key: String, val usesAnalysis: Boolean = false, val nonMedia: Boolean = false) {
@@ -129,6 +130,7 @@ data class SimilarGroup(val key: Long, val items: List<SmartItem>, val bestId: L
  * What Home says about similar photos: [count] shots besides the best of their group, taking [bytes]. [coverUri] is the
  * best shot of the newest group. [complete]: every photo has been checked, so an empty result is final.
  */
+@Serializable
 data class SimilarSummary(val groups: Int, val count: Int, val bytes: Long, val coverUri: String?, val complete: Boolean, val photoCount: Int) {
     /** There is something to clear, or photos left to check for it. */
     val worthShowing: Boolean get() = photoCount > 0 && (count > 0 || !complete)
