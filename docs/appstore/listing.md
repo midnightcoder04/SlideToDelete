@@ -88,13 +88,41 @@ app say the same.
 
 ## Notes for App Review
 
+Apple asked for these seven answers on the first submission (guideline 2.1). Fill in the brackets, then paste the text in the
+reply and in the Notes field (4,000 characters at most).
+
 ```
-No account is needed. Please allow access to photos, then open the Swipe tab and pick a deck.
+1. SCREEN RECORDING
+Attached to our reply in App Store Connect. Recorded on [iPhone model], iOS [version], starting with the launch of the app. The app has no account, no content shared between users and no paid features, so those flows do not exist.
 
-Swiping left only puts an item on a list. To delete, tap "Review" above the tab bar and confirm; iOS then shows its own confirmation.
+2. PURPOSE AND AUDIENCE
+SlideToDelete helps people clear out a crowded photo library. It is for anyone with an iPhone or iPad whose storage is filling up or who has thousands of unsorted photos. Items are shown one at a time: swipe left to put one on a delete list, right to keep it. The app also finds duplicates, similar and blurry photos, old screenshots and large videos, makes smaller copies, and copies originals to a drive. Nothing is deleted until the user confirms. The value: free space and a tidy library, without ads, subscription or an account.
 
-The app makes no network connections of its own. iOS may download an original from iCloud Photos when the user plays, shrinks or copies an item that is only in iCloud.
+3. HOW TO USE IT
+No login or sample files are needed. The device needs some photos and videos in the Photos app; a few screenshots and duplicates help to show Clean up.
+a) Open the app, go through the welcome pages and choose Full Access to photos.
+b) Swipe tab: open "All photos and videos". Swipe left to delete, right to keep. The undo button takes back a swipe.
+c) Close the deck and tap "Review" above the tab bar. Untick anything to keep, tap Delete and confirm the iOS prompt. Items go to Recently Deleted in Photos.
+d) Tools tab, Clean up: duplicates, similar and blurry photos, screenshots, large videos. Results fill in while the app is open.
+e) Tools tab, Save space: smaller copies of photos and videos.
+f) Tools tab, Copy to a drive: pick any folder in Files; a USB drive is not required.
 
+4. EXTERNAL SERVICES
+None. The app has no server, analytics, ads, sign-in, payment processor or external AI service. Image analysis uses Apple's Vision framework on the device. The only third-party code is GRDB, an open-source library for the local database. If the user keeps originals in iCloud Photos, iOS may download them from Apple when they are needed.
+
+5. REGIONS
+The app has the same features and content in all regions. Its interface is in English.
+
+6. REGULATED INDUSTRY OR PROTECTED MATERIAL
+Not applicable. The app is not in a regulated industry and contains no protected third-party material. It shows only the user's own photos and files.
+
+7. IN-APP PURCHASE
+None. The app is free and every feature is included.
+```
+
+Only if Apple says the app is too similar to others (guideline 4.3):
+
+```
 What sets it apart from other photo cleaners: it is free with no ads or subscription, smaller copies are checked against the original before the original may be deleted, originals can be copied to a USB drive and verified byte for byte, the library is a month-by-month checklist, and it offers widgets, a Control and Siri actions.
 ```
 

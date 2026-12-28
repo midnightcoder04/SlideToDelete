@@ -35,6 +35,9 @@ struct TrimView: View {
                 .accessibilityLabel("Video")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { toggle() }
+                // Out to the screen's edge, but not over the handles below.
+                .padding(.horizontal, -16)
+                .edgeBack { dismiss() }
                 if length > 0 {
                     VStack(spacing: 14) {
                         HStack {

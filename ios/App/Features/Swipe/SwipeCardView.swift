@@ -32,7 +32,7 @@ struct SwipeCardView: View {
                         .accessibilityIdentifier("copyText")
                 }
             }
-            .overlay { StampOverlay(card: card, model: model, size: size) }
+            .overlay { SwipeTint(card: card, model: model, size: size) }
             .frame(width: size.width, height: size.height)
             .clipShape(.rect(cornerRadius: isFull ? 0 : 30, style: .continuous))
             .contentShape(.rect)
@@ -68,17 +68,20 @@ struct SwipeCardView: View {
         }
     }
 
-    private func held(_ on: Bool) {
+    /// A video plays fast: forward when held on the right half, backward on the left.
+    private func held(_ place: CGPoint?) {
         if card.item.type == .video {
-            model.video.isFast = on
+            model.video.skim = place.map { $0.x < size.width / 2 ? .back : .forward }
         } else if card.item.isLivePhoto {
-            showsLive = on
+            showsLive = place != nil
         }
     }
 
     private var drag: some Gesture {
         DragGesture(minimumDistance: 6, coordinateSpace: .global)
             .onChanged { value in
+                // From the edge it is iOS's gesture for going back.
+                guard value.startLocation.x > EdgeBack.width else { return }
                 if card.zoom > 1.01 {
                     let start = panStart ?? card.pan
                     panStart = start
@@ -93,6 +96,7 @@ struct SwipeCardView: View {
             }
             .onEnded { value in
                 armed = nil
+                guard value.startLocation.x > EdgeBack.width else { return }
                 if panStart != nil || card.zoom > 1.01 {
                     panStart = nil
                     settleZoom()
@@ -157,8 +161,8 @@ private struct CardMotion: ViewModifier {
     }
 }
 
-/// The label and tint that show what letting go would do.
-private struct StampOverlay: View {
+/// The colour over the card that shows what letting go would do.
+private struct SwipeTint: View {
     let card: CardState
     let model: SwipeModel
     let size: CGSize
@@ -166,33 +170,42 @@ private struct StampOverlay: View {
     var body: some View {
         let now = SwipeThreshold.indicator(offset: card.offset, card: size, active: model.actions.activeDirections)
         if let direction = now.direction, let action = model.actions.action(for: direction) {
-            ZStack(alignment: alignment(direction)) {
-                action.color.opacity(0.38 * now.progress)
+            action.color.opacity(0.38 * now.progress)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// The word for what letting go would do. It stays in place over the pile: on the card it would move, tilt and be cut
+/// off at the edge together with it.
+struct SwipeStamp: View {
+    let model: SwipeModel
+    let size: CGSize
+
+    var body: some View {
+        let now = SwipeThreshold.indicator(offset: model.top?.offset ?? .zero, card: size, active: model.actions.activeDirections)
+        ZStack {
+            if let direction = now.direction, let action = model.actions.action(for: direction) {
                 Label { Text(action.stamp) } icon: { Image(systemName: action.symbol) }
                     .font(.title2.weight(.heavy))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 11)
                     .background(action.color, in: .capsule)
+                    .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
                     .scaleEffect(now.progress >= 1 ? 1.12 : 0.85 + 0.15 * now.progress)
                     .animation(.spring(response: 0.22, dampingFraction: 0.55), value: now.progress >= 1)
                     .opacity(min(1, now.progress * 1.6))
-                    .padding(28)
-                    .padding(.vertical, model.isFullScreen ? 48 : 0)
             }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
         }
-    }
-
-    /// Opposite the way the card moves, so it stays in view.
-    private func alignment(_ direction: SwipeDirection) -> Alignment {
-        switch direction {
-        case .left: .topTrailing
-        case .right: .topLeading
-        case .up: .center
-        case .down: .top
-        }
+        .padding(28)
+        // Clear of the camera and the back button.
+        .padding(.top, model.isFullScreen ? 84 : 0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -247,7 +260,7 @@ private struct CardPicture: View {
     @concurrent private static func makeBackdrop(_ image: UIImage) async -> UIImage? { ImageLoader.backdrop(from: image) }
 }
 
-/// Size, date and kind on a soft shade at the bottom of the card.
+/// Size and date in one line, on a soft shade at the bottom of the card.
 private struct CardInfo: View {
     let item: MediaItem
     let model: SwipeModel
@@ -264,20 +277,21 @@ private struct CardInfo: View {
             }
             HStack(spacing: 6) {
                 Text(item.sizeText).fontWeight(.bold)
+                Text(item.date, format: .dateTime.day().month().year()).opacity(0.9)
                 if item.isFavorite { Image(systemName: "heart.fill") }
                 if item.isLivePhoto { Image(systemName: "livephoto") }
                 if let duration = item.durationText { Label(duration, systemImage: "play.fill").labelStyle(.titleAndIcon) }
             }
-            .font(.title3)
-            Text(verbatim: "\(item.date.formatted(date: .abbreviated, time: .shortened)) · \(item.width) × \(item.height)")
-                .font(.subheadline)
-                .opacity(0.9)
+            .font(.subheadline)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 22)
-        .padding(.bottom, 20)
-        .padding(.top, 56)
+        // Room for the line of a video.
+        .padding(.bottom, item.type == .video ? 42 : 16)
+        .padding(.top, 40)
         .background(LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .top, endPoint: .bottom))
         .allowsHitTesting(false)
         .task { place = await model.place(of: item) }
@@ -293,10 +307,6 @@ private struct VideoOverlay: View {
             if video.itemID == item.id {
                 if video.isReady {
                     PlayerView(player: video.player)
-                    Capsule().fill(.white.opacity(0.3)).frame(height: 3)
-                        .overlay { Capsule().fill(.white).scaleEffect(x: video.progress, anchor: .leading) }
-                        .padding(.horizontal, 22)
-                        .padding(.bottom, 10)
                 } else if video.needsDownload {
                     Button { Task { await video.download(item) } } label: {
                         Label(video.isDownloading ? "Loading" : "Play from iCloud", systemImage: "icloud.and.arrow.down")
@@ -305,8 +315,8 @@ private struct VideoOverlay: View {
                     .disabled(video.isDownloading)
                     .frame(maxHeight: .infinity)
                 }
-                if video.isFast {
-                    Text("2× speed").font(.headline).foregroundStyle(.white)
+                if let skim = video.skim {
+                    Label(skim == .back ? "Rewind" : "2× speed", systemImage: skim == .back ? "backward.fill" : "forward.fill").font(.headline).foregroundStyle(.white)
                         .padding(.horizontal, 14).padding(.vertical, 8)
                         .background(.black.opacity(0.55), in: .capsule)
                         .frame(maxHeight: .infinity, alignment: .top)

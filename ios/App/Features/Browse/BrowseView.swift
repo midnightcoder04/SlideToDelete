@@ -26,7 +26,7 @@ struct BrowseView: View {
                 .overlay { placeholder }
                 .overlay(alignment: .bottom) { toast }
                 .navigationTitle(model.isSelecting ? "\(model.selection.count) selected" : "Browse")
-                .navigationSubtitle(subtitle)
+                .navigationSubtitle(model.isSelecting ? subtitle : "")
                 .toolbarTitleDisplayMode(.inline)
                 .searchable(text: $search, prompt: "Search file names")
                 .toolbar { if model.isSelecting { selectionTools } else { tools } }
@@ -67,7 +67,9 @@ struct BrowseView: View {
                 } description: {
                     Text(isFiltered ? "Nothing matches these filters." : "No photos or videos found yet.")
                 } actions: {
-                    if isFiltered { Button("Clear filters", action: clear).buttonStyle(.glass) }
+                    if isFiltered { Button("Clear filters", action: clear).buttonStyle(.glass) } else if app.preferences.albumScope != nil {
+                        Button("Choose albums") { app.isChoosingAlbums = true }.buttonStyle(.glass)
+                    }
                 }
             }
         } else {
@@ -80,6 +82,7 @@ struct BrowseView: View {
     // MARK: Toolbars
 
     @ToolbarContentBuilder private var tools: some ToolbarContent {
+        ToolbarItem(placement: .principal) { AlbumScopeTitle(subtitle: subtitle) }
         ToolbarItem(placement: .topBarLeading) {
             Button("Swipe these", systemImage: "hand.draw") { swipeThese() }.disabled(model.rows?.isEmpty != false)
         }

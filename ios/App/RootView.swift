@@ -55,6 +55,7 @@ struct MainTabs: View {
         }
         .id(resets)
         .sheet(isPresented: $model.isReviewing) { ReviewView().inApp(model) }
+        .sheet(isPresented: $model.isChoosingAlbums) { AlbumScopeSheet().inApp(model) }
         .sheet(isPresented: $isCleaningUp) {
             NavigationStack {
                 CleanupView().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { isCleaningUp = false } } }
@@ -82,6 +83,7 @@ struct MainTabs: View {
         if isCovered {
             deck = nil
             model.isReviewing = false
+            model.isChoosingAlbums = false
             isCleaningUp = false
             try? await Task.sleep(for: .milliseconds(50))
             resets += 1

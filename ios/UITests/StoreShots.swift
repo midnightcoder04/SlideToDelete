@@ -22,13 +22,12 @@ extension SwipeFlowTests {
         app.buttons["deck-all"].tap()
         XCTAssertTrue(card.waitForExistence(timeout: 10))
         sleep(2)
-        // Pictures of the held card are taken from outside while it is held.
-        let centre = card.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.6))
-        let width = card.frame.width
-        centre.press(forDuration: 0.05, thenDragTo: centre.withOffset(CGVector(dx: -width * 0.3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 6)
-        sleep(1)
-        for i in 0..<12 { app.buttons[i % 3 == 1 ? "action-keep" : "action-delete"].firstMatch.tap(); usleep(500_000) }
-        app.buttons["Close"].firstMatch.tap()
+        holdCard()
+        for i in 0..<12 {
+            if i % 3 == 1 { card.swipeRight(velocity: .fast) } else { card.swipeLeft(velocity: .fast) }
+            usleep(500_000)
+        }
+        app.buttons["Back"].firstMatch.tap()
         sleep(2)
         shot("decks")
         for _ in 0..<3 where !app.buttons["deck-month:2026-11"].isHittable { app.swipeUp() }
@@ -60,5 +59,21 @@ extension SwipeFlowTests {
         stats.tap()
         sleep(2)
         shot("stats")
+    }
+
+    /// Only the first picture: a card held on its way to the left.
+    @MainActor func testStoreCard() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["STORE"] == "1")
+        openDeck("all")
+        sleep(2)
+        holdCard()
+    }
+
+    /// Pictures of the held card are taken from outside while it is held.
+    @MainActor private func holdCard() {
+        let centre = card.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.6))
+        let width = card.frame.width
+        centre.press(forDuration: 0.05, thenDragTo: centre.withOffset(CGVector(dx: -width * 0.3, dy: 0)), withVelocity: .slow, thenHoldForDuration: 6)
+        sleep(1)
     }
 }

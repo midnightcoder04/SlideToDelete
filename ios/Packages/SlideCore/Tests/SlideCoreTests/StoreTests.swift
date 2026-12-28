@@ -63,6 +63,20 @@ struct StoreTests {
         #expect(try await swipes.staged().isEmpty)
     }
 
+    @Test func leavingTheChosenAlbumsRemembersKeepsButNotTheDeleteList() async throws {
+        try await fill(4)
+        _ = try await swipes.record(.keep, item: 1, deck: .all)
+        _ = try await swipes.record(.delete, item: 2, deck: .all)
+        _ = try await swipes.record(.keep, item: 3, deck: .all)
+        // a0 and a1 are in other albums now, a2 was deleted in Photos.
+        #expect(try await library.removeAll(except: ["a3"], outside: ["a0", "a1"]) == 3)
+        #expect(try await queue() == ["a3"])
+        #expect(try await swipes.staged().isEmpty)
+        try await fill(4)
+        #expect(try await queue().sorted() == ["a1", "a2", "a3"])
+        #expect(try await swipes.staged().isEmpty)
+    }
+
     @Test func undoNeverTakesAwayAnEarlierFavourite() async throws {
         try await library.setProtectFavorites(false)
         try await fill(2) { i, r in r.isFavorite = i == 0 }

@@ -62,7 +62,7 @@ extension SwipeFlowTests {
         XCTAssertTrue(app.buttons["Undo"].firstMatch.waitForExistence(timeout: 3))
         Thread.sleep(forTimeInterval: 1)
         XCTAssertFalse(app.buttons["reviewButton"].exists)
-        app.buttons["Close"].firstMatch.tap()
+        app.buttons["Back"].firstMatch.tap()
         let pill = app.buttons["reviewPill"]
         XCTAssertTrue(pill.waitForExistence(timeout: 90))
         XCTAssertTrue(pill.label.contains("1"), pill.label)

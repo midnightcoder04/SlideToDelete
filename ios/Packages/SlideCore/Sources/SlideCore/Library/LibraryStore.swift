@@ -50,6 +50,11 @@ public struct LibraryStore: Sendable {
                     r.createdMillis, r.addedMillis, r.modifiedMillis, r.width, r.height, r.durationMillis, r.isFavorite, r.burstID,
                 ])
             }
+            try db.execute(sql: """
+                INSERT OR IGNORE INTO keep_decision (media_id, decided_at_millis, deck_key)
+                SELECT m.id, p.decided_at_millis, p.deck_key FROM parked_keep p JOIN media_item m ON m.asset_id = p.asset_id
+                """)
+            try db.execute(sql: "DELETE FROM parked_keep WHERE asset_id IN (SELECT asset_id FROM media_item)")
             try Self.unstageProtected(db)
         }
     }
@@ -65,12 +70,23 @@ public struct LibraryStore: Sendable {
         }
     }
 
-    /// After a full scan: drops everything that was not seen. Returns how many were dropped.
+    /// After a full scan: drops everything that was not seen. Returns how many were dropped. Items in `outside` still
+    /// exist, but not in the albums the user chose: what was kept is remembered for when they come back.
     @discardableResult
-    public func removeAll(except seen: Set<String>) async throws -> Int {
+    public func removeAll(except seen: Set<String>, outside: Set<String> = []) async throws -> Int {
         try await database.writer.write { db in
             let gone = try Row.fetchAll(db, sql: "SELECT id, asset_id FROM media_item").filter { !seen.contains($0["asset_id"]) }
-            for row in gone { try Self.forget(row["id"], db) }
+            for row in gone {
+                if outside.contains(row["asset_id"]) {
+                    try db.execute(sql: """
+                        INSERT OR REPLACE INTO parked_keep SELECT ?, decided_at_millis, deck_key FROM keep_decision WHERE media_id = ?
+                        """, arguments: [row["asset_id"] as String, row["id"] as Int64])
+                }
+                try Self.forget(row["id"], db)
+            }
+            for id in try String.fetchAll(db, sql: "SELECT asset_id FROM parked_keep") where !outside.contains(id) {
+                try db.execute(sql: "DELETE FROM parked_keep WHERE asset_id = ?", arguments: [id])
+            }
             return gone.count
         }
     }

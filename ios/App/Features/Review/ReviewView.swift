@@ -116,7 +116,7 @@ struct ReviewView: View {
     private var footer: some View {
         let bytes = selected.compactMap(\.sizeBytes).reduce(0, +)
         return VStack(spacing: 10) {
-            Text(selected.isEmpty ? "Nothing will be deleted. You are keeping everything here." : "They go to Recently Deleted for up to 30 days. If you use iCloud Photos, they are deleted from all your devices.")
+            Text(selected.isEmpty ? "Nothing will be deleted. You are keeping everything here." : "They go to Recently Deleted for up to 30 days. iOS does not let apps skip it: to free the space now, empty it in Photos afterwards. If you use iCloud Photos, they are deleted from all your devices.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

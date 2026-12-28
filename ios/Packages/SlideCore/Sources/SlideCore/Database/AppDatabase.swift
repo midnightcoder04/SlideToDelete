@@ -112,6 +112,10 @@ public struct AppDatabase: Sendable {
                 BEGIN SELECT RAISE(IGNORE); END
                 """)
         }
+        migrator.registerMigration("v2") { db in
+            // "Keep" choices about items outside the chosen albums, until they come back.
+            try db.execute(sql: "CREATE TABLE parked_keep (asset_id TEXT PRIMARY KEY, decided_at_millis INTEGER NOT NULL, deck_key TEXT NOT NULL)")
+        }
         return migrator
     }
 }

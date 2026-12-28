@@ -179,6 +179,12 @@ final class SwipeModel {
         record(decision, card.item)
     }
 
+    func leaveFullScreen() {
+        top?.zoom = 1
+        top?.pan = .zero
+        isFullScreen = false
+    }
+
     func springBack() {
         guard let card = top else { return }
         withAnimation(.spring(response: 0.42, dampingFraction: 0.52)) {

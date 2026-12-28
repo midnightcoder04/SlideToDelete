@@ -55,6 +55,7 @@ final class SwipeFlowTests: XCTestCase {
         let centre = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         centre.press(forDuration: 0.05, thenDragTo: centre.withOffset(CGVector(dx: 50, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.3)
         waitFor(start - 3)
+        XCTAssertFalse(app.buttons["action-keep"].exists)
 
         for i in 1...3 {
             app.buttons["Undo"].firstMatch.tap()
@@ -74,6 +75,12 @@ final class SwipeFlowTests: XCTestCase {
         app.buttons["Undo"].firstMatch.tap()
         sleep(1)
         card.doubleTap()
+        XCTAssertTrue(app.staticTexts["remaining"].waitForExistence(timeout: 3))
+        waitFor(start - 1)
+        card.tap()
+        let back = app.buttons["leaveFullScreen"]
+        XCTAssertTrue(back.waitForExistence(timeout: 3))
+        back.tap()
         XCTAssertTrue(app.staticTexts["remaining"].waitForExistence(timeout: 3))
         waitFor(start - 1)
         app.buttons["Undo"].firstMatch.tap()
@@ -191,7 +198,7 @@ final class SwipeFlowTests: XCTestCase {
         shot("s-landscape")
         XCUIDevice.shared.orientation = .portrait
         sleep(1)
-        app.buttons["Close"].firstMatch.tap()
+        app.buttons["Back"].firstMatch.tap()
         XCTAssertTrue(app.buttons["deck-all"].waitForExistence(timeout: 5))
         sleep(1)
         shot("s-decks")
