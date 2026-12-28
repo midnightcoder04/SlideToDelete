@@ -1,5 +1,6 @@
 package app.slidetodelete.data.db
 
+import androidx.room.Transaction
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
@@ -137,9 +138,11 @@ interface MoveDao {
     @Query("SELECT * FROM move_item WHERE id = :id")
     suspend fun get(id: Long): MoveItemEntity?
 
+    @Transaction
     @Query("SELECT * FROM move_item ORDER BY created_at_millis DESC, id DESC")
     fun observeAll(): Flow<List<MoveItemEntity>>
 
+    @Transaction
     @Query("SELECT * FROM move_item WHERE state = :state ORDER BY id")
     suspend fun withState(state: MoveState): List<MoveItemEntity>
 
@@ -153,6 +156,7 @@ interface MoveDao {
     suspend fun queuedCount(): Int
 
     /** Locations already in the queue (not finished), so the same file is never queued twice. */
+    @Transaction
     @Query("SELECT source_location FROM move_item WHERE state IN ('DRAFT', 'QUEUED', 'COPYING', 'AWAITING_REMOVAL')")
     suspend fun busyLocations(): List<String>
 

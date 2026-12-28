@@ -1,5 +1,6 @@
 package app.slidetodelete.data.db
 
+import androidx.room.Transaction
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
@@ -46,9 +47,11 @@ data class LibraryMediaRow(
 
 @Dao
 interface FileHashDao {
+    @Transaction
     @Query("SELECT id, uri, display_name, relative_path, size_bytes, date_modified_seconds FROM media_item WHERE size_bytes >= :minBytes")
     suspend fun libraryMedia(minBytes: Long): List<LibraryMediaRow>
 
+    @Transaction
     @Query("SELECT * FROM file_hash")
     suspend fun all(): List<FileHashEntity>
 
@@ -59,6 +62,7 @@ interface FileHashDao {
     suspend fun delete(locations: List<String>)
 
     /** Rows whose full hash is shared with another row: the duplicate groups of the last scan. */
+    @Transaction
     @Query(
         "SELECT location, size_bytes, full_hash FROM file_hash f WHERE full_hash IS NOT NULL AND hash_failed = 0 AND " +
             "(SELECT COUNT(*) FROM file_hash g WHERE g.full_hash = f.full_hash AND g.size_bytes = f.size_bytes) > 1",

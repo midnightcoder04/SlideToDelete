@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import app.slidetodelete.data.compress.AutoShrinkAge
 import app.slidetodelete.data.compress.AutoShrinkKinds
 import app.slidetodelete.data.compress.AutoShrinkSettings
@@ -140,6 +141,17 @@ class UserPreferencesRepository @Inject constructor(
             it[Keys.BYTES_FREED] = updated.lifetimeBytes.coerceAtLeast(0L)
             it[Keys.ITEMS_REMOVED] = updated.lifetimeItems.coerceAtLeast(0L)
             if (hasGoal && updated.goalBaselineBytes != null) it[Keys.GOAL_BASELINE] = updated.goalBaselineBytes.coerceAtLeast(0L)
+        }
+    }
+
+    /** MediaStore bucket ids of the folders the app is limited to; null for all folders. See `FolderScope`. */
+    val folderScope: Flow<Set<Long>?> = dataStore.data.map { prefs ->
+        prefs[Keys.FOLDER_SCOPE]?.mapNotNullTo(HashSet()) { it.toLongOrNull() }?.ifEmpty { null }
+    }
+
+    suspend fun setFolderScope(bucketIds: Set<Long>?) {
+        dataStore.edit {
+            if (bucketIds.isNullOrEmpty()) it.remove(Keys.FOLDER_SCOPE) else it[Keys.FOLDER_SCOPE] = bucketIds.mapTo(HashSet()) { id -> id.toString() }
         }
     }
 
@@ -462,6 +474,7 @@ class UserPreferencesRepository @Inject constructor(
         val BYTES_FREED = longPreferencesKey("lifetime_bytes_freed")
         val ITEMS_REMOVED = longPreferencesKey("lifetime_items_removed")
         val LAST_DECK = stringPreferencesKey("last_deck")
+        val FOLDER_SCOPE = stringSetPreferencesKey("folder_scope")
         val BROWSE_COLUMNS = intPreferencesKey("browse_columns")
         val SMART_ANALYSIS_ENABLED = booleanPreferencesKey("smart_analysis_enabled")
         val COMPRESS_VIDEO_PRESET = stringPreferencesKey("compress_video_preset")

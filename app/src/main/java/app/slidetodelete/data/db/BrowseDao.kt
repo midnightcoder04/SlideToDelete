@@ -48,6 +48,7 @@ interface BrowseDao {
     @RawQuery(observedEntities = [MediaEntity::class, KeepDecisionEntity::class, StagedDeletionEntity::class])
     fun observeSummary(query: SupportSQLiteQuery): Flow<FilterSummaryRow>
 
+    @Transaction
     @RawQuery
     suspend fun queryIds(query: SupportSQLiteQuery): List<Long>
 

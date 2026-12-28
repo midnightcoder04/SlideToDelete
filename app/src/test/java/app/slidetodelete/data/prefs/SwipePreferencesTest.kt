@@ -18,10 +18,10 @@ class SwipePreferencesTest {
     private val albumPathKey = stringPreferencesKey("swipe_album_path")
     private val tutorialSeenKey = booleanPreferencesKey("swipe_hint_seen")
 
-    @Test fun buttonsDefaultToSmall() {
-        assertEquals(SwipeButtons.SMALL, SwipeButtons.DEFAULT)
-        assertEquals(SwipeButtons.SMALL, SwipeButtons.fromKey(null))
-        assertEquals(SwipeButtons.SMALL, SwipeButtons.fromKey("something newer"))
+    @Test fun buttonsDefaultToHidden() {
+        assertEquals(SwipeButtons.HIDDEN, SwipeButtons.DEFAULT)
+        assertEquals(SwipeButtons.HIDDEN, SwipeButtons.fromKey(null))
+        assertEquals(SwipeButtons.HIDDEN, SwipeButtons.fromKey("something newer"))
     }
 
     @Test fun buttonsKeysRoundTripAndNeverChange() {
@@ -34,14 +34,14 @@ class SwipePreferencesTest {
         val custom = SwipeActionMap.DEFAULT.assign(SwipeDirection.UP, SwipeAction.FAVORITE)
         val prefs = mutablePreferencesOf(
             actionsKey to custom.encode(),
-            buttonsKey to SwipeButtons.HIDDEN.key,
+            buttonsKey to SwipeButtons.SMALL.key,
         )
 
         UserPreferencesRepository.resetSwipeActions(prefs)
 
         assertEquals(SwipeActionMap.DEFAULT, SwipeActionMap.decode(prefs[actionsKey]))
         assertNull(prefs[buttonsKey])
-        assertEquals(SwipeButtons.SMALL, SwipeButtons.fromKey(prefs[buttonsKey]))
+        assertEquals(SwipeButtons.HIDDEN, SwipeButtons.fromKey(prefs[buttonsKey]))
     }
 
     @Test fun resetToDefaultsKeepsTheAlbumAndDoesNotReplayTheTutorial() {

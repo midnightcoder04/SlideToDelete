@@ -1,5 +1,6 @@
 package app.slidetodelete.feature.browse
 
+import app.slidetodelete.ui.access.rememberAccessRequester
 import app.slidetodelete.navigation.glideToTop
 import app.slidetodelete.navigation.ScrollToTopEffect
 import app.slidetodelete.feature.swipe.ViewerMark
@@ -120,6 +121,7 @@ fun BrowseRoute(
     onTrim: (Long) -> Unit = {},
     onMove: (Int) -> Unit = {},
     viewModel: BrowseViewModel = hiltViewModel(),
+    folderScope: FolderScopeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val items = viewModel.pages.collectAsLazyPagingItems()
@@ -131,6 +133,11 @@ fun BrowseRoute(
     val compress by rememberUpdatedState(onCompress)
     val trim by rememberUpdatedState(onTrim)
     val move by rememberUpdatedState(onMove)
+
+    val scopeTitle by folderScope.title.collectAsStateWithLifecycle()
+    val requestAccess = rememberAccessRequester(folderScope.permissions, folderScope::onPermissionResult)
+    var choosingFolders by rememberSaveable { mutableStateOf(false) }
+    if (choosingFolders) FolderScopeSheet(onDismiss = { choosingFolders = false }, viewModel = folderScope)
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -178,6 +185,9 @@ fun BrowseRoute(
         state = state,
         items = items,
         snackbar = snackbar,
+        // Browse opened on a folder or a result keeps its plain title.
+        scopeTitle = scopeTitle.takeIf { onBack == null },
+        onScope = { if (scopeTitle == FolderScopeTitle.SelectedPhotos) requestAccess() else choosingFolders = true },
         actions = BrowseActions(
             onBack = onBack,
             onFolders = onFolders,
@@ -260,6 +270,8 @@ fun BrowseScreen(
     items: LazyPagingItems<BrowseEntry>,
     snackbar: SnackbarHostState,
     actions: BrowseActions,
+    scopeTitle: FolderScopeTitle? = null,
+    onScope: () -> Unit = {},
 ) {
     var overlay by remember { mutableStateOf<BrowseOverlay?>(null) }
     var viewing by remember { mutableStateOf<Long?>(null) }
@@ -302,6 +314,8 @@ fun BrowseScreen(
                     },
                     onOverlay = { overlay = it },
                     actions = actions,
+                    scopeTitle = scopeTitle,
+                    onScope = onScope,
                 )
             }
         },
@@ -447,6 +461,8 @@ private fun BrowseTopBar(
     onSearchingChange: (Boolean) -> Unit,
     onOverlay: (BrowseOverlay) -> Unit,
     actions: BrowseActions,
+    scopeTitle: FolderScopeTitle?,
+    onScope: () -> Unit,
 ) {
     var menu by remember { mutableStateOf<String?>(null) }
     TopAppBar(
@@ -465,6 +481,8 @@ private fun BrowseTopBar(
                     ),
                     modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 )
+            } else if (scopeTitle != null && state.appliedSaved == null) {
+                FolderScopeButton(scopeTitle, onScope)
             } else {
                 Text(
                     state.appliedSaved?.name ?: stringResource(R.string.nav_browse),

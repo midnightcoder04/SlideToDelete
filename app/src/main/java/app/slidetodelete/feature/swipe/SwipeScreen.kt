@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.AnimatedVisibility
@@ -460,7 +461,8 @@ fun SwipeScreen(
                             audioPlayer?.toggle(item.uri)
                         } else if (!tutorial) {
                             fullScreenOn = true
-                            Toast.makeText(context, R.string.swipe_full_screen_hint, Toast.LENGTH_SHORT).show()
+                            val hint = if (item.type == MediaType.VIDEO) R.string.swipe_full_screen_hint_video else R.string.swipe_full_screen_hint
+                            Toast.makeText(context, hint, Toast.LENGTH_SHORT).show()
                         }
                     },
                     fullScreen = fullScreen,
@@ -511,12 +513,35 @@ fun SwipeScreen(
                 )
             }
             if (fullScreen) {
+                Surface(
+                    onClick = { fullScreenOn = false },
+                    shape = CircleShape,
+                    color = PhotoScrim.copy(alpha = 0.6f),
+                    contentColor = OnPhoto,
+                    modifier = Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(Spacing.m).size(48.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.action_back))
+                    }
+                }
+                val isVideo = top.type == MediaType.VIDEO
+                if (isVideo) {
+                    VideoLine(
+                        topState.video,
+                        Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(horizontal = Spacing.xl).padding(bottom = Spacing.xl),
+                    )
+                }
                 FullScreenUndo(
                     offer = undoOffer,
                     enabled = state.canUndo,
                     onUndo = undo,
                     onTimeout = { undoOffer = 0 },
-                    modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(Spacing.l),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .safeDrawingPadding()
+                        .padding(Spacing.l)
+                        // Above the line of a video.
+                        .padding(bottom = if (isVideo) LINE_TOUCH_HEIGHT + Spacing.s else 0.dp),
                 )
             }
             if (applying) {

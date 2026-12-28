@@ -1,5 +1,7 @@
 package app.slidetodelete.data.media
 
+import kotlinx.coroutines.flow.first
+import app.slidetodelete.data.prefs.UserPreferencesRepository
 import app.slidetodelete.data.access.AccessRepository
 import app.slidetodelete.data.db.MediaDao
 import app.slidetodelete.data.db.toEntity
@@ -24,7 +26,8 @@ sealed interface IndexResult {
 
 /**
  * Syncs MediaStore into the `media_item` table incrementally: inserts new items, updates changed ones
- * and drops ones that disappeared (deleted, trashed or no longer visible under partial access).
+ * and drops ones that disappeared (deleted, trashed, no longer visible under partial access, or outside the folders
+ * the user limited the app to, see [FolderScope]).
  * Read-only towards user files. Runs inside [MediaIndexWorker]; call [sync] directly only from tests/tools.
  */
 @Singleton
@@ -32,6 +35,7 @@ class MediaIndexer @Inject constructor(
     private val source: MediaStoreSource,
     private val dao: MediaDao,
     private val access: AccessRepository,
+    private val preferences: UserPreferencesRepository,
 ) {
     /** [onProgress] is called on the IO thread and must not block. */
     suspend fun sync(onProgress: (IndexProgress) -> Unit = {}): IndexResult = withContext(Dispatchers.IO) {
@@ -44,12 +48,16 @@ class MediaIndexer @Inject constructor(
         }
         ensureActive()
 
-        val diff = IndexDiff.compute(dao.getAll().map { it.toModel() }, scanned)
+        // With selected photos only, Android already limits what is visible.
+        val scope = if (access.hasPartialMediaAccess()) null else preferences.folderScope.first()
+        val (inside, outside) = scanned.partition { FolderScope.contains(scope, it) }
+        val diff = IndexDiff.compute(dao.getAll().map { it.toModel() }, inside)
+        val outsideIds = outside.mapTo(HashSet()) { it.id }
         onProgress(IndexProgress(IndexProgress.Phase.WRITING, 0, diff.upserts.size + diff.removedIds.size))
         if (!diff.isEmpty) {
             ensureActive()
-            dao.apply(diff.upserts.map { it.toEntity() }, diff.removedIds)
+            dao.apply(diff.upserts.map { it.toEntity() }, diff.removedIds, diff.removedIds.filter { it in outsideIds })
         }
-        IndexResult.Synced(diff.added.size, diff.changed.size, diff.removedIds.size, scanned.size)
+        IndexResult.Synced(diff.added.size, diff.changed.size, diff.removedIds.size, inside.size)
     }
 }

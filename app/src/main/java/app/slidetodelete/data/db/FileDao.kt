@@ -1,5 +1,6 @@
 package app.slidetodelete.data.db
 
+import androidx.room.Transaction
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Insert
@@ -21,6 +22,7 @@ interface FileDao {
 
     // --- Staging -----------------------------------------------------------------------------------
 
+    @Transaction
     @Query("SELECT * FROM staged_file ORDER BY staged_at_millis DESC, location ASC")
     fun observeStagedFiles(): Flow<List<StagedFileEntity>>
 
@@ -50,9 +52,11 @@ interface FileDao {
     @Query("SELECT * FROM file_trash WHERE id = :id")
     suspend fun trash(id: Long): FileTrashEntity?
 
+    @Transaction
     @Query("SELECT * FROM file_trash ORDER BY trashed_at_millis DESC, id DESC")
     suspend fun allTrash(): List<FileTrashEntity>
 
+    @Transaction
     @Query("SELECT * FROM file_trash WHERE state = 'TRASHED' ORDER BY trashed_at_millis DESC, id DESC")
     fun observeTrashed(): Flow<List<FileTrashEntity>>
 }

@@ -1,5 +1,6 @@
 package app.slidetodelete.data.db
 
+import androidx.room.Transaction
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
@@ -54,6 +55,7 @@ interface StatsDao {
     @Insert
     suspend fun insert(events: List<FreedEventEntity>)
 
+    @Transaction
     @Query("SELECT * FROM freed_event WHERE at_millis >= :sinceMillis ORDER BY at_millis")
     fun observeSince(sinceMillis: Long): Flow<List<FreedEventEntity>>
 
@@ -74,6 +76,7 @@ interface StatsDao {
     @Query("SELECT * FROM trash_credit WHERE media_id IN (:ids)")
     suspend fun credits(ids: List<Long>): List<TrashCreditEntity>
 
+    @Transaction
     @Query("SELECT media_id FROM trash_credit")
     suspend fun creditIds(): List<Long>
 

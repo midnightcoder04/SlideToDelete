@@ -27,9 +27,15 @@ data class FolderTotal(
     @ColumnInfo(name = "is_protected") val isProtected: Boolean = false,
 )
 
+/**
+ * On `@Transaction` with plain reads, here and in the other DAOs: Android hands out a long result in windows and runs the
+ * query again for each one. Without a transaction another writer (the indexer, dropping what left the library) can
+ * shorten the result in between, and reading the next window then crashes.
+ */
 @Dao
 abstract class MediaDao {
 
+    @Transaction
     @Query("SELECT * FROM media_item")
     abstract suspend fun getAll(): List<MediaEntity>
 
@@ -39,15 +45,20 @@ abstract class MediaDao {
     @Query("DELETE FROM media_item WHERE id IN (:ids)")
     protected abstract suspend fun deleteByIds(ids: List<Long>)
 
+    @Query("DELETE FROM staged_deletion WHERE media_id IN (:ids)")
+    protected abstract suspend fun unstageByIds(ids: List<Long>)
+
     @Query(MediaSql.UNSTAGE_PROTECTED)
     protected abstract suspend fun unstageProtected(): Int
 
     /**
      * Applies an index diff atomically, chunked to stay under SQLite's bound-variable limit. An item that became a
-     * favourite (or moved into a protected album) since it was staged is un-staged in the same transaction.
+     * favourite (or moved into a protected album) since it was staged is un-staged in the same transaction. So are
+     * [leftScopeIds], items that still exist but are no longer in a chosen folder; what was kept there stays remembered.
      */
     @Transaction
-    open suspend fun apply(upserts: List<MediaEntity>, removedIds: List<Long>) {
+    open suspend fun apply(upserts: List<MediaEntity>, removedIds: List<Long>, leftScopeIds: List<Long> = emptyList()) {
+        leftScopeIds.chunked(CHUNK).forEach { unstageByIds(it) }
         removedIds.chunked(CHUNK).forEach { deleteByIds(it) }
         upserts.chunked(CHUNK).forEach { upsert(it) }
         if (upserts.isNotEmpty()) unstageProtected()
