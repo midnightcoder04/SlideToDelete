@@ -1,5 +1,6 @@
 package app.slidetodelete.data.db
 
+import androidx.room.Transaction
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.RawQuery
@@ -27,6 +28,7 @@ data class FolderTotalsRow(
 @Dao
 interface SuggestionsDao {
 
+    @Transaction
     @RawQuery(
         observedEntities = [
             MediaEntity::class, MediaAnalysisEntity::class, KeepDecisionEntity::class, StagedDeletionEntity::class,

@@ -1,5 +1,7 @@
 package app.slidetodelete.feature.home
 
+import app.slidetodelete.ui.components.BackButton
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
@@ -88,12 +90,17 @@ fun IntroPager(
     modifier: Modifier = Modifier,
     doneLabel: Int = R.string.intro_continue,
     actions: SwipeActionMap = SwipeActionMap.DEFAULT,
+    startAtEnd: Boolean = false,
 ) {
-    val pager = rememberPagerState { PAGES.size }
+    val pager = rememberPagerState(initialPage = if (startAtEnd) PAGES.lastIndex else 0) { PAGES.size }
     val scope = rememberCoroutineScope()
+    val previous: () -> Unit = { scope.launch { pager.animateScrollToPage((pager.currentPage - 1).coerceAtLeast(0)) } }
+    BackHandler(enabled = pager.currentPage > 0, onBack = previous)
     val last = pager.currentPage == PAGES.lastIndex
     Column(modifier.fillMaxSize().safeDrawingPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (pager.currentPage > 0) BackButton(previous)
+            Spacer(Modifier.weight(1f))
             if (!last) TextButton(onClick = onDone) { Text(stringResource(R.string.intro_skip)) }
         }
         HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { index ->
@@ -164,9 +171,9 @@ fun IntroPager(
 
 /** [IntroPager] with the directions as configured in Settings. */
 @Composable
-fun IntroRoute(onDone: () -> Unit, doneLabel: Int = R.string.intro_continue, viewModel: SwipeActionsViewModel = hiltViewModel()) {
+fun IntroRoute(onDone: () -> Unit, doneLabel: Int = R.string.intro_continue, startAtEnd: Boolean = false, viewModel: SwipeActionsViewModel = hiltViewModel()) {
     val actions by viewModel.actions.collectAsStateWithLifecycle()
-    IntroPager(onDone = onDone, doneLabel = doneLabel, actions = actions)
+    IntroPager(onDone = onDone, doneLabel = doneLabel, actions = actions, startAtEnd = startAtEnd)
 }
 
 /** A small card that demonstrates the configured gestures in a loop, one direction after the other. */

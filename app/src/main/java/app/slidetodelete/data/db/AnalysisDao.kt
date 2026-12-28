@@ -62,12 +62,15 @@ data class CategoryCountRow(val category: String, val count: Int)
 @Dao
 interface AnalysisDao {
 
+    @Transaction
     @RawQuery
     suspend fun smartRows(query: SupportSQLiteQuery): List<SmartRow>
 
+    @Transaction
     @RawQuery
     suspend fun analysisTargets(query: SupportSQLiteQuery): List<AnalysisTargetRow>
 
+    @Transaction
     @Query("SELECT * FROM media_analysis")
     suspend fun allAnalysis(): List<MediaAnalysisEntity>
 
@@ -77,6 +80,7 @@ interface AnalysisDao {
     @Query("DELETE FROM media_analysis WHERE media_id IN (:ids)")
     suspend fun deleteAnalysis(ids: List<Long>)
 
+    @Transaction
     @RawQuery(
         observedEntities = [
             MediaEntity::class, MediaAnalysisEntity::class, KeepDecisionEntity::class, StagedDeletionEntity::class,

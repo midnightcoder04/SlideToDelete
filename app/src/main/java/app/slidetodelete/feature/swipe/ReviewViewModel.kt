@@ -279,10 +279,14 @@ class ReviewViewModel @Inject constructor(
         }
     }
 
-    fun onCommitClick() {
+    fun onCommitClick() = ask(uiState.value.mode)
+
+    /** "Delete permanently instead": skips the trash this once, whatever the setting says. Always asks first. */
+    fun onDeletePermanentlyClick() = ask(RemovalMode.DELETE_PERMANENTLY)
+
+    private fun ask(m: RemovalMode) {
         val state = uiState.value
         if (state.busy || state.selectedCount == 0) return
-        val m = state.mode
         if (m == RemovalMode.DELETE_PERMANENTLY || state.settings.confirmBeforeCommit) {
             commit.update {
                 it.copy(phase = CommitPhase.Confirming(state.selectedCount, state.selectedBytes, m, state.selected.size, state.selectedFiles.size))

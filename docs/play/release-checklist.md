@@ -12,8 +12,8 @@ only the upload key. If it is lost, the account owner can ask Google to register
 
 ## 2. Version
 
-In `app/build.gradle.kts` (`defaultConfig`): `versionCode` (currently 5) must increase with every upload;
-`versionName` (currently 2.1.2) is what users see. `full` appends `-full` to the name. Debug builds use
+In `app/build.gradle.kts` (`defaultConfig`): `versionCode` (currently 7) must increase with every upload;
+`versionName` (currently 2.2.0) is what users see. `full` appends `-full` to the name. Debug builds use
 the id suffix `.debug` and the name "SlideToDelete Test", so they install beside the Play version.
 
 ## 3. Build

@@ -52,6 +52,9 @@ class AccessRepository @Inject constructor(
     /** Synchronous check for workers and other non-UI callers. */
     fun hasMediaAccess(): Boolean = resolveMedia(requestedBefore = true, activity = null).hasAccess
 
+    /** Android shows the app only the photos the user selected. */
+    fun hasPartialMediaAccess(): Boolean = resolveMedia(requestedBefore = true, activity = null) == AccessStatus.PARTIAL
+
     /** Audio files can be read (the indexer then includes them). */
     fun hasAudioAccess(): Boolean =
         MediaPermissions.audioPermissions(Build.VERSION.SDK_INT).all {

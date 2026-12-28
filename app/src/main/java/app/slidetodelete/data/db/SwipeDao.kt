@@ -1,5 +1,6 @@
 package app.slidetodelete.data.db
 
+import androidx.room.Transaction
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Embedded
@@ -78,6 +79,7 @@ interface SwipeDao {
 
     // --- Deck queries (built by DeckQueryBuilder) -------------------------------------------------
 
+    @Transaction
     @RawQuery(
         observedEntities = [
             MediaEntity::class, StagedDeletionEntity::class, KeepDecisionEntity::class, SwipeActionEntity::class,
@@ -94,6 +96,7 @@ interface SwipeDao {
     )
     fun observeStats(query: SupportSQLiteQuery): Flow<DeckStatsRow>
 
+    @Transaction
     @RawQuery
     suspend fun queryIds(query: SupportSQLiteQuery): List<Long>
 
@@ -119,6 +122,7 @@ interface SwipeDao {
     )
     fun observeStagedTotal(): Flow<StagedTotal>
 
+    @Transaction
     @Query(
         """
         SELECT m.*, s.staged_at_millis AS staged_at_millis, s.deck_key AS staged_deck_key

@@ -125,8 +125,21 @@ private struct ItemInfo: View {
     let id: Int64
     let store: BrowseStore
     @State private var item: MediaItem?
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        NavigationStack {
+            details
+                .navigationTitle("Details")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
+        }
+        .task(id: id) { item = try? await store.item(id) }
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var details: some View {
         List {
             if let item {
                 if let name = item.fileName { LabeledContent("Name", value: name) }
@@ -137,9 +150,6 @@ private struct ItemInfo: View {
                 if let duration = item.durationText { LabeledContent("Length", value: duration) }
             }
         }
-        .task(id: id) { item = try? await store.item(id) }
-        .presentationDetents([.medium])
-        .presentationDragIndicator(.visible)
     }
 }
 
@@ -300,12 +310,13 @@ private final class PhotoPage: UIViewController, ViewerPage, UIScrollViewDelegat
     }
 }
 
-/// A video with the system's own controls.
-private final class VideoPage: AVPlayerViewController, ViewerPage {
+/// A video with the system's own controls. Held on the right half it plays fast, on the left half backward.
+private final class VideoPage: AVPlayerViewController, ViewerPage, UIGestureRecognizerDelegate {
     let row: BrowseRow
     private let soundOn: Bool
     private var isShown = false
     private var cloud: UIButton?
+    private let skimmer = Skimmer()
 
     init(_ row: BrowseRow, soundOn: Bool) {
         self.row = row
@@ -322,7 +333,29 @@ private final class VideoPage: AVPlayerViewController, ViewerPage {
         let player = AVPlayer()
         player.isMuted = !soundOn
         self.player = player
+        // Keeps the system's line clear of the buttons above and below.
+        additionalSafeAreaInsets = UIEdgeInsets(top: 56, left: 0, bottom: 76, right: 0)
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(held))
+        hold.minimumPressDuration = 0.35
+        hold.delegate = self
+        view.addGestureRecognizer(hold)
         load(allowDownload: false)
+    }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
+    /// Not on the controls: a finger resting on the line is about to drag it.
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        touch.location(in: view).y < view.bounds.height - view.safeAreaInsets.bottom - 90 && touch.location(in: view).y > view.safeAreaInsets.top
+    }
+
+    @objc private func held(_ hold: UILongPressGestureRecognizer) {
+        guard let player, player.currentItem?.status == .readyToPlay else { return }
+        switch hold.state {
+        case .began: skimmer.start(hold.location(in: view).x < view.bounds.midX ? .back : .forward, on: player)
+        case .ended, .cancelled, .failed: skimmer.stop(on: player)
+        default: break
+        }
     }
 
     private func load(allowDownload: Bool) {
@@ -353,6 +386,7 @@ private final class VideoPage: AVPlayerViewController, ViewerPage {
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         isShown = false
+        if let player { skimmer.stop(on: player, plays: false) }
         player?.pause()
     }
 }

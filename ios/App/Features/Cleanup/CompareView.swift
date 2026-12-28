@@ -48,6 +48,7 @@ struct CompareView: View {
                 ToolbarItem(placement: .primaryAction) { Button("Keep both") { advance(keeping: left) }.accessibilityIdentifier("keepBoth") }
             }
         }
+        .edgeBack { dismiss() }
         .environment(\.colorScheme, .dark)
         .sensoryFeedback(.impact(weight: .light), trigger: losers)
     }

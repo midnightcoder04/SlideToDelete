@@ -1,4 +1,3 @@
-import PhotosUI
 import SlideCore
 import SwiftUI
 
@@ -142,14 +141,7 @@ struct LimitedAccessCard: View {
         Card {
             Label("Only some photos are shared", systemImage: "exclamationmark.circle").font(.headline)
             Text("SlideToDelete can only sort the photos you picked.").font(.subheadline).foregroundStyle(.secondary)
-            Button("Choose more photos") {
-                let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
-                guard let root = scene?.keyWindow?.rootViewController else { return }
-                Task {
-                    _ = await PHPhotoLibrary.shared().presentLimitedLibraryPicker(from: root)
-                    await model.syncNow()
-                }
-            }
+            Button("Choose more photos") { Task { await model.choosePhotos() } }
         }
     }
 }

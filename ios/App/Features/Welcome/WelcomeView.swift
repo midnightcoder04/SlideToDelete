@@ -43,8 +43,22 @@ struct WelcomeView: View {
             .controlSize(.extraLarge)
             .frame(maxWidth: 460)
             .padding(.horizontal, 24)
-            .padding(.bottom, 12)
             .accessibilityIdentifier("welcomeNext")
+            Button("Choose albums instead") { Task { await model.requestAccess(thenChooseAlbums: true) } }
+                .font(.subheadline)
+                .frame(minHeight: 44)
+                // Keeps its place, so the button above does not move between pages.
+                .opacity(isLast && !denied ? 1 : 0)
+                .disabled(!isLast || denied)
+                .accessibilityHidden(!isLast || denied)
+                .accessibilityIdentifier("welcomeAlbums")
+        }
+        .overlay(alignment: .topLeading) {
+            if !denied, let page, page > 0 {
+                Button("Back", systemImage: "chevron.backward") { withAnimation(.smooth) { self.page = page - 1 } }
+                    .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
+                    .padding(.horizontal, 14).padding(.vertical, 6)
+            }
         }
     }
 

@@ -111,8 +111,8 @@ class SwipeCardState(start: Offset = Offset.Zero) {
     var returning by mutableStateOf(start != Offset.Zero)
         private set
 
-    /** The video is held down and plays at double speed. */
-    var fastForward by mutableStateOf(false)
+    /** Position in the video on the card, and moving around in it. */
+    val video = VideoControl()
 
     /** Card size in px, set by the stack once laid out. */
     var width by mutableFloatStateOf(0f)
@@ -222,7 +222,7 @@ class SwipeCardState(start: Offset = Offset.Zero) {
  *
  * In [fullScreen] the cards are edge to edge on plain black. Swipes work the same, a double tap
  * (instead of a tap) calls [onExitFullScreen], a pinch zooms until the fingers lift and a two-finger tap calls [onUndo]
- * (null when there is nothing to undo). Videos are silent unless [soundOn], and play at double speed while held down.
+ * (null when there is nothing to undo). Videos are silent unless [soundOn], and play at double speed while held down (backward on the left half).
  */
 @Composable
 fun SwipeCardStack(
@@ -360,38 +360,11 @@ fun SwipeCardStack(
                     }
                 }
             }
-            // Holding a video plays it fast until the finger lifts or starts a swipe. Watches only, so swipes still work,
-            // except that the release after a hold is consumed: it must not count as a tap.
-            .pointerInput(topState) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    if (latestTop.value?.type != MediaType.VIDEO || latestPractice.value != null) return@awaitEachGesture
-
-                    /** Waits for the finger to lift (true) or to move or be joined by another one (false). */
-                    suspend fun AwaitPointerEventScope.awaitLift(): Boolean {
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: return false
-                            if (event.changes.size > 1) return false
-                            if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) return false
-                            if (!change.pressed) {
-                                if (topState.fastForward) change.consume()
-                                return true
-                            }
-                        }
-                    }
-                    val ended = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { awaitLift() }
-                    if (ended == null && !topState.committed) {
-                        topState.fastForward = true
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        try {
-                            awaitLift()
-                        } finally {
-                            topState.fastForward = false
-                        }
-                    }
-                }
-            }
+            .holdToSkim(
+                topState.video,
+                enabled = { latestTop.value?.type == MediaType.VIDEO && latestPractice.value == null },
+                canStart = { !topState.committed },
+            )
             // Gestures are read on this fixed box, not the moving card, so positions and velocity stay in
             // one coordinate space.
             .pointerInput(topState) {
@@ -465,6 +438,7 @@ fun SwipeCardStack(
                 }
             }
         }
+        if (top != null) SwipeStamp(top, topState, actions, album, fullScreen)
     }
 }
 
@@ -489,49 +463,45 @@ private fun TopCard(
             rotationZ = if (state.width > 0f) state.offsetX.value / state.width * MAX_ROTATION_DEGREES else 0f
         },
     ) {
-        MediaCard(item = item, isTop = true, playVideo = playVideo, audioPlayer = audioPlayer, contentPadding = contentPadding, fullScreen = fullScreen, soundOn = soundOn, videoSpeed = if (state.fastForward) FAST_SPEED else 1f)
-        if (state.fastForward) {
-            Text(
-                stringResource(R.string.swipe_video_fast),
-                color = OnPhoto,
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 48.dp)
-                    .background(PhotoScrim.copy(alpha = 0.6f), CircleShape)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-        }
+        MediaCard(item = item, isTop = true, playVideo = playVideo, audioPlayer = audioPlayer, contentPadding = contentPadding, fullScreen = fullScreen, soundOn = soundOn, video = state.video)
+        SkimLabel(state.video, Modifier.align(Alignment.TopCenter).padding(top = if (fullScreen) 104.dp else 48.dp))
         // Recomposes only when the direction changes; how far the drag is only matters for drawing.
         val direction by remember(state) { derivedStateOf { state.indicator.takeIf { it.progress > 0f }?.direction } }
-        SwipeFeedback(direction, item, state, actions, album, fullScreen)
+        val action = direction?.let(actions::actionFor)
+        if (action != null) {
+            val color = if (blockOf(action, item, album) != null) SwipeBlockedColor else action.color
+            // A wash of the action colour over the photo, stronger as the drag nears the commit distance.
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .clip(if (fullScreen) RectangleShape else MaterialTheme.shapes.extraLarge)
+                    .drawBehind { drawRect(color.copy(alpha = TINT_ALPHA * state.indicator.progress)) },
+            )
+        }
     }
 }
 
-/** The colour wash and stamp of the action a drag towards [direction] would run. */
+/**
+ * The stamp of the action a drag would run. It stays in place over the stack: on the card it would move, tilt and be
+ * cut off at the screen's edge together with it. Not shown while undo brings a card back.
+ */
 @Composable
-private fun BoxScope.SwipeFeedback(
-    direction: SwipeDirection?,
+private fun BoxScope.SwipeStamp(
     item: MediaItem,
     state: SwipeCardState,
     actions: SwipeActionMap,
     album: AlbumTarget?,
     fullScreen: Boolean,
 ) {
+    val direction by remember(state) {
+        derivedStateOf { state.indicator.takeIf { it.progress > 0f && !state.returning }?.direction }
+    }
     val action = direction?.let(actions::actionFor)
-    if (direction != null && action != null) {
+    if (action != null) {
         val block = blockOf(action, item, album)
         val color = if (block != null) SwipeBlockedColor else action.color
-        // A wash of the action colour over the photo, stronger as the drag nears the commit distance.
-        Box(
-            Modifier
-                .matchParentSize()
-                .clip(if (fullScreen) RectangleShape else MaterialTheme.shapes.extraLarge)
-                .drawBehind { drawRect(color.copy(alpha = TINT_ALPHA * state.indicator.progress)) },
-        )
         ActionStamp(
             action = action,
-            direction = direction,
             color = color,
             label = when {
                 block != null -> stringResource(block.shortLabel)
@@ -539,15 +509,9 @@ private fun BoxScope.SwipeFeedback(
                 else -> stringResource(action.stampLabel)
             },
             modifier = Modifier
-                .align(
-                    when (direction) {
-                        SwipeDirection.LEFT -> Alignment.TopEnd
-                        SwipeDirection.RIGHT -> Alignment.TopStart
-                        SwipeDirection.UP -> Alignment.Center
-                        SwipeDirection.DOWN -> Alignment.Center
-                    },
-                )
-                .padding(28.dp)
+                .align(Alignment.TopCenter)
+                // In full screen, clear of the camera and the back button.
+                .padding(start = 28.dp, end = 28.dp, top = if (fullScreen) 104.dp else 28.dp)
                 .graphicsLayer {
                     val progress = state.indicator.progress
                     alpha = progress
@@ -559,18 +523,11 @@ private fun BoxScope.SwipeFeedback(
     }
 }
 
-/** Solid label of the action the drag would run: icon plus word (or why not), tilted like a stamp. */
+/** Solid label of the action the drag would run: icon plus word (or why not). */
 @Composable
-private fun ActionStamp(action: SwipeAction, direction: SwipeDirection, color: Color, label: String, modifier: Modifier = Modifier) {
+private fun ActionStamp(action: SwipeAction, color: Color, label: String, modifier: Modifier = Modifier) {
     Row(
         modifier
-            .graphicsLayer {
-                rotationZ = when (direction) {
-                    SwipeDirection.RIGHT -> -10f
-                    SwipeDirection.LEFT -> 10f
-                    else -> 0f
-                }
-            }
             .shadow(8.dp, CircleShape)
             .background(color, CircleShape)
             .padding(horizontal = 20.dp, vertical = 10.dp),
@@ -605,7 +562,7 @@ fun MediaCard(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     fullScreen: Boolean = false,
     soundOn: Boolean = false,
-    videoSpeed: Float = 1f,
+    video: VideoControl? = null,
 ) {
     if (item.type == MediaType.AUDIO) {
         AudioCard(item, if (isTop) audioPlayer else null, contentPadding, modifier)
@@ -619,7 +576,7 @@ fun MediaCard(
     ) {
         if (!fullScreen) BlurredBackdrop(item.uri)
         if (item.type == MediaType.VIDEO && isTop) {
-            LoopingVideo(item.uri, muted = !soundOn, playing = playVideo, modifier = Modifier.fillMaxSize(), speed = videoSpeed)
+            LoopingVideo(item.uri, muted = !soundOn, playing = playVideo, modifier = Modifier.fillMaxSize(), control = video)
         } else {
             AsyncImage(
                 model = item.uri,
@@ -722,7 +679,6 @@ private fun AudioCard(item: MediaItem, player: AudioPlayerState?, contentPadding
     }
 }
 
-private const val FAST_SPEED = 2f
 private const val STACK_DEPTH = 3
 private const val BEHIND_SCALE_STEP = 0.05f
 private const val MAX_ROTATION_DEGREES = 15f

@@ -109,11 +109,11 @@ import androidx.media3.common.MediaItem as PlayerMediaItem
  * Plays [uri] on a loop with its own ExoPlayer, which is released when this leaves composition and paused
  * while the app is in the background. Only compose one of these at a time (the top card, or the full-screen
  * viewer). A TextureView surface is used because the card is rotated and translated while dragging.
- * The video thumbnail stays visible until the first frame renders.
+ * The video thumbnail stays visible until the first frame renders. [control] reports and changes where the video is.
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun LoopingVideo(uri: String, muted: Boolean, modifier: Modifier = Modifier, playing: Boolean = true, speed: Float = 1f) {
+fun LoopingVideo(uri: String, muted: Boolean, modifier: Modifier = Modifier, playing: Boolean = true, control: VideoControl? = null) {
     val context = LocalContext.current
     val player = remember(uri) {
         ExoPlayer.Builder(context).build().apply {
@@ -130,10 +130,11 @@ fun LoopingVideo(uri: String, muted: Boolean, modifier: Modifier = Modifier, pla
         player.setAudioAttributes(AudioAttributes.DEFAULT, !muted)
         onDispose {}
     }
-    LaunchedEffect(player, speed) { player.setPlaybackSpeed(speed) }
     DisposableEffect(player) { onDispose { player.release() } }
-    LifecycleStartEffect(player, playing) {
-        player.playWhenReady = playing
+    if (control != null) VideoControlEffect(control, player)
+    val plays = playing && control?.holdsPlayer != true
+    LifecycleStartEffect(player, plays) {
+        player.playWhenReady = plays
         onStopOrDispose { player.playWhenReady = false }
     }
     ContentFrame(
@@ -180,7 +181,8 @@ class ViewerSelection(
 
 /**
  * Full-screen view of [items], opened on [startId]: swipe sideways for the previous or next one, drag down to close.
- * Photos zoom with a pinch or a double tap; while zoomed, one finger moves the photo instead. Videos play with sound.
+ * Photos zoom with a pinch or a double tap; while zoomed, one finger moves the photo instead. Videos play with sound, have a
+ * line at the bottom to move around in them, and play fast while held (backward on the left half).
  * An info button toggles a panel with the file's name, size, date, resolution and folder; with [onTrim] videos get a trim
  * button, with [decisions] there are Delete and Keep buttons, which move on to the next item. [onShown] is told which
  * item is showing, so a paged list can load more around it. With [selection] there is a button to select the item. With
@@ -213,6 +215,8 @@ fun FullScreenViewer(
     val pager = rememberPagerState(initialPage = items.indexOfFirst { it.id == startId }.coerceAtLeast(0)) { latestItems.size }
     val item = items[pager.currentPage.coerceIn(items.indices)]
     LaunchedEffect(item.id) { shown(item) }
+    // Of the page that has settled, the only one with a player.
+    val video = remember(items.getOrNull(pager.settledPage)?.id) { VideoControl() }
     // Not again after the screen is turned or the app comes back.
     var opened by rememberSaveable { mutableStateOf(false) }
 
@@ -280,7 +284,10 @@ fun FullScreenViewer(
                     MediaType.IMAGE -> ZoomableImage(pageItem.uri, active = current, modifier = Modifier.fillMaxSize())
                     // Only the page that is showing has a player.
                     MediaType.VIDEO -> if (current) {
-                        LoopingVideo(pageItem.uri, muted = false, modifier = Modifier.fillMaxSize())
+                        Box(Modifier.fillMaxSize().holdToSkim(video)) {
+                            LoopingVideo(pageItem.uri, muted = false, modifier = Modifier.fillMaxSize(), control = video)
+                            SkimLabel(video, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 72.dp))
+                        }
                     } else {
                         AsyncImage(model = pageItem.uri, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
                     }
@@ -303,7 +310,8 @@ fun FullScreenViewer(
                 }
             }
             val selectable = selection?.canSelect?.invoke(item) == true
-            if (detailsOpen || decisions != null || selectable) {
+            val playsVideo = item.type == MediaType.VIDEO && pager.settledPage == pager.currentPage
+            if (detailsOpen || decisions != null || selectable || playsVideo) {
                 Column(
                     Modifier
                         .align(Alignment.BottomCenter)
@@ -313,6 +321,7 @@ fun FullScreenViewer(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    if (playsVideo) VideoLine(video)
                     if (detailsOpen) MediaDetails(item)
                     if (decisions != null) {
                         DecisionButtons(

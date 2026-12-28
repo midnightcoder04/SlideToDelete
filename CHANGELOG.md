@@ -8,7 +8,8 @@ All notable changes to SlideToDelete. Android versions follow `versionName` in `
 The first version for iPhone and iPad (iOS 27 and later), written in Swift.
 
 - Swipe decks with all seven actions, unlimited undo, full screen without buttons, quick rounds, a month checklist and
-  "On this day". Keep is the wide button in the middle.
+  "On this day". The card has no buttons under it unless you turn them on in Tools; Undo is at the top. The word for the
+  action stays in place while you swipe, and full screen has a back button.
 - Review before anything is deleted; iOS asks once more and keeps items in Recently Deleted.
 - Browse with filters, saved filters, a viewer, and protected favourites and albums.
 - Smart cleanup: duplicates, similar photos with a side-by-side view, blurry and dark photos, old screenshots, recordings
@@ -16,8 +17,27 @@ The first version for iPhone and iPad (iOS 27 and later), written in Swift.
 - Of nearly equally sharp similar photos, the one with the most pixels is suggested, not a smaller copy.
 - Only on iOS: the "Biggest on this device" deck, and copying text from a screenshot before deleting it.
 - Smaller copies of photos and videos, trimming, and stills from Live Photos.
+- Limit the app to some albums: tap the title of Browse, or "Choose albums instead" on the last welcome page. All photos
+  is the default.
+- Videos have a line at the bottom to jump to any part. Hold the right side to play at double speed, the left to rewind.
+- Swiping from the left edge goes back in decks, full screen, the side-by-side view and trimming.
 - Copies to a USB drive with a byte check, and duplicate and large files in a folder.
 - Widgets, a Control Center button, Siri and Shortcuts, reminders, goals and stats with a card to share.
+
+## 2.2.0
+
+- Swiping: the card no longer has action buttons, only Undo, and its info line is just size and date (tap it for the rest).
+  The buttons can be turned back on in Settings, Swipe actions.
+- Swiping: the word for the action (delete, keep) stays in place at the top and is no longer cut off at the edge.
+- Full screen has a back button.
+- Limit the app to some folders: tap the title of Browse, or "Choose folders instead" on the access screen. All folders is
+  the default. Other folders are left alone and leave the delete list; what you kept there is remembered.
+- Videos have a line at the bottom to jump to any part, on the card, in full screen and in the viewer. Holding the right
+  side plays at double speed as before, holding the left side now rewinds.
+- The introduction and the access screen have a back button, and the back gesture goes one page back.
+- Review: "Skip the trash and delete permanently" does that for one clean-up, without changing the setting. It asks first.
+- Folders with the same name show their path in the folder choice.
+- Fixed a crash with large libraries: when items were removed while a long list was being read, the app could close.
 
 ## 2.1.2
 

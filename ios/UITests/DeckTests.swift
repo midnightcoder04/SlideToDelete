@@ -3,7 +3,7 @@ import XCTest
 /// The deck lists, rounds, Home and the first start.
 extension SwipeFlowTests {
     @MainActor func openSwipeTab() {
-        app.launchArguments += ["-swipe.tutorialSeen", "YES"]
+        app.launchArguments += ["-swipe.tutorialSeen", "YES", "-swipe.buttons", "YES"]
         app.launch()
         app.buttons["Swipe"].firstMatch.tap()
         XCTAssertTrue(app.buttons["quickRound"].waitForExistence(timeout: 15))
@@ -30,12 +30,13 @@ extension SwipeFlowTests {
         app.buttons["Another round of 10"].tap()
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         card.swipeRight(velocity: .fast)
-        app.buttons["Close"].tap()
+        app.buttons["Back"].tap()
         XCTAssertTrue(app.staticTexts["Continue where you left off"].waitForExistence(timeout: 5) || app.buttons.matching(NSPredicate(format: "label CONTAINS 'Continue where'")).firstMatch.exists)
         shot("decks-continue")
     }
 
     @MainActor func testMonthsSearchAndSort() {
+        app.launchArguments += ["-swipe.buttons", "YES"]
         openSwipeTab()
         shot("decks")
         app.swipeUp()
@@ -91,5 +92,8 @@ extension SwipeFlowTests {
         XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 0.8)
         shot("intro3")
+        XCTAssertTrue(app.buttons["welcomeAlbums"].exists)
+        app.buttons["Back"].tap()
+        XCTAssertTrue(app.staticTexts["Nothing goes without your say"].waitForExistence(timeout: 5))
     }
 }

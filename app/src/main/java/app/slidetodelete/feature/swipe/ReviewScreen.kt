@@ -129,6 +129,7 @@ fun ReviewRoute(
         onSelectAll = viewModel::selectAll,
         onSelectNone = viewModel::selectNone,
         onCommit = viewModel::onCommitClick,
+        onDeletePermanently = viewModel::onDeletePermanentlyClick,
         onMoveInstead = viewModel::moveInstead,
         onConfirm = viewModel::onConfirm,
         onDismissConfirm = viewModel::onDismissConfirm,
@@ -155,6 +156,7 @@ fun ReviewScreen(
     onSelectNone: () -> Unit,
     onCommit: () -> Unit,
     onConfirm: () -> Unit,
+    onDeletePermanently: () -> Unit = {},
     onMoveInstead: () -> Unit = {},
     onDismissConfirm: () -> Unit,
     onMessageShown: () -> Unit,
@@ -193,7 +195,7 @@ fun ReviewScreen(
                 CommitBar(state, onCommit = {
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                     onCommit()
-                }, onPutBack = onSelectAll, onDone = onBack)
+                }, onDeletePermanently = onDeletePermanently, onPutBack = onSelectAll, onDone = onBack)
             }
         },
     ) { padding ->
@@ -429,6 +431,7 @@ private fun ReviewFileRow(file: ReviewFile, enabled: Boolean, onClick: () -> Uni
 private fun CommitBar(
     state: ReviewUiState,
     onCommit: () -> Unit,
+    onDeletePermanently: () -> Unit,
     onPutBack: () -> Unit,
     onDone: () -> Unit,
 ) {
@@ -466,6 +469,11 @@ private fun CommitBar(
             formatSize(state.selectedBytes),
         )
         DestructiveButton(label, onClick = onCommit, modifier = Modifier.heightIn(min = 56.dp))
+        if (!permanent) {
+            TextButton(onClick = onDeletePermanently, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.review_skip_trash), color = MaterialTheme.appColors.destructive, textAlign = TextAlign.Center)
+            }
+        }
     }
 }
 

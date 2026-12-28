@@ -26,6 +26,7 @@ final class AppModel {
     private(set) var smart: SmartSnapshot?
     private(set) var analysis = AnalysisState()
     var isReviewing = false
+    var isChoosingAlbums = false
     /// While a deck covers the lists, they wait: counting and redrawing them would cost the swiping frames.
     var isDeckOpen = false {
         didSet {
@@ -79,8 +80,10 @@ final class AppModel {
 
     var canUseLibrary: Bool { access == .authorized || access == .limited }
 
-    func requestAccess() async {
+    func requestAccess(thenChooseAlbums: Bool = false) async {
         access = await PhotoLibrary.requestAccess()
+        // With only some photos shared there is nothing left to choose.
+        if thenChooseAlbums, access == .authorized { isChoosingAlbums = true }
         await start()
     }
 
@@ -198,11 +201,13 @@ final class Preferences {
     var protectsFavorites: Bool { didSet { store.set(protectsFavorites, forKey: "protect.favorites") } }
     /// The album "Add to album" uses, as a PhotoKit identifier.
     var albumID: String? { didSet { store.set(albumID, forKey: "swipe.albumID") } }
+    /// The albums the app is limited to. Nil: all photos.
+    var albumScope: Set<String>? { didSet { AlbumScope.stored = albumScope } }
 
     @ObservationIgnored private let store = UserDefaults.standard
 
     init() {
-        store.register(defaults: ["swipe.buttons": true, "protect.favorites": true, "round.size": 25, "shrink.listsOriginals": true])
+        store.register(defaults: ["protect.favorites": true, "round.size": 25, "shrink.listsOriginals": true])
         actions = SwipeActionMap(decoding: store.string(forKey: "swipe.actions"))
         soundsOn = store.bool(forKey: "swipe.sounds")
         videoSoundOn = store.bool(forKey: "video.sound")
@@ -218,6 +223,7 @@ final class Preferences {
         tutorialSeen = store.bool(forKey: "swipe.tutorialSeen")
         protectsFavorites = store.bool(forKey: "protect.favorites")
         albumID = store.string(forKey: "swipe.albumID")
+        albumScope = AlbumScope.stored
     }
 
     var shrinkSettings: ShrinkSettings {

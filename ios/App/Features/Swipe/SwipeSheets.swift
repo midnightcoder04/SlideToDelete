@@ -72,6 +72,7 @@ struct ShareSheet: View {
     let assetIDs: [String]
     @State private var urls: [URL]?
     @State private var failed = false
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         Group {
@@ -81,6 +82,14 @@ struct ShareSheet: View {
                 ContentUnavailableView("Can't share this item", systemImage: "exclamationmark.triangle", description: Text("The original could not be loaded. If it is in iCloud, check your connection."))
             } else {
                 ProgressView("Preparing")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topLeading) {
+            // Once it is there, the share sheet has its own.
+            if urls == nil {
+                Button("Close", systemImage: "xmark") { dismiss() }
+                    .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large).padding(16)
             }
         }
         .presentationDetents([.medium, .large])

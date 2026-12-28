@@ -12,7 +12,19 @@ final class VideoController {
     private(set) var needsDownload = false
     private(set) var isDownloading = false
     private(set) var progress = 0.0
-    var isFast = false { didSet { if isReady { player.rate = isFast ? 2 : 1 } } }
+    /// In seconds; 0 until known.
+    private(set) var duration = 0.0
+    /// Held down: plays fast in one direction.
+    var skim: Skim? {
+        didSet {
+            guard isReady, skim != oldValue else { return }
+            if let skim { skimmer.start(skim, on: player) } else { skimmer.stop(on: player) }
+        }
+    }
+
+    @ObservationIgnored private let skimmer = Skimmer()
+    @ObservationIgnored private var isScrubbing = false
+    @ObservationIgnored private var isSeeking = false
 
     @ObservationIgnored let player = AVPlayer()
     @ObservationIgnored private var loop: (any NSObjectProtocol)?
@@ -50,17 +62,55 @@ final class VideoController {
         loop = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: playerItem.value, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.player.seek(to: .zero)
-                self?.player.rate = self?.isFast == true ? 2 : 1
+                if self?.isScrubbing != true { self?.player.rate = self?.skim == .forward ? 2 : 1 }
             }
         }
         ticker = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 10), queue: .main) { [weak self] time in
             MainActor.assumeIsolated {
                 guard let self, let duration = self.player.currentItem?.duration.seconds, duration.isFinite, duration > 0 else { return }
-                self.progress = min(1, time.seconds / duration)
+                self.duration = duration
+                if !self.isScrubbing { self.progress = min(1, time.seconds / duration) }
             }
         }
         isReady = true
         player.play()
+    }
+
+    /// Follows the finger on the line. Only the newest place is looked up, so a fast finger never waits for old ones.
+    func scrub(to fraction: Double) {
+        guard isReady, duration > 0 else { return }
+        if !isScrubbing {
+            isScrubbing = true
+            player.pause()
+        }
+        progress = min(1, max(0, fraction))
+        guard !isSeeking else { return }
+        isSeeking = true
+        Task {
+            var shown = -1.0
+            while isScrubbing, shown != progress {
+                shown = progress
+                await seek(to: shown, slack: 0.1)
+            }
+            isSeeking = false
+        }
+    }
+
+    func endScrub() {
+        guard isScrubbing else { return }
+        isScrubbing = false
+        let target = progress, id = itemID
+        Task {
+            await seek(to: target, slack: 0)
+            if itemID == id, isReady, !isScrubbing { player.play() }
+        }
+    }
+
+    private func seek(to fraction: Double, slack: Double) async {
+        // Not quite the end, which would start the video over.
+        let time = CMTime(seconds: min(fraction * duration, max(0, duration - 0.05)), preferredTimescale: 600)
+        let tolerance = CMTime(seconds: slack, preferredTimescale: 600)
+        await player.seek(to: time, toleranceBefore: tolerance, toleranceAfter: tolerance)
     }
 
     func setSound(_ on: Bool) {
@@ -79,8 +129,11 @@ final class VideoController {
         itemID = nil
         isReady = false
         needsDownload = false
-        isFast = false
+        skimmer.stop(on: player, plays: false)
+        skim = nil
+        isScrubbing = false
         progress = 0
+        duration = 0
     }
 
     nonisolated struct Box: @unchecked Sendable { let value: AVPlayerItem }

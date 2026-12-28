@@ -74,7 +74,7 @@ enum class SwipeButtons(val key: String) {
     ;
 
     companion object {
-        val DEFAULT = SMALL
+        val DEFAULT = HIDDEN
 
         /** Null (never set) or an unknown value gives [DEFAULT]. */
         fun fromKey(key: String?): SwipeButtons = entries.firstOrNull { it.key == key } ?: DEFAULT

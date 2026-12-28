@@ -88,7 +88,7 @@ import java.util.Date
  * ([pulses]). Light on a dark scrim, so it reads on any photo in either theme. It does not move with the card; areas
  * without a button or chip pass drags and taps through to the card. [onCovered] gets the part of the card it covers.
  *
- * On a video a sound button ([soundOn], [onSoundChange]) follows the info.
+ * On a video a sound button ([soundOn], [onSoundChange]) follows the info, and a line to move around in it lies below.
  *
  * With no card left (deck finished) only Undo remains, in theme colours over the empty state.
  */
@@ -187,6 +187,7 @@ fun SwipeCardOverlay(
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
                 info(Modifier.fillMaxWidth())
+                if (top.type == MediaType.VIDEO) VideoLine(topState.video, Modifier.padding(end = Spacing.s))
                 val gap = spec.rowGapDp.dp
                 val keepAt = spec.keepIndex
                 val keepSize = DpSize(spec.keepWidthDp.dp, KEEP_ROW_HEIGHT)
@@ -212,7 +213,7 @@ fun SwipeCardOverlay(
             }
             ControlsPlacement.END_COLUMN -> {
                 val columnPx = with(density) { (SwipeOverlayLayout.TOUCH_TARGET_DP.dp + Spacing.s * 2).roundToPx() }
-                Row(
+                Column(
                     Modifier
                         .align(Alignment.BottomStart)
                         .then(bottomBlock)
@@ -221,11 +222,13 @@ fun SwipeCardOverlay(
                             bottomPx = it.height
                             endPx = columnPx
                         },
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    info(Modifier.weight(1f))
-                    Spacer(Modifier.width(Spacing.xs))
-                    undo(true)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        info(Modifier.weight(1f))
+                        Spacer(Modifier.width(Spacing.xs))
+                        undo(true)
+                    }
+                    if (top.type == MediaType.VIDEO) VideoLine(topState.video, Modifier.padding(end = Spacing.s))
                 }
                 // After the info line, whose gradient would otherwise darken the lower buttons.
                 Column(
@@ -238,7 +241,7 @@ fun SwipeCardOverlay(
                     directionButtons(spec.buttons, DpSize(TOUCH_TARGET, TOUCH_TARGET))
                 }
             }
-            ControlsPlacement.UNDO_ONLY -> Row(
+            ControlsPlacement.UNDO_ONLY -> Column(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .then(bottomBlock)
@@ -246,29 +249,24 @@ fun SwipeCardOverlay(
                         bottomPx = it.height
                         endPx = 0
                     },
-                verticalAlignment = Alignment.CenterVertically,
             ) {
-                info(Modifier.weight(1f))
-                Spacer(Modifier.width(Spacing.xs))
-                undo(true)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    info(Modifier.weight(1f))
+                    Spacer(Modifier.width(Spacing.xs))
+                    undo(true)
+                }
+                if (top.type == MediaType.VIDEO) VideoLine(topState.video, Modifier.padding(end = Spacing.s))
             }
         }
     }
 }
 
-/**
- * Size, resolution or duration, date and folder of [item]; up to two lines, then an ellipsis (large font sizes). Tapping it
- * opens all the details.
- */
+/** Size, date and (video and audio) duration of [item] in one line. Tapping it opens all the details. */
 @Composable
 private fun InfoText(item: MediaItem, onClick: () -> Unit) {
     val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(item.effectiveDateMillis))
-    val detail = when {
-        item.type != MediaType.IMAGE && item.durationMillis != null -> DurationFormat.format(item.durationMillis)
-        item.width != null && item.height != null -> stringResource(R.string.swipe_resolution, item.width, item.height)
-        else -> null
-    }
-    val rest = listOfNotNull(detail, date, item.bucketName?.takeIf { it.isNotBlank() })
+    val duration = item.durationMillis?.takeIf { item.type != MediaType.IMAGE }?.let(DurationFormat::format)
+    val rest = listOfNotNull(duration, date)
     val separator = stringResource(R.string.swipe_info_separator)
     Row(
         // Low, so it covers little of the photo; the touch area reaches past it.
@@ -290,7 +288,7 @@ private fun InfoText(item: MediaItem, onClick: () -> Unit) {
             },
             color = OnPhoto,
             style = MaterialTheme.typography.bodySmall.copy(shadow = Shadow(PhotoScrim, blurRadius = TEXT_SHADOW_BLUR)),
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }

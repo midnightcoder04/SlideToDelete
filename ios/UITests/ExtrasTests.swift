@@ -43,7 +43,7 @@ extension SwipeFlowTests {
     }
 
     @MainActor func testLinkOpensReviewOverADeck() {
-        app.launchArguments += ["-openLater", "slidetodelete://open/review", "-openLaterAfter", "20"]
+        app.launchArguments += ["-openLater", "slidetodelete://open/review", "-openLaterAfter", "20", "-swipe.buttons", "YES"]
         openDeck("all")
         app.buttons["action-delete"].firstMatch.tap()
         XCTAssertTrue(app.buttons["reviewConfirm"].waitForExistence(timeout: 30))
@@ -61,7 +61,7 @@ extension SwipeFlowTests {
         XCTAssertTrue(app.buttons["goal-5"].waitForExistence(timeout: 5))
         XCTAssertTrue(card.waitForExistence(timeout: 20))
         XCTAssertTrue(app.staticTexts["Quick round"].exists)
-        app.buttons["Close"].firstMatch.tap()
+        app.buttons["Back"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Swipe"].firstMatch.waitForExistence(timeout: 5))
     }
 

@@ -13,6 +13,8 @@ actor LibrarySync {
     private var retriedSizes = false
 
     private static let tokenKey = "library.changeToken"
+    /// The last full scan left out what is not in the chosen albums.
+    private static let partialKey = "library.scannedPartly"
     private static let batch = 500
 
     init(store: LibraryStore, onChange: @escaping @Sendable () async -> Void) {
@@ -39,8 +41,10 @@ actor LibrarySync {
         repeat {
             again = false
             do {
-                // With limited access the visible set can change without a recorded change, so look at everything.
-                let incremental = PhotoLibrary.access == .limited ? false : try await applyChanges()
+                // With limited access or chosen albums the visible set can change without a recorded change to a photo,
+                // so look at everything. Once more after going back to all photos.
+                let isPartial = PhotoLibrary.access == .limited || AlbumScope.stored != nil || UserDefaults.standard.bool(forKey: Self.partialKey)
+                let incremental = isPartial ? false : try await applyChanges()
                 if !incremental { try await fullScan() }
                 await onChange()
                 if !retriedSizes {
@@ -60,19 +64,30 @@ actor LibrarySync {
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
         let assets = PHAsset.fetchAssets(with: options)
+        let albums = PhotoLibrary.userAlbums()
+        // With limited access iOS already decides what is visible, and hides the albums.
+        let chosen = PhotoLibrary.access == .limited ? nil : AlbumScope.stored
+        let isInside = chosen.map { AlbumScope.filter($0, albums: albums) }
         var seen = Set<String>(minimumCapacity: assets.count)
+        var outside = Set<String>()
         for start in stride(from: 0, to: assets.count, by: Self.batch) {
             let records = autoreleasepool {
                 (start..<min(start + Self.batch, assets.count)).compactMap { i -> AssetRecord? in
                     let asset = assets.object(at: i)
-                    return asset.mediaType == .image || asset.mediaType == .video ? AssetRecord(asset) : nil
+                    guard asset.mediaType == .image || asset.mediaType == .video else { return nil }
+                    if let isInside, !isInside(asset.localIdentifier) {
+                        outside.insert(asset.localIdentifier)
+                        return nil
+                    }
+                    return AssetRecord(asset)
                 }
             }
             records.forEach { seen.insert($0.assetID) }
             try await store.upsert(records)
         }
-        try await store.removeAll(except: seen)
-        try await store.replaceAlbums(PhotoLibrary.userAlbums())
+        try await store.removeAll(except: seen, outside: outside)
+        try await store.replaceAlbums(albums)
+        UserDefaults.standard.set(chosen != nil, forKey: Self.partialKey)
         save(token)
     }
 

@@ -27,6 +27,8 @@
     <string name="onboarding_title">Free up space, one swipe at a time</string>
     <string name="onboarding_body">SlideToDelete needs to see your photos and videos to show what is using space and help you clear it out. Everything stays on this phone: the app has no internet access, and nothing is ever deleted without you confirming it.</string>
     <string name="onboarding_grant">Allow access to photos and videos</string>
+    <!-- Small link under the button above: allow access, then pick the folders the app works with -->
+    <string name="onboarding_choose_folders">Choose folders instead</string>
     <string name="onboarding_denied">Without access to photos and videos there is nothing to clean up. You can allow it now.</string>
     <string name="onboarding_try_again">Try again</string>
     <string name="onboarding_permanently_denied">Access was turned off. Open the app settings, go to Permissions, then Photos and videos, and choose Allow all.</string>
@@ -280,6 +282,7 @@
     <string name="review_cell_unselected">Will be kept</string>
     <string name="review_commit_trash">Move to trash and free %1$s</string>
     <string name="review_commit_delete">Delete permanently and free %1$s</string>
+    <string name="review_skip_trash">Skip the trash and delete permanently</string>
     <string name="review_permanent_note">Skip trash is on: these items cannot be recovered.</string>
     <string name="review_working">Waiting for confirmation</string>
     <plurals name="review_confirm_trash_title">
@@ -358,6 +361,16 @@
     <string name="browse_menu_select_all">Select all</string>
     <string name="browse_counting">Counting</string>
     <string name="browse_swipe_these">Swipe these</string>
+    <!-- Title of Browse: the folders the app works with. Tapping it opens the list -->
+    <string name="folder_scope_all">All folders</string>
+    <plurals name="folder_scope_some">
+        <item quantity="one">%1$d folder</item>
+        <item quantity="other">%1$d folders</item>
+    </plurals>
+    <string name="folder_scope_selected_photos">Some photos</string>
+    <string name="folder_scope_change">Choose folders</string>
+    <string name="folder_scope_title">Folders to sort</string>
+    <string name="folder_scope_body">The app leaves all other folders alone and takes their photos off the delete list. What you kept is remembered.</string>
     <string name="browse_empty">No photos or videos found yet.</string>
     <string name="browse_empty_filtered">Nothing matches these filters.</string>
 
@@ -961,7 +974,7 @@
     <string name="intro_done">Done</string>
     <string name="intro_page_position">Page %1$d of %2$d</string>
     <string name="intro_swipe_title">Swipe to decide</string>
-    <string name="intro_swipe_body">Each photo or video gets one card. Swipe it in one of the directions below, or tap the small buttons on the card. Undo takes back the last swipe. The first deck you open lets you try it on a real card.</string>
+    <string name="intro_swipe_body">Each photo or video gets one card. Swipe it in one of the directions above. Undo takes back the last swipe. The first deck you open lets you try it on a real card.</string>
     <string name="intro_staging_title">Nothing is deleted while you swipe</string>
     <string name="intro_staging_body">Delete only puts an item on a list to review. Nothing leaves your phone until you open Review, check the list and confirm.</string>
     <string name="intro_trash_title">A safety net</string>
@@ -1100,7 +1113,7 @@
     <string name="settings_swipe_up">Swipe up</string>
     <string name="settings_swipe_down">Swipe down</string>
     <string name="settings_swipe_reset">Reset to defaults</string>
-    <string name="settings_swipe_reset_body">Left delete, right keep, up decide later, down share, small buttons on the card</string>
+    <string name="settings_swipe_reset_body">Left delete, right keep, up decide later, down share, no buttons on the card</string>
     <string name="settings_swipe_buttons">Buttons on the card</string>
     <string name="settings_swipe_buttons_small">Small</string>
     <string name="settings_swipe_buttons_small_desc">A row of buttons over the bottom of the photo: Keep in the middle, the other directions and Undo around it.</string>
@@ -1193,8 +1206,10 @@
     <string name="swipe_sound_mute">Mute videos</string>
     <string name="swipe_sound_unmute">Turn on video sound</string>
     <string name="swipe_full_screen_hint">Double tap to go back. Tap with two fingers to undo.</string>
+    <string name="swipe_full_screen_hint_video">Double tap to go back. Hold the right side to play fast, the left to rewind.</string>
     <!-- Shown while a video is held down and plays at double speed -->
     <string name="swipe_video_fast">2× speed</string>
+    <string name="swipe_video_rewind">Rewind</string>
     <!-- Button on a finished deck: %1$s name of another deck, %2$s "120 left" -->
     <string name="swipe_next_deck">Next: %1$s (%2$s)</string>
     <string name="review_empty_title">Nothing to review</string>

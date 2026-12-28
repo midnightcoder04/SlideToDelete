@@ -28,9 +28,10 @@ struct SwipeView: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) { if !isFull { header } }
-        .safeAreaInset(edge: .bottom, spacing: 0) { if !isFull, !isFlat, model.phase == .swiping { buttons } }
-        .safeAreaInset(edge: .trailing, spacing: 0) { if !isFull, isFlat, model.phase == .swiping { buttons } }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if !isFull, !isFlat, preferences.showsButtons, model.phase == .swiping { buttons } }
+        .safeAreaInset(edge: .trailing, spacing: 0) { if !isFull, isFlat, preferences.showsButtons, model.phase == .swiping { buttons } }
         .overlay(alignment: .bottom) { if isFull { fullScreenHints } }
+        .overlay(alignment: .topLeading) { if isFull { leaveFullScreen } }
         .background { shortcuts }
         .statusBarHidden(isFull)
         .persistentSystemOverlays(isFull ? .hidden : .automatic)
@@ -54,6 +55,12 @@ struct SwipeView: View {
         .sheet(item: $model.sharing) { ShareSheet(assetIDs: [$0.assetID]) }
         .alert("Something didn't work", isPresented: Binding { model.notice != nil } set: { if !$0 { model.notice = nil } }) {} message: { Text(model.notice ?? "") }
         .interactiveDismissDisabled()
+        .edgeBack(goBack)
+    }
+
+    /// One step: out of full screen, then out of the deck.
+    private func goBack() {
+        if isFull { withAnimation(.smooth) { model.leaveFullScreen() } } else { dismiss() }
     }
 
     private var pile: some View {
@@ -68,6 +75,8 @@ struct SwipeView: View {
                         .transition(.asymmetric(insertion: entrance(card, width: geometry.size.width), removal: .identity))
                 }
             }
+            .overlay(alignment: model.showsTutorial ? .center : .top) { SwipeStamp(model: model, size: geometry.size) }
+            .overlay(alignment: .bottom) { VideoLine(model: model).padding(.horizontal, 22).padding(.bottom, isFull ? 34 : 4) }
             .overlay(alignment: .top) { if model.showsTutorial { TutorialPanel(model: model) } }
             .onChange(of: geometry.size, initial: true) { size = geometry.size }
         }
@@ -85,7 +94,7 @@ struct SwipeView: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            Button("Close", systemImage: "xmark") { dismiss() }
+            Button("Back", systemImage: "chevron.backward", action: goBack)
                 .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
             VStack(alignment: .leading, spacing: 0) {
                 Text(model.title).font(.headline).lineLimit(1)
@@ -100,6 +109,12 @@ struct SwipeView: View {
             if model.top?.item.type == .video {
                 Button(preferences.videoSoundOn ? "Mute videos" : "Turn on video sound", systemImage: preferences.videoSoundOn ? "speaker.wave.2.fill" : "speaker.slash.fill", action: toggleSound)
                     .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
+            }
+            if !preferences.showsButtons, model.phase == .swiping {
+                Button("Undo", systemImage: "arrow.uturn.backward") { model.undo(in: size) }
+                    .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
+                    .disabled(!model.canUndo || model.showsTutorial)
+                    .contextMenu { changeAlbum }
             }
             if app.staged.count > 0 {
                 Button { reviewing = true } label: {
@@ -121,7 +136,7 @@ struct SwipeView: View {
         GlassEffectContainer(spacing: 4) {
             let layout = isFlat ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
             layout {
-                ForEach(preferences.showsButtons ? model.actions.buttons : [nil], id: \.self) { direction in
+                ForEach(model.actions.buttons, id: \.self) { direction in
                     if let direction, let action = model.actions.action(for: direction) { actionButton(direction, action) } else { undoButton }
                 }
             }
@@ -131,9 +146,20 @@ struct SwipeView: View {
         }
         .disabled(model.showsTutorial)
         .padding(8)
-        .contextMenu {
-            if preferences.actions.direction(of: SwipeAction.album) != nil { Button("Change album", systemImage: "rectangle.stack") { model.isPickingAlbum = true } }
-        }
+        .contextMenu { changeAlbum }
+    }
+
+    @ViewBuilder private var changeAlbum: some View {
+        if preferences.actions.direction(of: SwipeAction.album) != nil { Button("Change album", systemImage: "rectangle.stack") { model.isPickingAlbum = true } }
+    }
+
+    private var leaveFullScreen: some View {
+        Button("Back", systemImage: "chevron.backward", action: goBack)
+            .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
+            .environment(\.colorScheme, .dark)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .accessibilityIdentifier("leaveFullScreen")
     }
 
     private var undoButton: some View {
@@ -165,7 +191,7 @@ struct SwipeView: View {
                 Button("") { model.swipe(entry.direction, in: size) }.keyboardShortcut(entry.direction.key, modifiers: [])
             }
             Button("") { model.undo(in: size) }.keyboardShortcut("z")
-            Button("") { if isFull { withAnimation(.smooth) { model.isFullScreen = false } } else { dismiss() } }.keyboardShortcut(.cancelAction)
+            Button("", action: goBack).keyboardShortcut(.cancelAction)
         }
         .opacity(0)
         .accessibilityHidden(true)
@@ -178,9 +204,9 @@ struct SwipeView: View {
                     .buttonStyle(.glass).buttonBorderShape(.roundedRectangle(radius: 16)).controlSize(.large)
                     .transition(.opacity)
             }
-            FadingHint()
+            FadingHint(isVideo: model.top?.item.type == .video)
         }
-        .padding(.bottom, 30)
+        .padding(.bottom, model.top?.item.type == .video ? 58 : 30)
         .animation(.smooth, value: model.showsUndoHint)
     }
 
@@ -201,10 +227,12 @@ private struct Entrance: ViewModifier {
 }
 
 private struct FadingHint: View {
+    let isVideo: Bool
     @State private var visible = true
 
     var body: some View {
-        Text("Double tap to go back. Tap with two fingers to undo.")
+        Text(isVideo ? "Hold the right side to play fast, the left to rewind." : "Double tap to go back. Tap with two fingers to undo.")
+            .multilineTextAlignment(.center)
             .font(.footnote.weight(.medium))
             .foregroundStyle(.white)
             .padding(.horizontal, 14).padding(.vertical, 8)

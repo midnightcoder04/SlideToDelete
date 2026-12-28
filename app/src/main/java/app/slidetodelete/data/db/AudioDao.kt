@@ -1,5 +1,6 @@
 package app.slidetodelete.data.db
 
+import androidx.room.Transaction
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Embedded
@@ -19,6 +20,7 @@ data class AudioRow(
 /** Reads behind the Audio screen (SQL in `data/audio/AudioQueries`). Never writes; staging goes through BrowseDao. */
 @Dao
 interface AudioDao {
+    @Transaction
     @RawQuery(
         observedEntities = [
             MediaEntity::class, MediaAnalysisEntity::class, KeepDecisionEntity::class, StagedDeletionEntity::class,

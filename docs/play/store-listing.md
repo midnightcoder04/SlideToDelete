@@ -100,12 +100,24 @@ promoted placements with at least four 9:16 screenshots (1080 x 1920 or more), w
 (7-inch and 10-inch) are optional and have not been made.
 
 The screenshots show the `play` release code of version 2.1.0 on a phone (Android 17), in a separate user with only a
-demo gallery. The sample photos are from picsum.photos (Unsplash licence); the font in the captions and the feature
+demo gallery. `01-swipe` is newer: it shows the swipe screen of 2.2.0, without buttons under the card, so
+upload it together with that version. The sample photos are from picsum.photos (Unsplash licence); the font in the captions and the feature
 graphic is Roboto (SIL Open Font License). No personal photos appear in them.
 
 ## Privacy policy URL
 
 https://github.com/midnightcoder04/SlideToDelete/blob/main/docs/play/privacy-policy.md
+
+## Release notes (2.2.0, also covers 2.1.2)
+
+```
+Swiping: no more buttons on the card, only Undo. You can turn them back on in Settings.
+Limit the app to some folders: tap the title of Browse.
+Videos: drag the line to jump to any part, hold the left side to rewind.
+Review: delete permanently in one clean-up, if you choose to.
+More back buttons, and "Delete" and "Keep" are no longer cut off.
+Fixed a crash with large libraries.
+```
 
 ## Release notes (2.1.2)
 

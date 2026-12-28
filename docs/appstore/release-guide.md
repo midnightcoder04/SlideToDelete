@@ -63,8 +63,10 @@ For every later upload raise `CURRENT_PROJECT_VERSION` in `ios/Config/App.xcconf
 
 ## 5. If Apple says no
 
-The likeliest reason is guideline 4.3(b), too similar to other apps. Answer in Resolution Center with the last paragraph of
-the review notes in `listing.md`. Do not submit again without a change or an answer.
+**2.1, Information Needed** (first submission, December 2026): reply with a screen recording from a real device and the seven
+answers in `listing.md`, and put the answers in the Notes field too.
+
+**4.3(b), too similar to other apps:** answer in App Store Connect with the 4.3 paragraph in `listing.md`. Do not submit again without a change or an answer.
 
 ## Tests
 

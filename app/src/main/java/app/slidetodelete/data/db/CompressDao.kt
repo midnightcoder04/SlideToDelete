@@ -1,5 +1,6 @@
 package app.slidetodelete.data.db
 
+import androidx.room.Transaction
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Insert
@@ -25,6 +26,7 @@ interface CompressDao {
     @Query("SELECT * FROM compress_job WHERE id = :id")
     suspend fun get(id: Long): CompressJobEntity?
 
+    @Transaction
     @Query("SELECT * FROM compress_job ORDER BY created_at_millis DESC, id DESC")
     fun observeAll(): Flow<List<CompressJobEntity>>
 
@@ -42,6 +44,7 @@ interface CompressDao {
     suspend fun queuedCount(): Int
 
     /** Media ids that are queued, running, or were compressed and still have their copy. */
+    @Transaction
     @Query("SELECT media_id FROM compress_job WHERE state IN ('QUEUED', 'RUNNING') OR (state = 'DONE' AND original_state != 'TRASHED')")
     fun observeBusyMediaIds(): Flow<List<Long>>
 
@@ -50,6 +53,7 @@ interface CompressDao {
      * staged for deletion are left out (they are about to go anyway), and so are protected ones (favourites, protected
      * albums): compressing replaces the original. Largest first; ranking by estimated savings happens in Kotlin.
      */
+    @Transaction
     @Query(CompressSql.CANDIDATES)
     fun observeCandidates(minPhotoBytes: Long, limit: Int): Flow<List<MediaEntity>>
 
@@ -57,6 +61,7 @@ interface CompressDao {
      * Indexed photos and videos of an id-set (a selection handed over from Browse or a smart cleanup view). Protected
      * items are left out here too: a hand-over never offers to shrink a favourite or an item of a protected album.
      */
+    @Transaction
     @Query(CompressSql.SET_MEMBERS)
     suspend fun setMembers(setKey: String): List<MediaEntity>
 
@@ -75,6 +80,7 @@ interface CompressDao {
     suspend fun deleteQueuedCompression(mediaId: Long): Int
 
     /** Folder and name of every compressed copy in the index (see [CompressSql.COMPRESSED_COPIES]). */
+    @Transaction
     @Query(CompressSql.COMPRESSED_COPIES)
     fun observeCompressedCopies(): Flow<List<CopyName>>
 
@@ -83,6 +89,7 @@ interface CompressDao {
     suspend fun clearFinished()
 
     /** Auto-shrink candidates (see [CompressSql.AUTO_CANDIDATES]). */
+    @Transaction
     @Query(CompressSql.AUTO_CANDIDATES)
     suspend fun autoCandidates(photos: Boolean, videos: Boolean, minPhotoBytes: Long, cutoffMillis: Long, limit: Int): List<MediaEntity>
 
