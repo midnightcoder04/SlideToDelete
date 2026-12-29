@@ -79,6 +79,7 @@ fun SmartCard.bodyRes(): Int = when (this) {
 @Composable
 @ReadOnlyComposable
 fun smartSetLabel(setKey: String): String = when {
+    setKey == app.slidetodelete.data.swipe.DeckId.Later.SET_KEY -> stringResource(R.string.deck_later)
     setKey.startsWith(app.slidetodelete.data.map.StorageMapRepository.SET_PREFIX) -> stringResource(R.string.feature_map_title)
     CategoryKeys.categoryOf(setKey) != null -> stringResource(CategoryKeys.categoryOf(setKey)!!.titleRes())
     else -> SmartCard.fromSetKey(setKey)?.let { stringResource(it.titleRes()) } ?: stringResource(R.string.feature_smart_title)

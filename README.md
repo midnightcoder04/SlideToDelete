@@ -9,8 +9,8 @@ Kotlin, Jetpack Compose, Material 3. Android 11 (API 30) and later.
 ## Features
 
 - **Swipe decks:** one card at a time, with an action per direction. Defaults: left deletes, right keeps, up decides
-  later, down shares. Each direction can be reassigned in Settings to delete, keep, later, share, add to
-  favourites, move to an album or shrink. Every action can be undone.
+  later, down shares. Each direction can be set to delete, keep, later, share, add to favourites, move to an
+  album or shrink, also the same on several. What was put off waits in a "Decide later" deck. Every action can be undone.
 - **Review before removal:** swiping only marks items. Nothing is removed until you confirm on the Review screen;
   media then goes to Android's trash, other files to the app's own 30-day trash.
 - **Browse:** filters, sort, multi-select, saved filters and "swipe this filter".

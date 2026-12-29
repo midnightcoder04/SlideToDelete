@@ -12,6 +12,7 @@ class DeckBrowseQueryTest {
     @Test fun browseShowsTheSameItemsInTheSameOrder() {
         assertEquals(BrowseQuery(), DeckId.All.browseQuery())
         assertEquals(DeckOrder.LARGEST, DeckId.Largest.browseQuery()?.sort)
+        assertEquals(DeckId.Later.SET_KEY, DeckId.Later.browseQuery()?.filter?.smartSet)
         assertEquals(setOf(7L), DeckId.Folder(7).browseQuery()?.filter?.bucketIds)
         assertEquals(DateRule(year = 2024, month = 6), DeckId.Month(2024, 6).browseQuery()?.filter?.date)
     }

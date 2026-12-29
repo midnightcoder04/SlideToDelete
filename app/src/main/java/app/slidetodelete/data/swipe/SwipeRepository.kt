@@ -14,6 +14,7 @@ import app.slidetodelete.data.db.FolderDeckRow
 import app.slidetodelete.data.db.KeepDecisionEntity
 import app.slidetodelete.data.db.MonthDeckRow
 import app.slidetodelete.data.db.RecapRow
+import app.slidetodelete.data.db.SmartSetMemberEntity
 import app.slidetodelete.data.db.StagedDeletionEntity
 import app.slidetodelete.data.db.StagedTotal
 import app.slidetodelete.data.db.SwipeActionEntity
@@ -103,8 +104,16 @@ class SwipeRepository @Inject constructor(
 
     fun observeMonthDecks(): Flow<List<MonthDeckRow>> = dao.observeMonthDecks()
 
-    /** Returns the deck's open session, starting one if there is none or it is over (see [sessionOver]). */
+    /**
+     * Returns the deck's open session, starting one if there is none or it is over (see [sessionOver]). The "Decide
+     * later" pile is offered as a whole each time: what was skipped again in it comes back, what was decided leaves it.
+     */
     suspend fun openSession(deckKey: String): SwipeSessionEntity = db.withTransaction {
+        if (deckKey == DeckId.Later.key) {
+            fillPile()
+            dao.deleteDecidedMembers(DeckId.Later.SET_KEY)
+            dao.deleteActions(deckKey, SwipeDecision.LATER)
+        }
         dao.session(deckKey)?.takeUnless { sessionOver(deckKey, it.startedAtMillis, clock.millis(), clock.zone) }
             ?: restartSession(deckKey)
     }
@@ -128,6 +137,9 @@ class SwipeRepository @Inject constructor(
         }
         ids.size
     }
+
+    /** Puts what was skipped before there was a "Decide later" pile on it. Does nothing the next time. */
+    suspend fun fillPile() = dao.addSkippedToSet(DeckId.Later.SET_KEY)
 
     /** What this deck's session decided so far. */
     fun observeRecap(deckKey: String): Flow<SessionRecap> =
@@ -248,6 +260,13 @@ class SwipeRepository @Inject constructor(
             compressDao.insert(listOf(job))
             return true
         }
+
+        override suspend fun addToPile(mediaId: Long) =
+            db.analysisDao().insertSetMembers(listOf(SmartSetMemberEntity(DeckId.Later.SET_KEY, mediaId)))
+
+        override suspend fun removeFromPile(mediaId: Long) = dao.deleteSetMember(DeckId.Later.SET_KEY, mediaId)
+
+        override suspend fun isSkippedAnywhere(mediaId: Long): Boolean = dao.hasAction(mediaId, SwipeDecision.LATER)
 
         override suspend fun dropShrink(mediaId: Long): Boolean = compressDao.deleteQueuedCompression(mediaId) > 0
     }

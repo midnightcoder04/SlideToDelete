@@ -114,6 +114,17 @@ sealed interface DeckId {
         val SIZES = listOf(10, 25, 50)
     }
 
+    /**
+     * The "Decide later" pile: everything skipped with "Decide later" in any deck and not decided since. Opening it
+     * offers the whole pile again (see `SwipeRepository.openSession`).
+     */
+    data object Later : DeckId {
+        override val key = "later"
+
+        /** `smart_set_member.set_key` of the pile's items. */
+        const val SET_KEY = "swipe:later"
+    }
+
     /** Taken on today's day and month in an earlier year. Its session starts over each day. */
     data object OnThisDay : DeckId { override val key = "on_this_day" }
 
@@ -151,7 +162,7 @@ sealed interface DeckId {
         private const val CUSTOM_PREFIX = "custom:"
         private val MONTH_PATTERN = Regex("""(\d{4})-(\d{2})""")
 
-        /** Fixed decks in the order the picker shows them. */
+        /** Fixed decks in the order the picker shows them. [Later] joins them while it has items. */
         val builtIns: List<DeckId> = listOf(All, Screenshots, Videos, Largest, Random)
 
         /** Parses a persisted [key]; null for unknown or malformed keys. */
@@ -163,6 +174,7 @@ sealed interface DeckId {
             key == Random.key -> Random
             key == Audio.key -> Audio
             key == Round.key -> Round
+            key == Later.key -> Later
             key == OnThisDay.key -> OnThisDay
             key.startsWith(FOLDER_PREFIX) -> key.removePrefix(FOLDER_PREFIX).toLongOrNull()?.let(::Folder)
             key.startsWith(MONTH_PREFIX) -> MONTH_PATTERN.matchEntire(key.removePrefix(MONTH_PREFIX))?.let { m ->
@@ -190,6 +202,8 @@ fun DeckId.definition(zone: ZoneId, today: LocalDate = LocalDate.now(zone)): Dec
     DeckId.Random -> DeckDefinition(this, MediaFilter(), DeckOrder.RANDOM)
     DeckId.Audio -> DeckDefinition(this, MediaFilter(types = setOf(MediaType.AUDIO)), DeckOrder.LARGEST)
     DeckId.Round -> DeckDefinition(this, MediaFilter(smartSetKey = DeckId.Round.SET_KEY), DeckOrder.RANDOM)
+    // Everything that can be skipped, so audio too.
+    DeckId.Later -> DeckDefinition(this, MediaFilter(types = MediaType.entries.toSet(), smartSetKey = DeckId.Later.SET_KEY), DeckOrder.NEWEST)
     DeckId.OnThisDay -> DeckDefinition(this, MediaFilter(dateRanges = onThisDayRanges(today, zone)), DeckOrder.OLDEST)
     is DeckId.Folder -> DeckDefinition(this, MediaFilter(bucketIds = setOf(bucketId)), DeckOrder.NEWEST)
     is DeckId.Month -> {

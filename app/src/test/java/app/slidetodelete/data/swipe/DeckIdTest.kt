@@ -11,7 +11,7 @@ import java.time.ZonedDateTime
 class DeckIdTest {
 
     @Test fun keysRoundTrip() {
-        val decks = DeckId.builtIns + listOf(DeckId.Folder(-123456789L), DeckId.Folder(42), DeckId.Month(2024, 5), DeckId.Custom("saved-7"))
+        val decks = DeckId.builtIns + listOf(DeckId.Later, DeckId.Round, DeckId.OnThisDay, DeckId.Folder(-123456789L), DeckId.Folder(42), DeckId.Month(2024, 5), DeckId.Custom("saved-7"))
         for (deck in decks) assertEquals(deck, DeckId.parse(deck.key))
     }
 
@@ -23,6 +23,8 @@ class DeckIdTest {
         assertEquals("largest", DeckId.Largest.key)
         assertEquals("random", DeckId.Random.key)
         assertEquals("audio", DeckId.Audio.key)
+        assertEquals("later", DeckId.Later.key)
+        assertEquals("swipe:later", DeckId.Later.SET_KEY)
         assertEquals(DeckId.Audio, DeckId.parse("audio"))
         assertEquals("folder:42", DeckId.Folder(42).key)
         assertEquals("month:2024-05", DeckId.Month(2024, 5).key)

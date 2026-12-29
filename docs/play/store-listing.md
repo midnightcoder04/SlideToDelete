@@ -14,8 +14,9 @@ SlideToDelete helps you free up space one swipe at a time.
 
 SWIPE TO DECIDE
 Go through your gallery one full-size card at a time: swipe left to put an item on the delete list, right to keep
-it, up to decide later, down to share it. Undo any swipe. You can change what each direction does: delete, keep,
-later, share, add to favourites, move to an album or shrink. A short tutorial shows the gestures the first time.
+it, up to decide later, down to share it. Undo any swipe. Choose what each direction does when you start: delete,
+keep, later, share, add to favourites, move to an album or shrink, also the same on several sides. What you put off
+waits in a "Decide later" deck. A short tutorial shows the gestures the first time.
 Pick a deck: everything, a folder, a month, screenshots, videos, largest first, random, or any filter you saved.
 
 FINISH SOMETHING TODAY
@@ -100,13 +101,27 @@ promoted placements with at least four 9:16 screenshots (1080 x 1920 or more), w
 (7-inch and 10-inch) are optional and have not been made.
 
 The screenshots show the `play` release code of version 2.1.0 on a phone (Android 17), in a separate user with only a
-demo gallery. `01-swipe` is newer: it shows the swipe screen of 2.2.0, without buttons under the card, so
-upload it together with that version. The sample photos are from picsum.photos (Unsplash licence); the font in the captions and the feature
+demo gallery. `01-swipe` is newer: it shows the swipe screen since 2.2.0, without buttons under the card, so
+upload it together with 2.2.0 or later. The sample photos are from picsum.photos (Unsplash licence); the font in the captions and the feature
 graphic is Roboto (SIL Open Font License). No personal photos appear in them.
 
 ## Privacy policy URL
 
 https://github.com/midnightcoder04/SlideToDelete/blob/main/docs/play/privacy-policy.md
+
+## Release notes (2.3.0, also covers 2.2.0)
+
+```
+"Decide later" now has its own deck with everything you put off.
+Choose what each swipe does on one simple screen. Several directions can do the same, and favourites can replace Decide later.
+No more buttons on the card, only Undo. Turn them back on in Settings.
+Limit the app to some folders: tap the title of Browse.
+Videos: drag the line to jump, hold the left side to rewind.
+Review: delete permanently in one clean-up, if you choose to.
+Fixed a crash with large libraries.
+```
+
+Use the 2.2.0 notes below only if 2.2.0 is uploaded on its own.
 
 ## Release notes (2.2.0, also covers 2.1.2)
 

@@ -66,6 +66,45 @@ class PlayfulDecksTest {
         assertEquals(listOf(4L), db.longs(DeckQueryBuilder.queue(round, 3, 100)))
     }
 
+    // --- The "Decide later" pile ---
+
+    private val pile = requireNotNull(DeckId.Later.definition(ZoneOffset.UTC))
+
+    private fun onPile() = db.longs(DeckQueryBuilder.queue(pile, 0, 100)).sorted()
+
+    /** Bound by name in Room, by position here. */
+    private fun run(sql: String) = db.exec(sql.replace(":setKey", "'${DeckId.Later.SET_KEY}'"))
+
+    @Test fun skippedItemsOfEveryDeckLandOnThePileAndStayInOtherDecks() {
+        (1L..6L).forEach { db.media(it) }
+        db.media(7, type = MediaType.AUDIO)
+        swipe(1, SwipeDecision.LATER, deck = "all")
+        swipe(2, SwipeDecision.LATER, deck = "videos")
+        swipe(2, SwipeDecision.LATER, deck = "all")
+        swipe(7, SwipeDecision.LATER, deck = "audio")
+        swipe(3, SwipeDecision.KEEP, deck = "all").also { db.keep(3) }
+        swipe(4, SwipeDecision.LATER, deck = "all").also { db.stage(4) } // decided since
+        repeat(2) { run(SwipeSql.ADD_SKIPPED_TO_SET) }
+        assertEquals(listOf(1L, 2L, 7L), onPile())
+        // Out of the deck they were skipped in, still in the others.
+        val all = requireNotNull(DeckId.All.definition(ZoneOffset.UTC))
+        val largest = requireNotNull(DeckId.Largest.definition(ZoneOffset.UTC))
+        assertEquals(listOf(5L, 6L), db.longs(DeckQueryBuilder.queue(all, 0, 100)).sorted())
+        assertEquals(listOf(1L, 2L, 5L, 6L), db.longs(DeckQueryBuilder.queue(largest, 0, 100)).sorted())
+    }
+
+    @Test fun decidedItemsLeaveThePileForGood() {
+        (1L..4L).forEach { db.media(it) }
+        (1L..4L).forEach { swipe(it, SwipeDecision.LATER, deck = "all") }
+        run(SwipeSql.ADD_SKIPPED_TO_SET)
+        db.keep(1)
+        db.stage(2)
+        assertEquals(listOf(3L, 4L), onPile())
+        run(SwipeSql.DELETE_DECIDED_MEMBERS)
+        run(SwipeSql.ADD_SKIPPED_TO_SET)
+        assertEquals(listOf(3L, 4L), db.query(SqlQuery("SELECT media_id FROM smart_set_member ORDER BY media_id", emptyList())) { getLong(0) })
+    }
+
     // --- On this day ---
 
     @Test fun earlierYearsOnlyOldestFirst() {

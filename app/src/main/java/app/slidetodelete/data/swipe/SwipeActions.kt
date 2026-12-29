@@ -90,49 +90,45 @@ enum class ActionBlock {
     ALBUM_REFUSES_TYPE,
 }
 
-/**
- * Which action each direction does. Every action sits on at most one direction; a direction may do nothing.
- *
- * Assigning an action that is already on another direction **swaps** the two directions' actions (the other direction
- * takes over what this one had, or nothing). Nothing is ever silently lost: the picker says which direction it swaps
- * with before the user confirms.
- */
+/** Which action each direction does. Several directions may do the same; a direction may do nothing. */
 class SwipeActionMap private constructor(private val byDirection: Map<SwipeDirection, SwipeAction>) {
 
     fun actionFor(direction: SwipeDirection): SwipeAction? = byDirection[direction]
 
-    fun directionOf(action: SwipeAction): SwipeDirection? = byDirection.entries.firstOrNull { it.value == action }?.key
+    /** The first direction, in [SwipeDirection] order, that does [action]. */
+    fun directionOf(action: SwipeAction): SwipeDirection? = assigned.firstOrNull { it.second == action }?.first
 
-    /** The direction a recorded [decision] would be swiped now, or null when no direction does it any more. */
-    fun directionOf(decision: SwipeDecision): SwipeDirection? = byDirection.entries.firstOrNull { it.value.decision == decision }?.key
+    /** The first direction a recorded [decision] would be swiped now, or null when no direction does it any more. */
+    fun directionOf(decision: SwipeDecision): SwipeDirection? = assigned.firstOrNull { it.second.decision == decision }?.first
 
     /** Directions that do something, in [SwipeDirection] order. */
     val assigned: List<Pair<SwipeDirection, SwipeAction>>
         get() = SwipeDirection.entries.mapNotNull { d -> byDirection[d]?.let { d to it } }
 
+    /** [assigned] with every action once, on its first direction: for buttons and accessibility actions. */
+    val distinct: List<Pair<SwipeDirection, SwipeAction>> get() = assigned.distinctBy { it.second }
+
     val isDefault: Boolean get() = this == DEFAULT
 
     /**
-     * [direction] does [action] from now on (null: nothing). If [action] was on another direction, that direction gets
-     * this direction's previous action (a swap), or nothing when this direction had none.
+     * Whether favourites take the place of "Decide later" (the switch in Settings). Null when the question makes no
+     * sense: no direction does either, or the user put both on directions of their own.
      */
-    fun assign(direction: SwipeDirection, action: SwipeAction?): SwipeActionMap {
-        val updated = byDirection.toMutableMap()
-        val previous = updated[direction]
-        if (action == null) {
-            updated.remove(direction)
-            return SwipeActionMap(updated)
+    val favoriteInsteadOfLater: Boolean?
+        get() {
+            val favorite = directionOf(SwipeAction.FAVORITE) != null
+            return favorite.takeIf { favorite != (directionOf(SwipeAction.LATER) != null) }
         }
-        val otherDirection = directionOf(action)?.takeIf { it != direction }
-        updated[direction] = action
-        if (otherDirection != null) {
-            if (previous != null) updated[otherDirection] = previous else updated.remove(otherDirection)
-        }
-        return SwipeActionMap(updated)
+
+    /** Every direction with "Decide later" adds to favourites from now on, or the other way round. */
+    fun withFavoriteInsteadOfLater(on: Boolean): SwipeActionMap {
+        val (from, to) = if (on) SwipeAction.LATER to SwipeAction.FAVORITE else SwipeAction.FAVORITE to SwipeAction.LATER
+        return SwipeActionMap(byDirection.mapValues { (_, action) -> if (action == from) to else action })
     }
 
-    /** The direction [action] would be taken from if assigned to [direction] (for the "swaps with" note), or null. */
-    fun swapPartner(direction: SwipeDirection, action: SwipeAction): SwipeDirection? = directionOf(action)?.takeIf { it != direction }
+    /** [direction] does [action] from now on (null: nothing). The other directions stay as they are. */
+    fun assign(direction: SwipeDirection, action: SwipeAction?): SwipeActionMap =
+        SwipeActionMap(if (action == null) byDirection - direction else byDirection + (direction to action))
 
     /** "left=delete,up=later,down=share,right=keep"; directions doing nothing are written as "none". */
     fun encode(): String = SwipeDirection.entries.joinToString(",") { d -> "${d.key}=${byDirection[d]?.key ?: NONE}" }
@@ -161,7 +157,7 @@ class SwipeActionMap private constructor(private val byDirection: Map<SwipeDirec
 
         /**
          * Reads [encode]'s format. Null or blank (never set) gives [DEFAULT]. Unknown directions and actions are
-         * ignored; if a damaged value names one action twice, the first direction keeps it and the later one does nothing.
+         * ignored; of a direction named twice the first one counts.
          */
         fun decode(text: String?): SwipeActionMap {
             if (text.isNullOrBlank()) return DEFAULT
@@ -170,7 +166,7 @@ class SwipeActionMap private constructor(private val byDirection: Map<SwipeDirec
                 val (dKey, aKey) = part.split('=', limit = 2).takeIf { it.size == 2 } ?: return@forEach
                 val direction = SwipeDirection.entries.firstOrNull { it.key == dKey.trim() } ?: return@forEach
                 val action = SwipeAction.fromKey(aKey.trim()) ?: return@forEach
-                if (direction !in map && action !in map.values) map[direction] = action
+                map.putIfAbsent(direction, action)
             }
             return SwipeActionMap(map)
         }

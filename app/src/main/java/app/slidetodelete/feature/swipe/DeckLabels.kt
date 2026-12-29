@@ -29,6 +29,7 @@ fun deckTitle(resources: Resources, deckId: DeckId, label: String? = null): Stri
     DeckId.Random -> resources.getString(R.string.deck_random)
     DeckId.Audio -> resources.getString(R.string.deck_audio)
     DeckId.Round -> resources.getString(R.string.deck_round)
+    DeckId.Later -> resources.getString(R.string.deck_later)
     DeckId.OnThisDay -> resources.getString(R.string.deck_on_this_day)
     is DeckId.Folder -> label?.takeIf { it.isNotBlank() } ?: resources.getString(R.string.home_folder_unknown)
     is DeckId.Month -> formatMonth(YearMonth.of(deckId.year, deckId.month))
@@ -47,6 +48,7 @@ fun deckDescription(deckId: DeckId): String? = when (deckId) {
     DeckId.Largest -> stringResource(R.string.deck_largest_body)
     DeckId.Random -> stringResource(R.string.deck_random_body)
     DeckId.Audio -> stringResource(R.string.deck_audio_body)
+    DeckId.Later -> stringResource(R.string.deck_later_body)
     is DeckId.Category -> stringResource(R.string.deck_category_body)
     else -> null
 }
@@ -58,6 +60,7 @@ fun DeckId.art(): DeckArt = when (this) {
     DeckId.Largest -> DeckArt.LARGEST
     DeckId.Random, DeckId.Round -> DeckArt.RANDOM
     DeckId.Audio -> DeckArt.AUDIO
+    DeckId.Later -> DeckArt.LATER
     is DeckId.Custom -> DeckArt.SAVED
     is DeckId.Category -> PhotoCategory.fromKey(categoryKey)?.art() ?: DeckArt.ALL
     DeckId.All, DeckId.OnThisDay, is DeckId.Folder, is DeckId.Month -> DeckArt.ALL

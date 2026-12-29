@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Clock
@@ -85,16 +86,19 @@ class DeckList @Inject constructor(
         }
     }
 
+    private val fixedDecks = listOf(DeckId.All, DeckId.Later) + (DeckId.builtIns - DeckId.All)
+
+    /** The pile is only listed while something waits on it. */
     private val builtIns = combine(
-        DeckId.builtIns.map { id ->
+        fixedDecks.map { id ->
             val def = requireNotNull(id.definition(zone))
             repository.observeStats(def)
         },
     ) { stats ->
-        DeckId.builtIns.zip(stats.toList()) { id, s ->
+        fixedDecks.zip(stats.toList()) { id, s ->
             DeckEntry(id, s.itemCount, s.totalBytes, s.undecidedCount)
-        }.filter { it.id == DeckId.All || it.itemCount > 0 }
-    }
+        }.filter { it.id == DeckId.All || (if (it.id == DeckId.Later) it.undecidedCount else it.itemCount) > 0 }
+    }.onStart { repository.fillPile() }
 
     /** A deck per category once analysis has stored photos for it; deck stats then decide whether it is shown. */
     private val categories = analysisDao.observeCategoryCounts(CategoryRegistry.version)

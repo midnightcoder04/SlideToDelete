@@ -84,6 +84,7 @@ interface SwipeDao {
         observedEntities = [
             MediaEntity::class, StagedDeletionEntity::class, KeepDecisionEntity::class, SwipeActionEntity::class,
             ProtectedBucketEntity::class, ProtectionSettingEntity::class, FavoriteRequestEntity::class,
+            SmartSetMemberEntity::class,
         ],
     )
     fun observeMedia(query: SupportSQLiteQuery): Flow<List<MediaEntity>>
@@ -92,6 +93,7 @@ interface SwipeDao {
         observedEntities = [
             MediaEntity::class, StagedDeletionEntity::class, KeepDecisionEntity::class, SwipeActionEntity::class,
             ProtectedBucketEntity::class, ProtectionSettingEntity::class, FavoriteRequestEntity::class,
+            SmartSetMemberEntity::class,
         ],
     )
     fun observeStats(query: SupportSQLiteQuery): Flow<DeckStatsRow>
@@ -177,6 +179,24 @@ interface SwipeDao {
     @Query("DELETE FROM swipe_action WHERE deck_key = :deckKey")
     suspend fun deleteActions(deckKey: String)
 
+    /** Only the actions with [decision]; the rest of the history stays. */
+    @Query("DELETE FROM swipe_action WHERE deck_key = :deckKey AND decision = :decision")
+    suspend fun deleteActions(deckKey: String, decision: SwipeDecision)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM swipe_action WHERE media_id = :mediaId AND decision = :decision)")
+    suspend fun hasAction(mediaId: Long, decision: SwipeDecision): Boolean
+
+    // --- The "Decide later" pile, an id set ---------------------------------------------------------
+
+    @Query(SwipeSql.ADD_SKIPPED_TO_SET)
+    suspend fun addSkippedToSet(setKey: String)
+
+    @Query(SwipeSql.DELETE_DECIDED_MEMBERS)
+    suspend fun deleteDecidedMembers(setKey: String)
+
+    @Query("DELETE FROM smart_set_member WHERE set_key = :setKey AND media_id = :mediaId")
+    suspend fun deleteSetMember(setKey: String, mediaId: Long)
+
     @Query("DELETE FROM swipe_action WHERE media_id IN (:mediaIds)")
     suspend fun deleteActionsForMedia(mediaIds: List<Long>)
 
@@ -199,6 +219,20 @@ interface SwipeDao {
 
 /** SQL shared by [SwipeDao] and the tests that run it on the exported schema. */
 object SwipeSql {
+    /** Everything skipped with LATER in any deck and still undecided joins the set; members stay. */
+    const val ADD_SKIPPED_TO_SET = """
+        INSERT OR IGNORE INTO smart_set_member (set_key, media_id)
+        SELECT DISTINCT :setKey, a.media_id FROM swipe_action a
+        WHERE a.decision = 'LATER'
+          AND a.media_id NOT IN (SELECT media_id FROM keep_decision) AND a.media_id NOT IN (SELECT media_id FROM staged_deletion)
+    """
+
+    /** Items that were kept or put on the delete list leave the set. */
+    const val DELETE_DECIDED_MEMBERS = """
+        DELETE FROM smart_set_member WHERE set_key = :setKey
+          AND (media_id IN (SELECT media_id FROM keep_decision) OR media_id IN (SELECT media_id FROM staged_deletion))
+    """
+
     const val FOLDER_DECKS = """
         SELECT m.bucket_id AS bucket_id, m.bucket_name AS bucket_name, COUNT(*) AS item_count,
                COALESCE(SUM(m.size_bytes), 0) AS total_bytes,

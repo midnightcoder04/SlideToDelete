@@ -975,6 +975,10 @@
     <string name="intro_page_position">Page %1$d of %2$d</string>
     <string name="intro_swipe_title">Swipe to decide</string>
     <string name="intro_swipe_body">Each photo or video gets one card. Swipe it in one of the directions above. Undo takes back the last swipe. The first deck you open lets you try it on a real card.</string>
+    <string name="intro_choose_title">Make the swipes yours</string>
+    <string name="intro_choose_body">Tap a side to choose what that swipe does, or keep the usual ones. You can change them later in Settings.</string>
+    <string name="intro_choose_done">Use these swipes</string>
+    <string name="intro_choose_reset">Back to the usual ones</string>
     <string name="intro_staging_title">Nothing is deleted while you swipe</string>
     <string name="intro_staging_body">Delete only puts an item on a list to review. Nothing leaves your phone until you open Review, check the list and confirm.</string>
     <string name="intro_trash_title">A safety net</string>
@@ -1107,7 +1111,7 @@
     <string name="settings_stats_body">Space freed, swipes and weekly history</string>
     <string name="settings_show_intro">Show introduction</string>
     <string name="settings_section_swipe_actions">Swipe actions</string>
-    <string name="settings_swipe_actions_body">What each direction does. The buttons on the card follow the same choice.</string>
+    <string name="settings_swipe_actions_body">Tap a side to choose what that swipe does. Several sides can do the same.</string>
     <string name="settings_swipe_left">Swipe left</string>
     <string name="settings_swipe_right">Swipe right</string>
     <string name="settings_swipe_up">Swipe up</string>
@@ -1121,14 +1125,14 @@
     <string name="settings_swipe_buttons_hidden_desc">Only Undo stays, so the photo shows almost uncovered. Swipe to decide. TalkBack still offers every action.</string>
     <string name="settings_swipe_sounds">Swipe sounds</string>
     <string name="settings_swipe_sounds_body">Short sounds for delete, keep and a finished deck. Silent when the phone is.</string>
-    <string name="settings_swipe_one_each">Each action can be on one direction only. Picking one that is already used swaps the two directions.</string>
-    <!-- %1$s the other direction, %2$s what this direction does now (an action or "Nothing") -->
-    <string name="settings_swipe_swaps">Now on %1$s. Picking it swaps: %1$s gets %2$s.</string>
+    <string name="settings_swipe_change">change</string>
+    <string name="settings_swipe_favorite_instead">Favourites instead of Decide later</string>
+    <string name="settings_swipe_favorite_instead_body">Your Decide later swipes make a favourite. The item is kept and protected.</string>
     <string name="settings_swipe_album">Album for \u201cMove to an album\u201d</string>
     <string name="settings_swipe_album_none">Not chosen yet. You will be asked on the first swipe.</string>
     <string name="settings_swipe_desc_delete">Put on the list to review. Nothing is deleted yet.</string>
     <string name="settings_swipe_desc_keep">Keep it and stop showing it.</string>
-    <string name="settings_swipe_desc_later">Skip it until you bring skipped items back.</string>
+    <string name="settings_swipe_desc_later">Put it in the \u201cDecide later\u201d deck. It leaves this deck, but still shows in others.</string>
     <string name="settings_swipe_desc_share">Open the share sheet. The card stays.</string>
     <string name="settings_swipe_desc_favorite">Keep it as a favourite, protected at once. Your gallery asks once when you leave the swipe screen.</string>
     <string name="settings_swipe_desc_album">Keep it and file it in an album. Android asks once when you leave the swipe screen.</string>
@@ -1319,6 +1323,8 @@
     <string name="audio_pause">Pause %1$s</string>
     <string name="audio_seek">Playback position</string>
     <string name="audio_tap_to_play">Tap to play</string>
+    <string name="deck_later">Decide later</string>
+    <string name="deck_later_body">What you skipped, until you decide</string>
     <string name="deck_audio">Audio</string>
     <string name="deck_audio_body">Every audio file, largest first</string>
     <string name="home_media_audio">Audio</string>
