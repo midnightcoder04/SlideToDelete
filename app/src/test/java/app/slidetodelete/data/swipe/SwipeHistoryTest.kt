@@ -17,6 +17,7 @@ class SwipeHistoryTest {
         val kept = mutableMapOf<Long, String>()
         val favorites = mutableSetOf<Long>()
         val moves = mutableMapOf<Long, AlbumTarget>()
+        val pile = mutableSetOf<Long>()
 
         /** Compression jobs by media id: true while queued, false once started (or finished). */
         val shrinks = mutableMapOf<Long, Boolean>()
@@ -42,6 +43,9 @@ class SwipeHistoryTest {
             shrinks[mediaId] = true
             return true
         }
+        override suspend fun addToPile(mediaId: Long) { pile += mediaId }
+        override suspend fun removeFromPile(mediaId: Long) { pile -= mediaId }
+        override suspend fun isSkippedAnywhere(mediaId: Long) = actions.any { it.mediaId == mediaId && it.decision == SwipeDecision.LATER }
         override suspend fun dropShrink(mediaId: Long): Boolean = if (shrinks[mediaId] == true) {
             shrinks.remove(mediaId)
             true
@@ -57,6 +61,7 @@ class SwipeHistoryTest {
             copy.favorites += favorites
             copy.moves += moves
             copy.shrinks += shrinks
+            copy.pile += pile
             copy.nextId = nextId
         }
     }
@@ -84,6 +89,32 @@ class SwipeHistoryTest {
         assertTrue(store.kept.isEmpty())
         assertTrue(store.actions.isEmpty())
         assertNull(SwipeHistory.undo(store, "all"))
+    }
+
+    @Test fun laterPutsAnItemOnThePileUntilEveryDeckUndidIt() = runTest {
+        val store = FakeStore()
+        SwipeHistory.record(store, "all", 3, SwipeDecision.LATER, 0)
+        SwipeHistory.record(store, "videos", 3, SwipeDecision.LATER, 1)
+        assertEquals(setOf(3L), store.pile)
+        SwipeHistory.undo(store, "all")
+        assertEquals(setOf(3L), store.pile)
+        SwipeHistory.undo(store, "videos")
+        assertTrue(store.pile.isEmpty())
+    }
+
+    @Test fun undoInThePileKeepsTheItemOnIt() = runTest {
+        val store = FakeStore()
+        val pile = DeckId.Later.key
+        SwipeHistory.record(store, "all", 3, SwipeDecision.LATER, 0)
+        store.actions.clear() // "Start over" in the first deck
+        SwipeHistory.record(store, pile, 3, SwipeDecision.LATER, 1)
+        SwipeHistory.undo(store, pile)
+        assertEquals(setOf(3L), store.pile)
+        SwipeHistory.record(store, pile, 3, SwipeDecision.KEEP, 2)
+        store.pile.clear() // the pile was opened again: what was decided left it
+        SwipeHistory.undo(store, pile)
+        assertEquals(setOf(3L), store.pile)
+        assertTrue(store.kept.isEmpty())
     }
 
     @Test fun undoSurvivesProcessDeath() = runTest {

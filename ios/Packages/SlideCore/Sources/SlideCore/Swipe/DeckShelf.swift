@@ -55,6 +55,8 @@ public struct DeckShelf: Equatable, Sendable {
 
         var shelf = DeckShelf()
         shelf.builtIns = try DeckID.builtIns.map(entry)
+        let later = try entry(.later)
+        if !later.isFinished { shelf.builtIns.insert(later, at: 1) }
         shelf.onThisDay = try entry(.onThisDay)
         if shelf.onThisDay?.isFinished == true { shelf.onThisDay = nil }
         shelf.saved = try BrowseStore.saved(db).map { filter in

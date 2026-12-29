@@ -67,29 +67,43 @@ struct SwipeActionMapTests {
         #expect(SwipeActionMap(decoding: " ") == standard)
     }
 
-    @Test func assigningSwapsAndNeverDuplicates() {
+    @Test func severalDirectionsCanDoTheSame() {
         let map = standard.assigning(.delete, to: .down)
-        #expect(map.action(for: .down) == .delete && map.action(for: .left) == .share)
-        #expect(standard.swapPartner(assigning: .delete, to: .down) == .left)
-        #expect(standard.swapPartner(assigning: .delete, to: .left) == nil)
-        #expect(standard.assigning(.delete, to: .left) == standard)
-        let emptied = standard.assigning(nil, to: .down).assigning(.keep, to: .down)
-        #expect(emptied.action(for: .down) == .keep && emptied.action(for: .right) == nil)
+        #expect(map.encoded == "left=delete,up=later,down=delete,right=keep")
+        #expect(SwipeActionMap(decoding: map.encoded) == map)
+        // Buttons and undo use the first one.
+        #expect(map.buttons == [nil, .left, .right, .up])
+        #expect(map.distinct.map(\.direction) == [.left, .up, .right])
+        #expect(map.direction(of: .delete as SwipeDecision) == .left)
+        #expect(map.assigning(nil, to: .left).direction(of: .delete as SwipeAction) == .down)
     }
 
-    @Test func anySequenceStaysUniqueAndRoundTrips() {
+    @Test func favouritesCanTakeThePlaceOfLater() {
+        #expect(standard.favoriteInsteadOfLater == false)
+        let both = standard.assigning(.later, to: .down)
+        let on = both.withFavoriteInsteadOfLater(true)
+        #expect(on.encoded == "left=delete,up=favorite,down=favorite,right=keep")
+        #expect(on.favoriteInsteadOfLater == true)
+        #expect(on.withFavoriteInsteadOfLater(false) == both)
+        #expect(standard.assigning(.favorite, to: .down).favoriteInsteadOfLater == nil)
+        #expect(standard.assigning(nil, to: .up).favoriteInsteadOfLater == nil)
+    }
+
+    @Test func anySequenceRoundTrips() {
         var map = standard
         for _ in 0..<500 {
-            map = map.assigning(SwipeAction.allCases.randomElement().flatMap { Bool.random() ? $0 : nil }, to: .allCases.randomElement()!)
-            let actions = map.assigned.map(\.action)
-            #expect(Set(actions).count == actions.count)
+            let direction = SwipeDirection.allCases.randomElement()!
+            let action = Bool.random() ? SwipeAction.allCases.randomElement() : nil
+            let before = map
+            map = map.assigning(action, to: direction)
+            for d in SwipeDirection.allCases { #expect(map.action(for: d) == (d == direction ? action : before.action(for: d))) }
             #expect(SwipeActionMap(decoding: map.encoded) == map)
         }
     }
 
     @Test func damagedValuesAreRepaired() {
-        let map = SwipeActionMap(decoding: "left=delete,right=delete,up=bogus,sideways=keep,down=shrink,garbage")
-        #expect(map.encoded == "left=delete,up=none,down=shrink,right=none")
+        let map = SwipeActionMap(decoding: "left=delete,right=delete,up=bogus,sideways=keep,down=shrink,left=keep,garbage")
+        #expect(map.encoded == "left=delete,up=none,down=shrink,right=delete")
     }
 
     @Test func onlyShareStays() { #expect(SwipeAction.allCases.filter { !$0.advances } == [.share]) }
@@ -105,7 +119,7 @@ struct SwipeActionMapTests {
     }
 
     @Test func deckKeysRoundTrip() {
-        for deck in DeckID.builtIns + [.album(7), .month(year: 2024, month: 3)] { #expect(DeckID(key: deck.key) == deck) }
+        for deck in DeckID.builtIns + [.later, .round, .onThisDay, .album(7), .month(year: 2024, month: 3)] { #expect(DeckID(key: deck.key) == deck) }
         for bad in ["", "album:", "month:2024-13", "month:24-01", "month:2024-1", "nope"] { #expect(DeckID(key: bad) == nil) }
     }
 }

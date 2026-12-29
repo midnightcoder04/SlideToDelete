@@ -64,11 +64,17 @@ class SwipeOverlayLayoutTest {
         assertEquals(listOf(SwipeAction.DELETE, SwipeAction.KEEP, SwipeAction.LATER, SwipeAction.SHARE), actions(defaults))
         // On whichever direction it is, and still running that direction.
         SwipeDirection.entries.forEach { direction ->
-            val map = defaults.assign(direction, SwipeAction.KEEP)
+            val map = defaults.assign(SwipeDirection.RIGHT, defaults.actionFor(direction)).assign(direction, SwipeAction.KEEP)
             val order = SwipeOverlayLayout.order(map.assigned)
             assertEquals(direction to SwipeAction.KEEP, order[1])
             assertEquals(map.assigned.toSet(), order.toSet())
         }
+    }
+
+    @Test fun anActionOnSeveralDirectionsHasOneButton() {
+        val map = defaults.assign(SwipeDirection.UP, SwipeAction.DELETE).assign(SwipeDirection.DOWN, SwipeAction.KEEP)
+        val buttons = SwipeOverlayLayout.spec(SwipeButtons.SMALL, map, 344f, 600f).buttons
+        assertEquals(listOf(SwipeAction.KEEP, SwipeAction.DELETE), buttons.map { it.second })
     }
 
     @Test fun keepStaysCentralWithFewerDirections() {

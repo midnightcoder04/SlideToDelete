@@ -3,6 +3,23 @@
 All notable changes to SlideToDelete. Android versions follow `versionName` in `app/build.gradle.kts`, iOS versions
 `MARKETING_VERSION` in `ios/Config/App.xcconfig`.
 
+## iOS, next version (not uploaded)
+
+- "Decide later" has a deck of its own on the Swipe tab with everything you put off, in any deck. It stays out of the deck
+  you put it off in, still shows in others, and leaves the pile once you decide. Earlier skips are on it too.
+- The swipes are chosen on a card with a label on every side, in the welcome screens and in Tools. Several sides can do the
+  same.
+- "Favourites instead of Decide later" in Tools, Swipe actions, turns every Decide later swipe into a favourite.
+
+## 2.3.0
+
+- "Decide later" has a deck of its own on the Swipe tab with everything you put off, in any deck. It stays out of the deck
+  you put it off in, still shows in others, and leaves the pile once you decide. Earlier skips are on it too. Hold the deck
+  to see them all in Browse.
+- The swipes are chosen on a card with a label on every side, as a page of the introduction and in Settings. Several sides
+  can do the same; choosing an action no longer swaps two sides.
+- "Favourites instead of Decide later" in Settings, Swipe actions, turns every Decide later swipe into a favourite.
+
 ## iOS 1.0.0 (not released yet)
 
 The first version for iPhone and iPad (iOS 27 and later), written in Swift.

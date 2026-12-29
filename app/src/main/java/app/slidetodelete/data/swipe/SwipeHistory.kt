@@ -40,6 +40,13 @@ interface DecisionStore {
     /** Queues a compression job; false when the item cannot be queued (already queued, shrunk, or not a photo/video). */
     suspend fun queueShrink(mediaId: Long, atMillis: Long): Boolean
 
+    /** Puts an item on the "Decide later" pile ([DeckId.Later]); nothing changes when it is on it already. */
+    suspend fun addToPile(mediaId: Long)
+    suspend fun removeFromPile(mediaId: Long)
+
+    /** Whether the history of any deck still says "later" for this item. */
+    suspend fun isSkippedAnywhere(mediaId: Long): Boolean
+
     /** Removes the job [queueShrink] added if it has not started; false when it already started or finished. */
     suspend fun dropShrink(mediaId: Long): Boolean
 }
@@ -79,8 +86,11 @@ object SwipeHistory {
                 keep(store, deckKey, mediaId, nowMillis)
                 decision
             }
-            // Skips are only remembered through the history row itself.
-            SwipeDecision.LATER -> decision
+            // The history row keeps it out of this deck, the pile makes it easy to find again.
+            SwipeDecision.LATER -> {
+                store.addToPile(mediaId)
+                decision
+            }
             SwipeDecision.FAVORITE -> {
                 keep(store, deckKey, mediaId, nowMillis)
                 store.queueFavorite(mediaId, deckKey, nowMillis)
@@ -118,7 +128,7 @@ object SwipeHistory {
             when (last.decision) {
                 SwipeDecision.DELETE -> store.unstage(last.mediaId)
                 SwipeDecision.KEEP -> store.unkeep(last.mediaId)
-                SwipeDecision.LATER -> Unit
+                SwipeDecision.LATER -> if (!store.isSkippedAnywhere(last.mediaId)) store.removeFromPile(last.mediaId)
                 SwipeDecision.FAVORITE -> {
                     store.unkeep(last.mediaId)
                     store.dropFavorite(last.mediaId)
@@ -132,6 +142,8 @@ object SwipeHistory {
                     effectKept = !store.dropShrink(last.mediaId)
                 }
             }
+            // A card of the pile goes back on the pile, whatever was decided about it there.
+            if (deckKey == DeckId.Later.key) store.addToPile(last.mediaId)
             if (store.isIndexed(last.mediaId)) return last.copy(effectKept = effectKept)
         }
     }

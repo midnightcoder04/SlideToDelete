@@ -66,29 +66,25 @@ struct SwipeActionsView: View {
     @Environment(Preferences.self) private var preferences
 
     var body: some View {
+        @Bindable var preferences = preferences
         Form {
             Section {
-                ForEach(SwipeDirection.allCases, id: \.self) { direction in
-                    Picker(selection: binding(direction)) {
-                        Text("Nothing").tag(SwipeAction?.none)
-                        ForEach(SwipeAction.allCases, id: \.self) { action in
-                            Label { Text(action.title) } icon: { Image(systemName: action.symbol) }.tag(Optional(action))
-                        }
-                    } label: {
-                        Label { Text(direction.title) } icon: { Image(systemName: direction.symbol) }
-                    }
-                }
+                SwipePad(actions: $preferences.actions).padding(.vertical, 6)
             } footer: {
-                Text("Choosing an action that another direction already has swaps the two. Shrink makes a smaller copy after you close the deck; of a Live Photo it keeps the still picture.")
+                Text("Tap a side to choose what that swipe does. Several sides can do the same. Decide later puts items in a deck of their own on the Swipe tab. Shrink makes a smaller copy after you close the deck; of a Live Photo it keeps the still picture.")
+            }
+            if let instead = preferences.actions.favoriteInsteadOfLater {
+                Section {
+                    Toggle("Favourites instead of Decide later", isOn: Binding { instead } set: { preferences.actions = preferences.actions.withFavoriteInsteadOfLater($0) })
+                        .accessibilityIdentifier("favoriteInstead")
+                } footer: {
+                    Text("Your Decide later swipes add the item to Favourites. It is kept.")
+                }
             }
             Button("Reset to defaults") { preferences.actions = .standard }
                 .disabled(preferences.actions == .standard)
         }
         .navigationTitle("Swipe actions")
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func binding(_ direction: SwipeDirection) -> Binding<SwipeAction?> {
-        Binding { preferences.actions.action(for: direction) } set: { preferences.actions = preferences.actions.assigning($0, to: direction) }
     }
 }

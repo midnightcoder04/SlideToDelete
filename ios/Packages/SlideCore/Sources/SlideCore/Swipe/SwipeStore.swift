@@ -50,8 +50,17 @@ public struct SwipeStore: Sendable {
 
     // MARK: Decks
 
+    /// The open session of a deck, or a new one. The "Decide later" pile is offered as a whole each time: what was
+    /// skipped again in it comes back, what was decided leaves it.
     public func session(for deck: DeckID, now: Date = .now, calendar: Calendar = .decks) async throws -> SwipeSession {
         try await database.writer.write { db in
+            if deck == .later {
+                try db.execute(sql: "DELETE FROM swipe_action WHERE deck_key = ? AND decision = 'LATER'", arguments: [deck.key])
+                try db.execute(sql: """
+                    DELETE FROM id_set_member WHERE set_key = ?
+                    AND (media_id IN (SELECT media_id FROM keep_decision) OR media_id IN (SELECT media_id FROM staged_deletion))
+                    """, arguments: [DeckID.laterSetKey])
+            }
             if let row = try Row.fetchOne(db, sql: "SELECT random_seed, started_at_millis FROM swipe_session WHERE deck_key = ?", arguments: [deck.key]) {
                 let started = Date(timeIntervalSince1970: Double(row["started_at_millis"] as Int64) / 1000)
                 if deck != .onThisDay || calendar.isDate(started, inSameDayAs: now) { return SwipeSession(seed: row["random_seed"]) }
@@ -155,7 +164,8 @@ public struct SwipeStore: Sendable {
                 try db.execute(sql: "INSERT OR REPLACE INTO keep_decision VALUES (?, ?, ?)", arguments: [id, now, deck.key])
             }
             switch decision {
-            case .later: break
+            // The history keeps it out of this deck, the pile makes it easy to find again.
+            case .later: try Self.addToPile(id, db)
             case .keep: try keep()
             case .delete:
                 try db.execute(sql: "DELETE FROM keep_decision WHERE media_id = ?", arguments: [id])
@@ -199,12 +209,18 @@ public struct SwipeStore: Sendable {
                 var effectKept = false
                 try db.execute(sql: "DELETE FROM swipe_action WHERE id = ?", arguments: [row["id"] as Int64])
                 switch decision {
-                case .later: break
+                case .later:
+                    try db.execute(sql: """
+                        DELETE FROM id_set_member WHERE set_key = ? AND media_id = ?
+                        AND NOT EXISTS (SELECT 1 FROM swipe_action WHERE media_id = ? AND decision = 'LATER')
+                        """, arguments: [DeckID.laterSetKey, id, id])
                 // Both tables: a deleted item may have been switched to "keep" in Review since.
                 default:
                     try db.execute(sql: "DELETE FROM staged_deletion WHERE media_id = ?", arguments: [id])
                     try db.execute(sql: "DELETE FROM keep_decision WHERE media_id = ?", arguments: [id])
                 }
+                // A card of the pile goes back on the pile, whatever was decided about it there.
+                if deck == .later { try Self.addToPile(id, db) }
                 if decision == .favorite, changed {
                     try db.execute(sql: "UPDATE media_item SET is_favorite = 0 WHERE id = ?", arguments: [id])
                 }
@@ -224,6 +240,10 @@ public struct SwipeStore: Sendable {
             }
             return nil
         }
+    }
+
+    private static func addToPile(_ id: Int64, _ db: Database) throws {
+        try db.execute(sql: "INSERT OR IGNORE INTO id_set_member (set_key, media_id) VALUES (?, ?)", arguments: [DeckID.laterSetKey, id])
     }
 
     // MARK: Delete list

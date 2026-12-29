@@ -1,14 +1,16 @@
 import SlideCore
 import SwiftUI
 
-/// First start: what the app does, what happens to deleted items, then photo access.
+/// First start: what the app does, what each swipe does, what happens to deleted items, then photo access.
 struct WelcomeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
     @State private var page: Int? = 0
 
     private var denied: Bool { model.access == .denied || model.access == .restricted }
-    private var isLast: Bool { denied || page == 2 }
+    private var isLast: Bool { denied || page == Self.pages - 1 }
+    private static let pages = 4
+    private static let choicePage = 1
 
     var body: some View {
         VStack(spacing: 0) {
@@ -17,9 +19,21 @@ struct WelcomeView: View {
             } else {
                 ScrollView(.horizontal) {
                     HStack(spacing: 0) {
-                        Page(title: "Free up space, one swipe at a time", text: "Every photo and video gets a card. Swipe left to delete, right to keep, up to decide later.") { DemoPile() }.id(0)
-                        Page(title: "Nothing goes without your say", text: "Deleting only makes a list. You check it, confirm, and items stay in Recently Deleted for up to 30 days.") { Emblem(symbol: "arrow.uturn.backward.circle.fill", color: SwipeAction.keep.color) }.id(1)
-                        Page(title: "Your photos stay yours", text: "Everything happens on this device. No account, no ads, no tracking. Next, iOS asks for access to your photos: choose Full Access to sort all of them.") { Emblem(symbol: "lock.shield.fill", color: .brandFill) }.id(2)
+                        Page(title: "Free up space, one swipe at a time", text: "Every photo and video gets a card. Swipe left to delete, right to keep, up to decide later.") { DemoPile().accessibilityHidden(true) }.id(0)
+                        Page(title: "Make the swipes yours", text: "Tap a side to choose what that swipe does, or keep the usual ones. You can change them later in Tools.") {
+                            VStack(spacing: 4) {
+                                SwipePad(actions: Bindable(model.preferences).actions).frame(maxWidth: 400)
+                                // Keeps its place, so nothing moves after the first choice.
+                                Button("Back to the usual ones") { model.preferences.actions = .standard }
+                                    .font(.subheadline).frame(minHeight: 44)
+                                    .opacity(model.preferences.actions == .standard ? 0 : 1)
+                                    .disabled(model.preferences.actions == .standard)
+                                    .accessibilityHidden(model.preferences.actions == .standard)
+                            }
+                        }
+                        .id(Self.choicePage)
+                        Page(title: "Nothing goes without your say", text: "Deleting only makes a list. You check it, confirm, and items stay in Recently Deleted for up to 30 days.") { Emblem(symbol: "arrow.uturn.backward.circle.fill", color: SwipeAction.keep.color) }.id(2)
+                        Page(title: "Your photos stay yours", text: "Everything happens on this device. No account, no ads, no tracking. Next, iOS asks for access to your photos: choose Full Access to sort all of them.") { Emblem(symbol: "lock.shield.fill", color: .brandFill) }.id(3)
                     }
                     .scrollTargetLayout()
                 }
@@ -27,7 +41,7 @@ struct WelcomeView: View {
                 .scrollPosition(id: $page)
                 .scrollIndicators(.hidden)
                 HStack(spacing: 8) {
-                    ForEach(0..<3, id: \.self) { i in
+                    ForEach(0..<Self.pages, id: \.self) { i in
                         Capsule().fill(i == page ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary)).frame(width: i == page ? 22 : 8, height: 8)
                     }
                 }
@@ -36,7 +50,7 @@ struct WelcomeView: View {
                 .accessibilityHidden(true)
             }
             Button(action: next) {
-                Text(denied ? "Open Settings" : isLast ? "Continue" : "Next").fontWeight(.semibold).frame(maxWidth: .infinity)
+                Text(denied ? "Open Settings" : isLast ? "Continue" : page == Self.choicePage ? "Use these swipes" : "Next").fontWeight(.semibold).frame(maxWidth: .infinity)
             }
             .buttonStyle(.glassProminent)
             .tint(.brandFill)
@@ -81,7 +95,7 @@ private struct Page<Art: View>: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                art.frame(height: 270).accessibilityHidden(true)
+                art.frame(minHeight: 270)
                 Text(title).font(.largeTitle.bold()).fixedSize(horizontal: false, vertical: true)
                 Text(text).font(.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
@@ -106,6 +120,7 @@ private struct Emblem: View {
             .foregroundStyle(color.gradient)
             .frame(width: 190, height: 190)
             .background(color.opacity(0.13), in: .circle)
+            .accessibilityHidden(true)
     }
 }
 

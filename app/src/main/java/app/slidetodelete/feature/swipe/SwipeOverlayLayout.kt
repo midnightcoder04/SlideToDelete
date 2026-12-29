@@ -7,7 +7,7 @@ import app.slidetodelete.data.swipe.SwipeDirection
 
 /** Where the buttons over the swipe card go. */
 enum class ControlsPlacement {
-    /** Undo plus one button per direction in a row along the bottom of the card. */
+    /** Undo plus one button per action in a row along the bottom of the card. */
     BOTTOM_ROW,
 
     /**
@@ -56,7 +56,7 @@ object SwipeOverlayLayout {
     fun spec(buttons: SwipeButtons, actions: SwipeActionMap, widthDp: Float, heightDp: Float): SwipeOverlaySpec {
         val albumChip = actions.directionOf(SwipeAction.MOVE_TO_ALBUM) != null
         if (buttons == SwipeButtons.HIDDEN) return SwipeOverlaySpec(ControlsPlacement.UNDO_ONLY, emptyList(), albumChip)
-        val ordered = order(actions.assigned)
+        val ordered = order(actions.distinct)
         // Places in the row: both sides of Keep are as wide as the fuller one.
         val side = beforeKeep((ordered.size - 1).coerceAtLeast(0))
         val free = widthDp - ROW_PADDING_DP - 2 * side * TOUCH_TARGET_DP

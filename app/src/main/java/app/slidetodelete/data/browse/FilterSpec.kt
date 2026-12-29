@@ -226,6 +226,8 @@ fun DeckId.browseQuery(): BrowseQuery? = when (this) {
     is DeckId.Folder -> BrowseQuery(filter = FilterSpec(bucketIds = setOf(bucketId)))
     is DeckId.Month -> BrowseQuery(filter = FilterSpec(date = DateRule(year = year, month = month)), sort = DeckOrder.OLDEST)
     is DeckId.Category -> BrowseQuery(filter = FilterSpec(category = categoryKey))
+    // Browse has no audio, so audio on the pile only shows as cards.
+    DeckId.Later -> BrowseQuery(filter = FilterSpec(smartSet = DeckId.Later.SET_KEY, hideKept = true, hideStaged = true))
     DeckId.Random, DeckId.Round, DeckId.OnThisDay, DeckId.Audio, is DeckId.Custom -> null
 }
 

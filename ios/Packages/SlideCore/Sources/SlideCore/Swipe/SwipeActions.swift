@@ -36,9 +36,7 @@ public enum SwipeAction: String, CaseIterable, Codable, Sendable {
     public var advances: Bool { decision != nil }
 }
 
-/// Which action each direction does. An action sits on at most one direction; a direction may do nothing.
-///
-/// Assigning an action that is already on another direction swaps the two, so nothing is ever silently lost.
+/// Which action each direction does. Several directions may do the same; a direction may do nothing.
 public struct SwipeActionMap: Equatable, Sendable {
     private var byDirection: [SwipeDirection: SwipeAction]
 
@@ -46,42 +44,51 @@ public struct SwipeActionMap: Equatable, Sendable {
 
     public func action(for direction: SwipeDirection) -> SwipeAction? { byDirection[direction] }
 
-    public func direction(of action: SwipeAction) -> SwipeDirection? { byDirection.first { $0.value == action }?.key }
+    /// The first direction, in the order of `SwipeDirection`, that does `action`.
+    public func direction(of action: SwipeAction) -> SwipeDirection? { assigned.first { $0.action == action }?.direction }
 
-    /// The direction a recorded decision would be swiped now, or nil when no direction does it any more.
+    /// The first direction a recorded decision would be swiped now, or nil when no direction does it any more.
     public func direction(of decision: SwipeDecision) -> SwipeDirection? {
-        byDirection.first { $0.value.decision == decision }?.key
+        assigned.first { $0.action.decision == decision }?.direction
     }
 
     public var assigned: [(direction: SwipeDirection, action: SwipeAction)] {
         SwipeDirection.allCases.compactMap { d in byDirection[d].map { (d, $0) } }
     }
 
-    /// The buttons under the card. Undo (nil) comes first and Keep sits in the middle of the row.
+    /// `assigned` with every action once, on its first direction: for buttons and accessibility actions.
+    public var distinct: [(direction: SwipeDirection, action: SwipeAction)] {
+        assigned.filter { direction(of: $0.action) == $0.direction }
+    }
+
+    /// Whether Favourites take the place of "Decide later" (the switch in the settings). Nil when the question makes
+    /// no sense: no direction does either, or both have directions of their own.
+    public var favoriteInsteadOfLater: Bool? {
+        let favorite = direction(of: .favorite as SwipeAction) != nil
+        return favorite == (direction(of: .later as SwipeAction) != nil) ? nil : favorite
+    }
+
+    /// Every direction with "Decide later" adds to Favourites from now on, or the other way round.
+    public func withFavoriteInsteadOfLater(_ on: Bool) -> SwipeActionMap {
+        let (from, to): (SwipeAction, SwipeAction) = on ? (.later, .favorite) : (.favorite, .later)
+        return SwipeActionMap(byDirection: byDirection.mapValues { $0 == from ? to : $0 })
+    }
+
+    /// The buttons under the card, one per action. Undo (nil) comes first and Keep sits in the middle of the row.
     public var buttons: [SwipeDirection?] {
         let keep = direction(of: .keep as SwipeAction)
-        var row: [SwipeDirection?] = [nil] + SwipeDirection.allCases.filter { byDirection[$0] != nil && $0 != keep }
+        var row: [SwipeDirection?] = [nil] + distinct.map(\.direction).filter { $0 != keep }
         if let keep { row.insert(keep, at: (row.count + 1) / 2) }
         return row
     }
 
     public var activeDirections: Set<SwipeDirection> { Set(byDirection.keys) }
 
+    /// `direction` does `action` from now on (nil: nothing). The other directions stay as they are.
     public func assigning(_ action: SwipeAction?, to direction: SwipeDirection) -> SwipeActionMap {
         var updated = byDirection
-        let previous = updated[direction]
-        guard let action else {
-            updated[direction] = nil
-            return SwipeActionMap(byDirection: updated)
-        }
-        if let other = self.direction(of: action), other != direction { updated[other] = previous }
         updated[direction] = action
         return SwipeActionMap(byDirection: updated)
-    }
-
-    /// The direction `action` would be taken from (for the "swaps with" note), or nil.
-    public func swapPartner(assigning action: SwipeAction, to direction: SwipeDirection) -> SwipeDirection? {
-        self.direction(of: action).flatMap { $0 == direction ? nil : $0 }
     }
 
     /// "left=delete,up=later,down=share,right=keep"; empty directions are written as "none".
@@ -89,7 +96,7 @@ public struct SwipeActionMap: Equatable, Sendable {
         SwipeDirection.allCases.map { "\($0.rawValue)=\(byDirection[$0]?.rawValue ?? "none")" }.joined(separator: ",")
     }
 
-    /// Nil or blank gives the defaults. Unknown parts are ignored; a repeated action stays on the first direction.
+    /// Nil or blank gives the defaults. Unknown parts are ignored; of a direction named twice the first one counts.
     public init(decoding text: String?) {
         guard let text, !text.allSatisfy(\.isWhitespace) else {
             self = .standard
@@ -100,7 +107,7 @@ public struct SwipeActionMap: Equatable, Sendable {
             let pair = part.split(separator: "=", maxSplits: 1).map { $0.filter { !$0.isWhitespace } }
             guard pair.count == 2, let direction = SwipeDirection(rawValue: pair[0]),
                   let action = SwipeAction(rawValue: pair[1]) else { continue }
-            if map[direction] == nil, !map.values.contains(action) { map[direction] = action }
+            if map[direction] == nil { map[direction] = action }
         }
         byDirection = map
     }

@@ -67,6 +67,14 @@ enum class DeckArt(val tone: AccentTone, draw: ArtBuilder.() -> Unit) {
             circle(WHITE, 24, 34.5, 2.2)
         }
     }),
+    LATER(AccentTone.INDIGO, {
+        turn(-10, 20, 26) { rect(DEEP, 7, 8, 24, 32, 4) }
+        rect(MAIN, 11, 7, 25, 32, 4)
+        rect(PALE, 14, 10, 19, 17, 2.5)
+        circle(WHITE, 33, 33, 10.5)
+        circle(GOLD, 33, 33, 8.5)
+        line(DEEP, "M33,28v5.5l3.6,2.2", 2.6)
+    }),
     SAVED(AccentTone.TEAL, {
         rect(MAIN, 6, 9, 34, 32, 5)
         line(WHITE, "M13,19h10M13,26h20M13,33h13", 2.8)

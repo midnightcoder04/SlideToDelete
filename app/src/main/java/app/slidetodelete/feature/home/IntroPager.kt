@@ -59,8 +59,10 @@ import androidx.compose.ui.unit.dp
 import app.slidetodelete.R
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.slidetodelete.data.swipe.SwipeAction
 import app.slidetodelete.data.swipe.SwipeActionMap
 import app.slidetodelete.feature.settings.SwipeActionsViewModel
+import app.slidetodelete.feature.settings.SwipePad
 import app.slidetodelete.data.swipe.SwipeDirection
 import app.slidetodelete.feature.swipe.SwipeHintRows
 import app.slidetodelete.feature.swipe.color
@@ -70,19 +72,24 @@ import app.slidetodelete.ui.theme.Spacing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private data class IntroPage(@param:StringRes val title: Int, @param:StringRes val body: Int, @param:DrawableRes val icon: Int?)
+/** [icon] is null for the two pages that draw something of their own. */
+private data class IntroPage(@param:StringRes val title: Int, @param:StringRes val body: Int, @param:DrawableRes val icon: Int? = null)
+
+/** Where the user can set the directions. */
+private val CHOICE_PAGE = IntroPage(R.string.intro_choose_title, R.string.intro_choose_body)
 
 private val PAGES = listOf(
-    IntroPage(R.string.intro_swipe_title, R.string.intro_swipe_body, icon = null),
+    IntroPage(R.string.intro_swipe_title, R.string.intro_swipe_body),
+    CHOICE_PAGE,
     IntroPage(R.string.intro_staging_title, R.string.intro_staging_body, R.drawable.ic_check_circle),
     IntroPage(R.string.intro_trash_title, R.string.intro_trash_body, R.drawable.ic_delete),
     IntroPage(R.string.intro_private_title, R.string.intro_private_body, R.drawable.ic_info),
 )
 
 /**
- * The first-run introduction: gestures (with an animated demo card), staging, the trash safety net and on-device
- * processing. Skippable at any page; [onDone] runs on skip and on the last page. The gesture page shows [actions], the
- * directions as configured in Settings.
+ * The first-run introduction: gestures (with an animated demo card), choosing what each direction does, staging, the trash safety net and on-device
+ * processing. Skippable at any page; [onDone] runs on skip and on the last page. [actions] are the directions as stored;
+ * the second page changes them with [onAssign] and [onReset].
  */
 @Composable
 fun IntroPager(
@@ -90,6 +97,8 @@ fun IntroPager(
     modifier: Modifier = Modifier,
     doneLabel: Int = R.string.intro_continue,
     actions: SwipeActionMap = SwipeActionMap.DEFAULT,
+    onAssign: (SwipeDirection, SwipeAction?) -> Unit = { _, _ -> },
+    onReset: () -> Unit = {},
     startAtEnd: Boolean = false,
 ) {
     val pager = rememberPagerState(initialPage = if (startAtEnd) PAGES.lastIndex else 0) { PAGES.size }
@@ -113,7 +122,9 @@ fun IntroPager(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                if (page.icon == null) {
+                if (page === CHOICE_PAGE) {
+                    SwipePad(actions, onAssign, Modifier.widthIn(max = 420.dp))
+                } else if (page.icon == null) {
                     SwipeDemoCard(actions, animate = pager.currentPage == index)
                     Spacer(Modifier.height(16.dp))
                     SwipeHintRows(actions)
@@ -143,6 +154,10 @@ fun IntroPager(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
+                if (page === CHOICE_PAGE) {
+                    // Keeps its place, so nothing moves after the first choice.
+                    TextButton(onClick = onReset, enabled = !actions.isDefault) { Text(stringResource(R.string.intro_choose_reset)) }
+                }
             }
         }
         val position = stringResource(R.string.intro_page_position, pager.currentPage + 1, PAGES.size)
@@ -163,7 +178,15 @@ fun IntroPager(
                 }
             }
             Button(onClick = { if (last) onDone() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }) {
-                Text(stringResource(if (last) doneLabel else R.string.intro_next))
+                Text(
+                    stringResource(
+                        when {
+                            last -> doneLabel
+                            PAGES[pager.currentPage] === CHOICE_PAGE -> R.string.intro_choose_done
+                            else -> R.string.intro_next
+                        },
+                    ),
+                )
             }
         }
     }
@@ -173,7 +196,7 @@ fun IntroPager(
 @Composable
 fun IntroRoute(onDone: () -> Unit, doneLabel: Int = R.string.intro_continue, startAtEnd: Boolean = false, viewModel: SwipeActionsViewModel = hiltViewModel()) {
     val actions by viewModel.actions.collectAsStateWithLifecycle()
-    IntroPager(onDone = onDone, doneLabel = doneLabel, actions = actions, startAtEnd = startAtEnd)
+    IntroPager(onDone = onDone, doneLabel = doneLabel, actions = actions, onAssign = viewModel::assign, onReset = viewModel::resetDirections, startAtEnd = startAtEnd)
 }
 
 /** A small card that demonstrates the configured gestures in a loop, one direction after the other. */

@@ -40,7 +40,6 @@ import app.slidetodelete.data.swipe.SwipeButtons
 import app.slidetodelete.data.swipe.SwipeDirection
 import app.slidetodelete.data.swipe.SwipeRepository
 import app.slidetodelete.feature.swipe.AlbumPickerDialog
-import app.slidetodelete.feature.swipe.label
 import app.slidetodelete.ui.components.NavigationRow
 import app.slidetodelete.ui.components.SwitchRow
 import app.slidetodelete.ui.theme.Spacing
@@ -96,6 +95,16 @@ class SwipeActionsViewModel @Inject constructor(
         viewModelScope.launch { preferences.updateSwipeActions { it.assign(direction, action) } }
     }
 
+    /** "Favourites instead of Decide later". */
+    fun setFavoriteInsteadOfLater(on: Boolean) {
+        viewModelScope.launch { preferences.updateSwipeActions { it.withFavoriteInsteadOfLater(on) } }
+    }
+
+    /** The usual directions; the buttons stay as they are. */
+    fun resetDirections() {
+        viewModelScope.launch { preferences.updateSwipeActions { SwipeActionMap.DEFAULT } }
+    }
+
     fun resetToDefaults() {
         viewModelScope.launch { preferences.resetSwipeActions() }
     }
@@ -105,32 +114,10 @@ class SwipeActionsViewModel @Inject constructor(
     }
 }
 
-@get:androidx.annotation.StringRes
-private val SwipeDirection.settingsTitle: Int
-    get() = when (this) {
-        SwipeDirection.LEFT -> R.string.settings_swipe_left
-        SwipeDirection.RIGHT -> R.string.settings_swipe_right
-        SwipeDirection.UP -> R.string.settings_swipe_up
-        SwipeDirection.DOWN -> R.string.settings_swipe_down
-    }
-
-@get:androidx.annotation.StringRes
-private val SwipeAction?.description: Int
-    get() = when (this) {
-        SwipeAction.DELETE -> R.string.settings_swipe_desc_delete
-        SwipeAction.KEEP -> R.string.settings_swipe_desc_keep
-        SwipeAction.LATER -> R.string.settings_swipe_desc_later
-        SwipeAction.SHARE -> R.string.settings_swipe_desc_share
-        SwipeAction.FAVORITE -> R.string.settings_swipe_desc_favorite
-        SwipeAction.MOVE_TO_ALBUM -> R.string.settings_swipe_desc_album
-        SwipeAction.SHRINK -> R.string.settings_swipe_desc_shrink
-        null -> R.string.settings_swipe_desc_none
-    }
-
 /**
- * "Swipe actions": one row per direction (opening a single-choice list of actions), the album for "Move to an album"
- * when that action is in use, "Buttons on the card" (small or hidden), "Swipe sounds", and "Reset to defaults" (directions and buttons). Each action sits on one direction only; picking an action that
- * is on another direction swaps the two, which the list says next to that action before it is picked.
+ * "Swipe actions": the directions on a [SwipePad], favourites instead of "Decide later", the album for "Move to an album"
+ * when that action is in use, "Buttons on the card" (small or hidden), "Swipe sounds", and "Reset to defaults"
+ * (directions and buttons).
  */
 @Composable
 fun SwipeActionsSection(modifier: Modifier = Modifier, viewModel: SwipeActionsViewModel = hiltViewModel()) {
@@ -139,7 +126,6 @@ fun SwipeActionsSection(modifier: Modifier = Modifier, viewModel: SwipeActionsVi
     val choices by viewModel.albumChoices.collectAsStateWithLifecycle()
     val buttons by viewModel.buttons.collectAsStateWithLifecycle()
     val sounds by viewModel.sounds.collectAsStateWithLifecycle()
-    var editing by rememberSaveable { mutableStateOf<SwipeDirection?>(null) }
     var pickingAlbum by rememberSaveable { mutableStateOf(false) }
     var pickingButtons by rememberSaveable { mutableStateOf(false) }
 
@@ -148,11 +134,13 @@ fun SwipeActionsSection(modifier: Modifier = Modifier, viewModel: SwipeActionsVi
         modifier,
         supporting = stringResource(R.string.settings_swipe_actions_body),
     ) {
-        SwipeDirection.entries.forEach { direction ->
-            NavigationRow(
-                title = stringResource(direction.settingsTitle),
-                body = stringResource(actions.actionFor(direction)?.label ?: R.string.swipe_action_none),
-                onClick = { editing = direction },
+        SwipePad(actions, viewModel::assign, Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s))
+        actions.favoriteInsteadOfLater?.let { on ->
+            SwitchRow(
+                title = stringResource(R.string.settings_swipe_favorite_instead),
+                checked = on,
+                onCheckedChange = viewModel::setFavoriteInsteadOfLater,
+                body = stringResource(R.string.settings_swipe_favorite_instead_body),
             )
         }
         if (actions.directionOf(SwipeAction.MOVE_TO_ALBUM) != null) {
@@ -182,17 +170,6 @@ fun SwipeActionsSection(modifier: Modifier = Modifier, viewModel: SwipeActionsVi
         )
     }
 
-    editing?.let { direction ->
-        ActionChoiceDialog(
-            direction = direction,
-            actions = actions,
-            onPick = { action ->
-                editing = null
-                viewModel.assign(direction, action)
-            },
-            onDismiss = { editing = null },
-        )
-    }
     if (pickingAlbum) {
         AlbumPickerDialog(
             choices = choices,
@@ -214,7 +191,6 @@ fun SwipeActionsSection(modifier: Modifier = Modifier, viewModel: SwipeActionsVi
                         ChoiceRow(
                             title = stringResource(choice.title),
                             body = stringResource(choice.description),
-                            note = null,
                             selected = choice == buttons,
                             onClick = {
                                 pickingButtons = false
@@ -262,52 +238,9 @@ private val SwipeButtons.description: Int
         SwipeButtons.HIDDEN -> R.string.settings_swipe_buttons_hidden_desc
     }
 
-@Composable
-private fun ActionChoiceDialog(
-    direction: SwipeDirection,
-    actions: SwipeActionMap,
-    onPick: (SwipeAction?) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val current = actions.actionFor(direction)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(direction.settingsTitle)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
-                Text(
-                    stringResource(R.string.settings_swipe_one_each),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = Spacing.s),
-                )
-                (listOf<SwipeAction?>(null) + SwipeAction.entries).forEach { action ->
-                    val partner = action?.let { actions.swapPartner(direction, it) }
-                    val swapNote = partner?.let {
-                        stringResource(
-                            R.string.settings_swipe_swaps,
-                            stringResource(it.label),
-                            stringResource(current?.label ?: R.string.swipe_action_none),
-                        )
-                    }
-                    ChoiceRow(
-                        title = stringResource(action?.label ?: R.string.swipe_action_none),
-                        body = stringResource(action.description),
-                        note = swapNote,
-                        selected = action == current,
-                        onClick = { onPick(action) },
-                    )
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    )
-}
-
 /** A radio row; the whole row is the touch target, and the text wraps freely at large font sizes. */
 @Composable
-private fun ChoiceRow(title: String, body: String, note: String?, selected: Boolean, onClick: () -> Unit) {
+internal fun ChoiceRow(title: String, body: String, selected: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -321,9 +254,6 @@ private fun ChoiceRow(title: String, body: String, note: String?, selected: Bool
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (note != null) {
-                Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-            }
         }
     }
 }

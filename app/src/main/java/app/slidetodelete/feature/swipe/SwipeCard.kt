@@ -300,7 +300,7 @@ fun SwipeCardStack(
     // for this card are left out.
     val accessibilityActions: List<Pair<String, () -> Boolean>> = buildList {
         if (top != null) {
-            actions.assigned.forEach { (direction, action) ->
+            actions.distinct.forEach { (direction, action) ->
                 if (blockOf(action, top, album) == null) {
                     add(actionName(action, album) to { scope.launch { act(direction) }; true })
                 }

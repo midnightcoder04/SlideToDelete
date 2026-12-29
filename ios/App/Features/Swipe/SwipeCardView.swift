@@ -50,7 +50,7 @@ struct SwipeCardView: View {
             .accessibilityAddTraits(.isImage)
             .accessibilityIdentifier(isTop ? "topCard" : "")
             .accessibilityActions {
-                ForEach(model.actions.assigned, id: \.direction) { entry in
+                ForEach(model.actions.distinct, id: \.direction) { entry in
                     Button { model.swipe(entry.direction, in: size) } label: { Text(entry.action.title) }
                 }
                 if card.item.isScreenshot { Button("Copy text") { model.readingText = card.item } }

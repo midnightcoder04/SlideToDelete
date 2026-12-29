@@ -22,12 +22,6 @@ class SwipeActionMapTest {
 
     private val defaults = SwipeActionMap.DEFAULT
 
-    /** Every action at most once, whatever happened. */
-    private fun assertUnique(map: SwipeActionMap) {
-        val actions = map.assigned.map { it.second }
-        assertEquals("duplicate in $map", actions.size, actions.toSet().size)
-    }
-
     @Test fun defaultsAreLeftDeleteRightKeepUpLaterDownShare() {
         assertEquals(DELETE, defaults.actionFor(LEFT))
         assertEquals(KEEP, defaults.actionFor(RIGHT))
@@ -47,23 +41,28 @@ class SwipeActionMapTest {
         assertEquals(FAVORITE, map.actionFor(DOWN))
         assertNull(map.directionOf(SHARE))
         assertFalse(map.isDefault)
-        assertUnique(map)
     }
 
-    @Test fun assigningAnActionThatIsOnAnotherDirectionSwapsThem() {
+    @Test fun severalDirectionsCanDoTheSame() {
         val map = defaults.assign(DOWN, DELETE)
-        assertEquals(DELETE, map.actionFor(DOWN))
-        assertEquals(SHARE, map.actionFor(LEFT))
-        assertEquals(LEFT, defaults.swapPartner(DOWN, DELETE))
-        assertNull(defaults.swapPartner(LEFT, DELETE))
-        assertUnique(map)
+        assertEquals(listOf(LEFT to DELETE, UP to LATER, DOWN to DELETE, RIGHT to KEEP), map.assigned)
+        assertEquals(map, SwipeActionMap.decode(map.encode()))
+        // Buttons and undo use the first one.
+        assertEquals(listOf(LEFT to DELETE, UP to LATER, RIGHT to KEEP), map.distinct)
+        assertEquals(LEFT, map.directionOf(DELETE))
+        assertEquals(LEFT, map.directionOf(SwipeDecision.DELETE))
+        assertEquals(DOWN, map.assign(LEFT, null).directionOf(DELETE))
     }
 
-    @Test fun swappingWithAnEmptyDirectionLeavesTheOtherOneEmpty() {
-        val map = defaults.assign(DOWN, null).assign(DOWN, KEEP)
-        assertEquals(KEEP, map.actionFor(DOWN))
-        assertNull(map.actionFor(RIGHT))
-        assertUnique(map)
+    @Test fun favouritesCanTakeThePlaceOfLater() {
+        assertEquals(false, defaults.favoriteInsteadOfLater)
+        val on = defaults.assign(DOWN, LATER).withFavoriteInsteadOfLater(true)
+        assertEquals(listOf(LEFT to DELETE, UP to FAVORITE, DOWN to FAVORITE, RIGHT to KEEP), on.assigned)
+        assertEquals(true, on.favoriteInsteadOfLater)
+        assertEquals(defaults.assign(DOWN, LATER), on.withFavoriteInsteadOfLater(false))
+        // Both in use, or neither: nothing to switch.
+        assertNull(defaults.assign(DOWN, FAVORITE).favoriteInsteadOfLater)
+        assertNull(defaults.assign(UP, null).favoriteInsteadOfLater)
     }
 
     @Test fun reassigningTheSameActionChangesNothing() {
@@ -77,15 +76,14 @@ class SwipeActionMapTest {
         assertEquals(map, SwipeActionMap.decode(map.encode()))
     }
 
-    @Test fun anyAssignmentSequenceKeepsActionsUnique() {
+    @Test fun anyAssignmentSequenceSurvivesStoring() {
         var map = defaults
         val random = kotlin.random.Random(7)
         repeat(500) {
             val direction = SwipeDirection.entries.random(random)
             val action = (SwipeAction.entries + listOf<SwipeAction?>(null)).random(random)
             map = map.assign(direction, action)
-            assertUnique(map)
-            assertEquals(map, SwipeActionMap.decode(map.encode()))
+                assertEquals(map, SwipeActionMap.decode(map.encode()))
             if (action != null) assertEquals(action, map.actionFor(direction))
         }
     }
@@ -102,13 +100,12 @@ class SwipeActionMapTest {
         assertEquals("left=none,up=later,down=share,right=keep", defaults.assign(LEFT, null).encode())
     }
 
-    @Test fun damagedValuesAreRepairedWithoutDuplicates() {
-        val map = SwipeActionMap.decode("left=delete,right=delete,up=bogus,sideways=keep,down=shrink,garbage")
+    @Test fun damagedValuesAreRepaired() {
+        val map = SwipeActionMap.decode("left=delete,right=delete,up=bogus,sideways=keep,down=shrink,left=keep,garbage")
         assertEquals(DELETE, map.actionFor(LEFT))
-        assertNull(map.actionFor(RIGHT))
+        assertEquals(DELETE, map.actionFor(RIGHT))
         assertNull(map.actionFor(UP))
         assertEquals(SHRINK, map.actionFor(DOWN))
-        assertUnique(map)
     }
 
     @Test fun onlyShareDoesNotAdvance() {
