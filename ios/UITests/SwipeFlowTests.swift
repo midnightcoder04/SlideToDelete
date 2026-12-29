@@ -189,6 +189,54 @@ final class SwipeFlowTests: XCTestCase {
         XCTAssertFalse(app.alerts.firstMatch.exists)
     }
 
+    @MainActor func testDecideLaterHasADeckOfItsOwn() {
+        openDeck("all")
+        let start = left
+        card.swipeUp(velocity: .fast)
+        waitFor(start - 1)
+        card.swipeUp(velocity: .fast)
+        waitFor(start - 2)
+        app.buttons["Back"].firstMatch.tap()
+        let pile = app.buttons["deck-later"]
+        XCTAssertTrue(pile.waitForExistence(timeout: 5))
+        sleep(1)
+        shot("later-decks")
+        pile.tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertEqual(left, 2)
+        card.swipeRight(velocity: .fast)
+        waitFor(1)
+        card.swipeUp(velocity: .fast)
+        XCTAssertTrue(app.buttons["Back to decks"].waitForExistence(timeout: 5))
+        shot("later-finished")
+        app.buttons["Back to decks"].tap()
+        // Opened again, it offers what was put off a second time.
+        XCTAssertTrue(pile.waitForExistence(timeout: 5))
+        pile.tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertEqual(left, 1)
+    }
+
+    @MainActor func testSwipePadInTools() {
+        app.launch()
+        app.buttons["Tools"].firstMatch.tap()
+        app.buttons["Swipe actions"].firstMatch.tap()
+        let up = app.descendants(matching: .any)["pad-up"].firstMatch
+        XCTAssertTrue(up.waitForExistence(timeout: 5))
+        shot("pad")
+        let instead = app.switches["favoriteInstead"].firstMatch
+        instead.switches.firstMatch.tap()
+        XCTAssertEqual(up.value as? String, "Add to Favourites")
+        shot("pad-favourite")
+        app.descendants(matching: .any)["pad-down"].firstMatch.tap()
+        app.buttons["Delete"].firstMatch.tap()
+        sleep(1)
+        shot("pad-delete")
+        XCTAssertEqual(app.descendants(matching: .any)["pad-left"].firstMatch.value as? String, "Delete")
+        app.buttons["Reset to defaults"].tap()
+        XCTAssertEqual(up.value as? String, "Decide later")
+    }
+
     @MainActor func testScreens() {
         openDeck("all")
         shot("s-deck")

@@ -116,6 +116,14 @@ public struct AppDatabase: Sendable {
             // "Keep" choices about items outside the chosen albums, until they come back.
             try db.execute(sql: "CREATE TABLE parked_keep (asset_id TEXT PRIMARY KEY, decided_at_millis INTEGER NOT NULL, deck_key TEXT NOT NULL)")
         }
+        migrator.registerMigration("v3") { db in
+            // What was skipped before there was a "Decide later" pile goes on it.
+            try db.execute(sql: """
+                INSERT OR IGNORE INTO id_set_member (set_key, media_id)
+                SELECT DISTINCT 'later', media_id FROM swipe_action WHERE decision = 'LATER'
+                AND media_id NOT IN (SELECT media_id FROM keep_decision) AND media_id NOT IN (SELECT media_id FROM staged_deletion)
+                """)
+        }
         return migrator
     }
 }

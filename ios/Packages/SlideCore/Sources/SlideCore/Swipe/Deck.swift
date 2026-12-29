@@ -39,13 +39,17 @@ public enum DeckID: Hashable, Sendable {
     case month(year: Int, month: Int)
     /// A few random items, picked by `SwipeStore.startRound`.
     case round
+    /// The "Decide later" pile: everything skipped in any deck and not decided since. Opening it offers all of it again.
+    case later
     /// Taken on today's day and month in an earlier year. Its session starts over each day.
     case onThisDay
     /// A filter from Browse: "saved:<uuid>" or "filter:<hash>". What it holds is looked up in the database.
     case custom(String)
 
     static let roundSetKey = "round"
+    static let laterSetKey = "later"
 
+    /// Fixed decks in the order the list shows them. `later` joins them while it has items.
     public static let builtIns: [DeckID] = [.all, .screenshots, .videos, .largest, .biggestHere, .random]
 
     public var key: String {
@@ -58,6 +62,7 @@ public enum DeckID: Hashable, Sendable {
         case .biggestHere: "biggest_here"
         case .album(let id): "album:\(id)"
         case .round: "round"
+        case .later: "later"
         case .onThisDay: "on_this_day"
         case .custom(let name): "custom:" + name
         case .month(let year, let month): "month:" + pad(year, 4) + "-" + pad(month, 2)
@@ -65,7 +70,7 @@ public enum DeckID: Hashable, Sendable {
     }
 
     public init?(key: String) {
-        if let fixed = (Self.builtIns + [.round, .onThisDay]).first(where: { $0.key == key }) {
+        if let fixed = (Self.builtIns + [.round, .later, .onThisDay]).first(where: { $0.key == key }) {
             self = fixed
         } else if key.hasPrefix("album:"), let id = Int64(key.dropFirst(6)) {
             self = .album(id)
@@ -101,6 +106,7 @@ public enum DeckID: Hashable, Sendable {
         case .round:
             filter.setKey = Self.roundSetKey
             order = .random
+        case .later: filter.setKey = Self.laterSetKey
         case .onThisDay:
             filter.dateRanges = Self.earlierYears(of: today, calendar: calendar)
             order = .oldest

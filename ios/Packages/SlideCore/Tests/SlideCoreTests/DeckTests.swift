@@ -37,9 +37,53 @@ struct DeckTests {
 
     @Test func newKeysAreStable() {
         #expect(DeckID.round.key == "round")
+        #expect(DeckID.later.key == "later" && DeckID.laterSetKey == "later")
         #expect(DeckID.onThisDay.key == "on_this_day")
         #expect(DeckID(key: "round") == .round)
         #expect(DeckID(key: "on_this_day") == .onThisDay)
+    }
+
+    // MARK: The "Decide later" pile
+
+    private func pile() async throws -> [Int64] { try await swipes.queue(DeckID.later.definition(), seed: 0, limit: 100).map(\.id).sorted() }
+
+    @Test func skippedItemsLandOnThePileAndStayInOtherDecks() async throws {
+        try await add((1...4).map { day(2024, 1, $0) })
+        #expect(try await swipes.shelf().builtIns.contains { $0.id == .later } == false)
+        for id in [1, 2] as [Int64] { _ = try await swipes.record(.later, item: id, deck: .all) }
+        _ = try await swipes.record(.later, item: 2, deck: .largest)
+        #expect(try await pile() == [1, 2])
+        #expect(try await swipes.shelf().builtIns.first { $0.id == .later }?.undecidedCount == 2)
+        #expect(try await swipes.queue(DeckID.all.definition(), seed: 0, limit: 100).map(\.id).sorted() == [3, 4])
+        #expect(try await swipes.queue(DeckID.largest.definition(), seed: 0, limit: 100).map(\.id).sorted() == [1, 3, 4])
+        // On it until every deck undid it.
+        _ = try await swipes.undo(.all)
+        #expect(try await pile() == [1, 2])
+        _ = try await swipes.undo(.largest)
+        #expect(try await pile() == [1])
+        // "Bring back skipped" in the first deck does not empty the pile.
+        try await swipes.restartSession(for: .all)
+        #expect(try await pile() == [1])
+    }
+
+    @Test func openingThePileOffersAllThatIsUndecided() async throws {
+        try await add((1...3).map { day(2024, 1, $0) })
+        for id in [1, 2, 3] as [Int64] { _ = try await swipes.record(.later, item: id, deck: .all) }
+        _ = try await swipes.session(for: .later)
+        _ = try await swipes.record(.later, item: 1, deck: .later)
+        _ = try await swipes.record(.keep, item: 2, deck: .later)
+        #expect(try await pile() == [3])
+        _ = try await swipes.session(for: .later)
+        #expect(try await pile() == [1, 3])
+        #expect(try await swipes.stats(DeckID.later.definition()).itemCount == 2)
+        // Undo still brings the kept one back to the pile.
+        #expect(try await swipes.undo(.later)?.item.id == 2)
+        #expect(try await pile() == [1, 2, 3])
+        // The pile is not a way out of it: undoing a second skip leaves the item there.
+        try await swipes.restartSession(for: .all)
+        _ = try await swipes.record(.later, item: 1, deck: .later)
+        _ = try await swipes.undo(.later)
+        #expect(try await pile() == [1, 2, 3])
     }
 
     // MARK: Rounds
