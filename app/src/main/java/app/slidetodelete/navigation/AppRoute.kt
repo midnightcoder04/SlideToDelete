@@ -22,6 +22,9 @@ sealed interface AppRoute {
     @Serializable data object Trash : AppRoute
     @Serializable data object Settings : AppRoute
 
+    /** One page behind a row of [Settings]; [page] is a `SettingsPage.key`. */
+    @Serializable data class SettingsPage(val page: String) : AppRoute
+
     // Phase 3
     /**
      * Filterable grid of the library, optionally opened pre-filtered to one folder ([bucketId]) or to a stored

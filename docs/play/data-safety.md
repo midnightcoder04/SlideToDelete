@@ -8,7 +8,7 @@ collected or shared. Re-check this sheet if a network-capable library or permiss
 |---|---|
 | Does your app collect or share any of the required user data types? | No |
 | Is all of the user data collected by your app encrypted in transit? | Not applicable (no data is collected or transmitted) |
-| Do you provide a way for users to request that their data is deleted? | Not applicable to collected data (none). On-device data can be cleared with Settings > "Reset all app data" or by uninstalling. |
+| Do you provide a way for users to request that their data is deleted? | Not applicable to collected data (none). On-device data can be cleared with Settings > Advanced > "Reset all app data" or by uninstalling. |
 | Data shared with third parties | None |
 | Committed to Play Families Policy | Not targeting children |
 

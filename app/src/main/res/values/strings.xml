@@ -527,7 +527,25 @@
 
     <!-- Settings -->
     <string name="settings_section_deleting">Deleting</string>
-    <string name="settings_section_swipe">Swipe</string>
+    <string name="settings_section_swipe">Swiping</string>
+    <string name="settings_section_resets">Reset</string>
+    <string name="settings_advanced">Advanced</string>
+    <string name="settings_advanced_body">Delete prompts, folder access, compression, audio, resets</string>
+    <string name="settings_advanced_folders_body">Folders for cleaning files, and where moved items go</string>
+    <string name="settings_advanced_compression_body">Quality, originals and automatic shrinking</string>
+    <!-- Current values, shown under the rows of the main settings page -->
+    <string name="settings_summary_off">Off</string>
+    <string name="settings_summary_no_swipes">No direction does anything</string>
+    <string name="settings_summary_protect_nothing">Nothing is protected</string>
+    <string name="settings_summary_protect_favorites">Favourites</string>
+    <plurals name="settings_summary_protect_albums">
+        <item quantity="one">%1$s album</item>
+        <item quantity="other">%1$s albums</item>
+    </plurals>
+    <plurals name="settings_summary_protect_both">
+        <item quantity="one">Favourites and %1$s album</item>
+        <item quantity="other">Favourites and %1$s albums</item>
+    </plurals>
     <string name="settings_skip_trash">Skip trash (delete permanently)</string>
     <string name="settings_skip_trash_body">Items are deleted for good instead of going to the system trash. They cannot be recovered.</string>
     <string name="settings_skip_trash_confirm_title">Delete permanently?</string>
@@ -838,8 +856,8 @@
     <string name="compress_photo_max_original">Keep size</string>
     <!-- %1$s pixels on the long edge -->
     <string name="compress_photo_max_px">%1$s px</string>
-    <string name="compress_originals_note_trash">After a copy is saved and checked, you can move its original to the trash (restorable for 30 days). Change this in Settings.</string>
-    <string name="compress_originals_note_keep">Originals are kept next to their compressed copies. Change this in Settings.</string>
+    <string name="compress_originals_note_trash">After a copy is saved and checked, you can move its original to the trash (restorable for 30 days). Change this in Settings, Advanced.</string>
+    <string name="compress_originals_note_keep">Originals are kept next to their compressed copies. Change this in Settings, Advanced.</string>
     <plurals name="compress_handed_over">
         <item quantity="one">%1$s item handed over.</item>
         <item quantity="other">%1$s items handed over.</item>
@@ -943,8 +961,8 @@
     <string name="map_other_bytes">The rest, %1$s, is the system, other apps\' private files and files SlideToDelete cannot see.</string>
     <!-- %1$s size -->
     <string name="map_other_bytes_with_apps">The rest, %1$s, is apps and their data, the system, and files SlideToDelete cannot see. Allow usage access (Unused apps) to split out apps.</string>
-    <string name="map_coverage_media">Showing photos and videos. Add folders in Settings to include other files from them.</string>
-    <string name="map_coverage_folders">Showing photos and videos plus the folders you added in Settings.</string>
+    <string name="map_coverage_media">Showing photos and videos. Add folders in Settings, Advanced to include other files from them.</string>
+    <string name="map_coverage_folders">Showing photos and videos plus the folders you added in Settings, Advanced.</string>
     <string name="map_add_folders">Add folders</string>
     <string name="map_root">Storage</string>
     <string name="map_up">Up</string>
@@ -1330,7 +1348,6 @@
     <string name="home_media_audio">Audio</string>
     <string name="review_audio_header">Audio</string>
     <string name="stats_source_audio">Audio</string>
-    <string name="settings_section_audio">Audio</string>
     <string name="settings_autoplay_audio">Autoplay audio</string>
     <string name="settings_autoplay_audio_body">Start playing each card of the audio swipe deck by itself. When off, audio plays only when you tap play.</string>
 

@@ -104,7 +104,7 @@ threshold or a weekly/monthly reminder is due, and shows at most one notificatio
 ## Your choices
 
 - Revoke any permission in Android settings at any time.
-- Settings > "Reset all app data" clears the app's database and preferences. It does not touch your photos, videos or
+- Settings > Advanced > "Reset all app data" clears the app's database and preferences. It does not touch your photos, videos or
   files, does not empty Android's trash, and keeps the records of the app's own trash so those files can still be
   restored until they expire.
 - Uninstalling the app removes all of its private data. Files in the app's trash folder are not part of the app's

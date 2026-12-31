@@ -116,8 +116,8 @@ class SwipeActionsViewModel @Inject constructor(
 
 /**
  * "Swipe actions": the directions on a [SwipePad], favourites instead of "Decide later", the album for "Move to an album"
- * when that action is in use, "Buttons on the card" (small or hidden), "Swipe sounds", and "Reset to defaults"
- * (directions and buttons).
+ * when that action is in use, "Swipe sounds", and "Reset to defaults" (directions and the card's buttons, which are set
+ * under Advanced).
  */
 @Composable
 fun SwipeActionsSection(modifier: Modifier = Modifier, viewModel: SwipeActionsViewModel = hiltViewModel()) {
@@ -127,11 +127,9 @@ fun SwipeActionsSection(modifier: Modifier = Modifier, viewModel: SwipeActionsVi
     val buttons by viewModel.buttons.collectAsStateWithLifecycle()
     val sounds by viewModel.sounds.collectAsStateWithLifecycle()
     var pickingAlbum by rememberSaveable { mutableStateOf(false) }
-    var pickingButtons by rememberSaveable { mutableStateOf(false) }
 
     SettingsGroup(
-        stringResource(R.string.settings_section_swipe_actions),
-        modifier,
+        modifier = modifier,
         supporting = stringResource(R.string.settings_swipe_actions_body),
     ) {
         SwipePad(actions, viewModel::assign, Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s))
@@ -150,11 +148,6 @@ fun SwipeActionsSection(modifier: Modifier = Modifier, viewModel: SwipeActionsVi
                 onClick = { pickingAlbum = true },
             )
         }
-        NavigationRow(
-            title = stringResource(R.string.settings_swipe_buttons),
-            body = stringResource(buttons.title),
-            onClick = { pickingButtons = true },
-        )
         SwitchRow(
             title = stringResource(R.string.settings_swipe_sounds),
             checked = sounds,
@@ -181,6 +174,18 @@ fun SwipeActionsSection(modifier: Modifier = Modifier, viewModel: SwipeActionsVi
             onDismiss = { pickingAlbum = false },
         )
     }
+}
+
+/** "Buttons on the card" (under Advanced): small or hidden. */
+@Composable
+fun SwipeButtonsRow(viewModel: SwipeActionsViewModel = hiltViewModel()) {
+    val buttons by viewModel.buttons.collectAsStateWithLifecycle()
+    var pickingButtons by rememberSaveable { mutableStateOf(false) }
+    NavigationRow(
+        title = stringResource(R.string.settings_swipe_buttons),
+        body = stringResource(buttons.title),
+        onClick = { pickingButtons = true },
+    )
     if (pickingButtons) {
         AlertDialog(
             onDismissRequest = { pickingButtons = false },
