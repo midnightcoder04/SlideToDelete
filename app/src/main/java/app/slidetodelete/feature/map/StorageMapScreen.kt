@@ -79,6 +79,7 @@ import app.slidetodelete.data.map.MapFile
 import app.slidetodelete.data.map.Squarify
 import app.slidetodelete.data.map.StorageTotals
 import app.slidetodelete.flavor.FlavorUi
+import app.slidetodelete.feature.settings.SettingsPage
 import app.slidetodelete.navigation.AppRoute
 import app.slidetodelete.ui.components.AnimatedSizeText
 import app.slidetodelete.ui.components.AppCard
@@ -131,7 +132,7 @@ fun StorageMapRoute(
         onBack = { if (state.path.isNotEmpty()) viewModel.open(state.path.substringBeforeLast('/', "")) else onBack() },
         onClose = onBack,
         vm = viewModel,
-        onSettings = { onNavigate(AppRoute.Settings) },
+        onSettings = { onNavigate(AppRoute.SettingsPage(SettingsPage.FOLDERS.key)) },
         onAllFiles = { FlavorUi.allFilesRoute?.let(onNavigate) },
     )
 }

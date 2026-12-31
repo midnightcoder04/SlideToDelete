@@ -37,6 +37,8 @@ import app.slidetodelete.feature.map.StorageMapRoute
 import app.slidetodelete.feature.quickwin.QuickWinRoute
 import app.slidetodelete.feature.settings.LicensesRoute
 import app.slidetodelete.feature.settings.PrivacyPolicyRoute
+import app.slidetodelete.feature.settings.SettingsPage
+import app.slidetodelete.feature.settings.SettingsPageRoute
 import app.slidetodelete.feature.settings.SettingsRoute
 import app.slidetodelete.feature.smart.FilesCleanupRoute
 import app.slidetodelete.feature.smart.SmartHubRoute
@@ -165,6 +167,10 @@ private fun AppNavGraph(navController: NavHostController, startDestination: AppR
         }
         composable<AppRoute.Trash> { TrashRoute(onBack = back) }
         composable<AppRoute.Settings> { SettingsRoute(onBack = back, onNavigate = navigate) }
+        composable<AppRoute.SettingsPage> { entry ->
+            val page = SettingsPage.fromKey(entry.toRoute<AppRoute.SettingsPage>().page)
+            if (page != null) SettingsPageRoute(page, onBack = back, onNavigate = navigate) else SettingsRoute(onBack = back, onNavigate = navigate)
+        }
         composable<AppRoute.SmartCleanup> { SmartHubRoute(onBack = back, onNavigate = navigate) }
         composable<AppRoute.SmartResult> { SmartResultRoute(onBack = back, onNavigate = navigate) }
         composable<AppRoute.SmartFiles> { FilesCleanupRoute(onBack = back, onNavigate = navigate) }

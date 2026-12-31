@@ -56,22 +56,14 @@ fun AppearanceSection(
     onDynamicColor: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    SettingsGroup(stringResource(R.string.settings_section_appearance), modifier) {
+    SettingsGroup(modifier = modifier) {
         Column(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Text(stringResource(R.string.settings_theme), style = MaterialTheme.typography.labelLarge)
             ChipRow(
                 options = ThemeMode.entries,
                 selected = appearance.theme,
                 onSelect = onTheme,
-                label = { mode ->
-                    stringResource(
-                        when (mode) {
-                            ThemeMode.SYSTEM -> R.string.settings_theme_system
-                            ThemeMode.LIGHT -> R.string.settings_theme_light
-                            ThemeMode.DARK -> R.string.settings_theme_dark
-                        },
-                    )
-                },
+                label = { stringResource(it.label) },
             )
         }
         // Dynamic colour (wallpaper-based) exists from Android 12.
@@ -131,8 +123,7 @@ fun RemindersSection(
     }
 
     SettingsGroup(
-        stringResource(R.string.settings_section_reminders),
-        modifier,
+        modifier = modifier,
         supporting = stringResource(R.string.settings_reminders_body),
     ) {
         if (!notificationsAllowed && settings.anyEnabled) {
@@ -234,7 +225,7 @@ fun AboutSection(
     modifier: Modifier = Modifier,
     swipeTutorial: @Composable () -> Unit = {},
 ) {
-    SettingsGroup(stringResource(R.string.settings_section_about), modifier) {
+    SettingsGroup(modifier = modifier) {
         NavigationRow(stringResource(R.string.stats_title), onStats, body = stringResource(R.string.settings_stats_body), icon = R.drawable.ic_stats)
         NavigationRow(
             stringResource(R.string.settings_show_intro),
@@ -305,19 +296,28 @@ fun ResetSection(onReset: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 /**
- * One settings group: a heading (with optional explanation) over a tonal card holding the rows. The card animates
- * its size when rows appear (for example the reminder day chips).
+ * One settings group: an optional heading (left out where the page title says it) and explanation over a tonal card
+ * holding the rows. The card animates its size when rows appear (for example the reminder day chips).
  */
 @Composable
 fun SettingsGroup(
-    title: String,
+    title: String? = null,
     modifier: Modifier = Modifier,
     supporting: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier) {
-        SectionHeader(title, Modifier.padding(horizontal = Spacing.xs), supporting = supporting)
-        Spacer(Modifier.height(Spacing.xs))
+        if (title != null) {
+            SectionHeader(title, Modifier.padding(horizontal = Spacing.xs), supporting = supporting)
+            Spacer(Modifier.height(Spacing.xs))
+        } else if (supporting != null) {
+            Text(
+                supporting,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = Spacing.xs, end = Spacing.xs, bottom = Spacing.s),
+            )
+        }
         AppCard(Modifier.animateContentSize(), contentPadding = PaddingValues(vertical = Spacing.xs), content = content)
     }
 }

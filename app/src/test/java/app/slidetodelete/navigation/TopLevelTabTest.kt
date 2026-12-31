@@ -27,6 +27,7 @@ class TopLevelTabTest {
     @Test fun pushedScreensHaveNoTab() {
         listOf(
             AppRoute.Onboarding, AppRoute.SwipeDeck("all"), AppRoute.Review, AppRoute.Trash, AppRoute.Settings,
+            AppRoute.SettingsPage("advanced"),
             AppRoute.Folders, AppRoute.SmartCleanup, AppRoute.SmartResult("x"), AppRoute.SmartFiles("x"),
             AppRoute.Compress(), AppRoute.UnusedApps, AppRoute.StorageMap, AppRoute.Stats, AppRoute.Licenses, AppRoute.Intro,
         ).forEach { assertNull(it.toString(), TopLevelTab.of(it)) }

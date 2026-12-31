@@ -11,6 +11,13 @@ All notable changes to SlideToDelete. Android versions follow `versionName` in `
   same.
 - "Favourites instead of Decide later" in Tools, Swipe actions, turns every Decide later swipe into a favourite.
 
+## Android, next version
+
+- Settings is a short page now: swipe actions, protection, reminders and appearance as one row each with the current
+  value, and "Skip trash". Delete prompts, folder access, compression, auto-shrink, buttons on the card, audio and the
+  resets are under Advanced. Nothing was removed and no default changed.
+- "Add folders" on the storage map opens Folder access directly.
+
 ## 2.3.0
 
 - "Decide later" has a deck of its own on the Swipe tab with everything you put off, in any deck. It stays out of the deck

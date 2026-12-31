@@ -99,8 +99,7 @@ fun ProtectionSection(modifier: Modifier = Modifier, viewModel: ProtectionSettin
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var picking by rememberSaveable { mutableStateOf(false) }
     SettingsGroup(
-        stringResource(R.string.settings_section_protection),
-        modifier,
+        modifier = modifier,
         supporting = stringResource(R.string.settings_protection_body),
     ) {
         SwitchRow(
@@ -189,16 +188,14 @@ private fun AlbumPickerDialog(choices: List<BucketChoiceRow>, onPick: (BucketCho
     )
 }
 
-/** "Audio": whether audio starts playing by itself on the audio swipe deck. Off by default. */
+/** "Autoplay audio" (under Advanced): whether audio starts playing by itself on the audio swipe deck. Off by default. */
 @Composable
-fun AudioSettingsSection(modifier: Modifier = Modifier, viewModel: ProtectionSettingsViewModel = hiltViewModel()) {
+fun AutoplayAudioRow(viewModel: ProtectionSettingsViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    SettingsGroup(stringResource(R.string.settings_section_audio), modifier) {
-        SwitchRow(
-            title = stringResource(R.string.settings_autoplay_audio),
-            body = stringResource(R.string.settings_autoplay_audio_body),
-            checked = state.autoplayAudio,
-            onCheckedChange = viewModel::setAutoplayAudio,
-        )
-    }
+    SwitchRow(
+        title = stringResource(R.string.settings_autoplay_audio),
+        body = stringResource(R.string.settings_autoplay_audio_body),
+        checked = state.autoplayAudio,
+        onCheckedChange = viewModel::setAutoplayAudio,
+    )
 }
