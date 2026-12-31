@@ -301,8 +301,8 @@ fun ResetSection(onReset: () -> Unit, modifier: Modifier = Modifier) {
  */
 @Composable
 fun SettingsGroup(
-    title: String? = null,
     modifier: Modifier = Modifier,
+    title: String? = null,
     supporting: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {

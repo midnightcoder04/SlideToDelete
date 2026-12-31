@@ -84,7 +84,7 @@ fun AutoShrinkSection(modifier: Modifier = Modifier, viewModel: AutoShrinkSettin
         onPauseOrDispose { }
     }
     val settings = state.settings
-    SettingsGroup(stringResource(R.string.settings_section_auto_shrink), modifier) {
+    SettingsGroup(modifier, title = stringResource(R.string.settings_section_auto_shrink)) {
         SwitchRow(
             title = stringResource(R.string.settings_auto_shrink),
             body = stringResource(R.string.settings_auto_shrink_body),

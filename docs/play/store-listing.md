@@ -109,6 +109,17 @@ graphic is Roboto (SIL Open Font License). No personal photos appear in them.
 
 https://github.com/midnightcoder04/SlideToDelete/blob/main/docs/play/privacy-policy.md
 
+## Release notes (2.4.0)
+
+```
+Settings is now one short, simple page.
+Each row shows what is set: swipe actions, protection, reminders and appearance.
+Skip trash is still right there.
+Everything you rarely need is under Advanced: folder access, compression, delete prompts, card buttons, audio and resets.
+Nothing was removed, and your settings stay as they are.
+"Add folders" on the storage map now opens the right page directly.
+```
+
 ## Release notes (2.3.0, also covers 2.2.0)
 
 ```
