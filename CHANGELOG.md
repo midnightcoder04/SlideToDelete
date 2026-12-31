@@ -11,7 +11,7 @@ All notable changes to SlideToDelete. Android versions follow `versionName` in `
   same.
 - "Favourites instead of Decide later" in Tools, Swipe actions, turns every Decide later swipe into a favourite.
 
-## Android, next version
+## 2.4.0
 
 - Settings is a short page now: swipe actions, protection, reminders and appearance as one row each with the current
   value, and "Skip trash". Delete prompts, folder access, compression, auto-shrink, buttons on the card, audio and the

@@ -192,7 +192,7 @@ private fun LazyListScope.advancedItems(state: SettingsUiState, viewModel: Setti
     }
     item(key = "deleting") {
         val context = LocalContext.current
-        SettingsGroup(stringResource(R.string.settings_section_deleting)) {
+        SettingsGroup(title = stringResource(R.string.settings_section_deleting)) {
             SwitchRow(
                 title = stringResource(R.string.settings_confirm_commit),
                 body = stringResource(R.string.settings_confirm_commit_body),
@@ -219,13 +219,13 @@ private fun LazyListScope.advancedItems(state: SettingsUiState, viewModel: Setti
         }
     }
     item(key = "swiping") {
-        SettingsGroup(stringResource(R.string.settings_section_swipe)) {
+        SettingsGroup(title = stringResource(R.string.settings_section_swipe)) {
             SwipeButtonsRow()
             AutoplayAudioRow()
         }
     }
     item(key = "resets") {
-        SettingsGroup(stringResource(R.string.settings_section_resets)) { ResetKeepsRow(state.keptCount, viewModel::resetAllKeeps) }
+        SettingsGroup(title = stringResource(R.string.settings_section_resets)) { ResetKeepsRow(state.keptCount, viewModel::resetAllKeeps) }
     }
     item(key = "reset-all") { ResetSection(onReset = viewModel::resetAllData) }
 }

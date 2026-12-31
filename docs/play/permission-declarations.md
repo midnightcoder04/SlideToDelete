@@ -26,7 +26,7 @@ not enough, what the user sees. Source of truth: `app/src/main/AndroidManifest.x
   `createDeleteRequest` calls without showing its confirmation dialog for every batch of up to 500 items.
 - **Narrower option:** without it the app still works; every batch shows Android's dialog. The permission is optional
   and only removes repeated dialogs after the user has already confirmed inside the app.
-- **User sees:** a Settings row "Media management" that opens Android's settings page; the user switches it on there.
+- **User sees:** a row "Delete without extra prompts" in Settings > Advanced that opens Android's settings page; the user switches it on there.
   The app never deletes anything the user has not reviewed and confirmed.
 
 ## PACKAGE_USAGE_STATS (Usage access)
