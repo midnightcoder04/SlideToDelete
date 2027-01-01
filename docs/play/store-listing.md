@@ -26,8 +26,8 @@ your library month by month. Search and sort your decks, and see what you got do
 
 NOTHING IS DELETED UNTIL YOU CONFIRM
 Swiping only builds a list. Open Review, untick anything you changed your mind about, and confirm. Photos and videos
-go to Android's trash, where you can restore them until Android empties it. You can switch to permanent deletion if
-you prefer.
+go to Android's trash, where you can restore them until Android empties it. Home shows how much space the trash still
+takes. You can also delete permanently.
 
 SMART CLEANUPS
 - Exact duplicates, checked on the original file contents
@@ -53,16 +53,17 @@ Favourites are protected by default, and you can protect whole albums. Protected
 cleanup or compression and can't end up on the delete list by accident.
 
 BROWSE AND FILTER
-Filter by type, size, date, folder and video length, sort, multi-select, and turn any filter into a swipe deck.
+Filter by type, size, date, folder and video length, sort and multi-select. On the Swipe tab, set a filter, see how
+much matches and swipe just that.
 
 COMPRESS INSTEAD OF DELETE
 Shrink videos and photos you want to keep. The original is only replaced after the smaller copy is checked.
 
 MOVE TO AN SD CARD OR USB DRIVE
 Get big files off the phone without losing them. Pick a folder on an SD card or USB drive; each file is copied,
-read back and compared byte for byte, and only then removed from the phone (to the trash unless you chose to skip
-it). Folders are kept as they were, nothing at the destination is ever overwritten, and pulling the drive mid-copy
-loses nothing. Cloud drives are not offered: the copy must be on storage you hold in your hand.
+read back and compared byte for byte, and only then removed from the phone (to the trash by default). Folders are
+kept as they were, nothing at the destination is ever overwritten, and pulling the drive mid-copy loses nothing.
+Cloud drives are not offered.
 
 MORE
 - Quick wins on the home screen, ranked by how much space they free
@@ -109,6 +110,17 @@ graphic is Roboto (SIL Open Font License). No personal photos appear in them.
 ## Privacy policy URL
 
 https://github.com/midnightcoder04/SlideToDelete/blob/main/docs/play/privacy-policy.md
+
+## Release notes (2.5.0)
+
+```
+Tapping a card no longer opens another view. Pinch to zoom right on the card instead.
+Full screen is now a switch in Settings, under Swipe actions. One Back leaves the deck.
+New under Advanced: swipe sideways to browse, up to delete, down to share.
+New filter button on the Swipe tab: pick type, size, date or folder and swipe just that.
+Home tells you how much space the trash still takes.
+Back always closes the filter sheet.
+```
 
 ## Release notes (2.4.0)
 

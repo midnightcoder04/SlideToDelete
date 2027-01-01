@@ -11,7 +11,7 @@ All notable changes to SlideToDelete. Android versions follow `versionName` in `
   same.
 - "Favourites instead of Decide later" in Tools, Swipe actions, turns every Decide later swipe into a favourite.
 
-## Android, next version
+## 2.5.0
 
 - Tapping a photo or video on the swipe card no longer opens another view. Pinch to zoom right on the card; the picture
   goes back when you lift your fingers.
