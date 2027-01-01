@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
             OPEN_MOVES -> AppRoute.Moves()
             OPEN_DUPLICATE_FILES -> AppRoute.DuplicateFiles
             OPEN_REVIEW -> AppRoute.Review
-            OPEN_TRASH -> AppRoute.Trash
+            OPEN_TRASH -> AppRoute.Trash()
             OPEN_SMART -> AppRoute.SmartCleanup
             OPEN_DECK -> deckKey?.takeIf { DeckId.parse(it) != null }?.let { AppRoute.SwipeDeck(it) } ?: AppRoute.Swipe
             else -> null

@@ -19,6 +19,8 @@ All notable changes to SlideToDelete. Android versions follow `versionName` in `
   list and the menu stay visible, and Back leaves the deck directly.
 - "Swipe sideways to browse" in Settings, Advanced (off at first): left and right move through a deck like a gallery, up
   puts on the delete list and down shares. Photos you pass are not marked, and each deck opens where you stopped.
+- Home says how much space the trash still takes, from 100 MB, with a button that opens the trash and asks whether to
+  empty it.
 
 ## 2.4.0
 

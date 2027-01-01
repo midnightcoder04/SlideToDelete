@@ -26,7 +26,7 @@ class TopLevelTabTest {
 
     @Test fun pushedScreensHaveNoTab() {
         listOf(
-            AppRoute.Onboarding, AppRoute.SwipeDeck("all"), AppRoute.Review, AppRoute.Trash, AppRoute.Settings,
+            AppRoute.Onboarding, AppRoute.SwipeDeck("all"), AppRoute.Review, AppRoute.Trash(), AppRoute.Settings,
             AppRoute.SettingsPage("advanced"),
             AppRoute.Folders, AppRoute.SmartCleanup, AppRoute.SmartResult("x"), AppRoute.SmartFiles("x"),
             AppRoute.Compress(), AppRoute.UnusedApps, AppRoute.StorageMap, AppRoute.Stats, AppRoute.Licenses, AppRoute.Intro,
@@ -64,7 +64,7 @@ class NavLayoutTest {
 
     @Test fun iconShortcutsOpenTheirScreens() {
         assertEquals(AppRoute.Review, MainActivity.routeFor(MainActivity.OPEN_REVIEW, null))
-        assertEquals(AppRoute.Trash, MainActivity.routeFor(MainActivity.OPEN_TRASH, null))
+        assertEquals(AppRoute.Trash(), MainActivity.routeFor(MainActivity.OPEN_TRASH, null))
         // "Continue" needs a lookup, so it is not a fixed route.
         assertNull(MainActivity.routeFor(MainActivity.OPEN_CONTINUE, null))
     }

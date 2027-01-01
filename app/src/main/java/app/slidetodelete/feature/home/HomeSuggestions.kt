@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,6 +23,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.slidetodelete.R
+import app.slidetodelete.data.delete.TrashSpace
 import app.slidetodelete.data.smart.SimilarSummary
 import app.slidetodelete.data.smart.SmartCard
 import app.slidetodelete.data.suggestions.Suggestion
@@ -64,14 +66,20 @@ sealed interface FreeUpRow {
     data class Similar(val summary: SimilarSummary) : FreeUpRow
     data class Win(val suggestion: Suggestion) : FreeUpRow
 
+    /** Deleted already, but still taking space. */
+    data class Trash(val bytes: Long) : FreeUpRow
+
     companion object {
         /**
-         * Similar photos and the other quick wins as one list, the biggest saving first. Similar photos that were not
-         * looked for yet have no size, so that row comes last.
+         * Similar photos, the other quick wins and a trash worth emptying as one list, the biggest saving first. Similar
+         * photos that were not looked for yet have no size, so that row comes last.
          */
-        fun list(similar: SimilarSummary?, suggestions: List<Suggestion>): List<FreeUpRow> {
+        fun list(similar: SimilarSummary?, suggestions: List<Suggestion>, trashBytes: Long): List<FreeUpRow> {
             val found = similar?.takeIf { it.count > 0 }
-            val sized = suggestions.map { it.bytes to Win(it) } + listOfNotNull(found?.let { it.bytes to Similar(it) })
+            val sized = suggestions.map { it.bytes to Win(it) } + listOfNotNull(
+                found?.let { it.bytes to Similar(it) },
+                trashBytes.takeIf { it >= TrashSpace.WORTH_EMPTYING_BYTES }?.let { it to Trash(it) },
+            )
             return sized.sortedByDescending { it.first }.map { it.second } +
                 listOfNotNull(similar?.takeIf { it.count == 0 && it.worthShowing }?.let(::Similar))
         }
@@ -112,6 +120,15 @@ fun FreeUpSpace(
                             bytes = row.suggestion.bytes,
                             onClick = { onNavigate(row.suggestion.kind.route()) },
                         )
+                        is FreeUpRow.Trash -> FreeUpLine(
+                            art = DeckArt.TRASH,
+                            title = stringResource(R.string.home_trash_space),
+                            bytes = row.bytes,
+                            onClick = { onNavigate(AppRoute.Trash()) },
+                            // Opens the trash with its question; nothing goes in one tap.
+                            actionLabel = stringResource(R.string.home_trash_empty),
+                            onAction = { onNavigate(AppRoute.Trash(askToEmpty = true)) },
+                        )
                     }
                 }
             }
@@ -130,9 +147,16 @@ fun FreeUpSpace(
     }
 }
 
-/** [bytes] is null when there is nothing to show a size for yet. */
+/** [bytes] is null when there is nothing to show a size for yet. A button ([actionLabel]) takes the place of the arrow. */
 @Composable
-private fun FreeUpLine(art: DeckArt, title: String, bytes: Long?, onClick: () -> Unit) {
+private fun FreeUpLine(
+    art: DeckArt,
+    title: String,
+    bytes: Long?,
+    onClick: () -> Unit,
+    actionLabel: String? = null,
+    onAction: () -> Unit = {},
+) {
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = Spacing.l, vertical = Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
@@ -143,7 +167,11 @@ private fun FreeUpLine(art: DeckArt, title: String, bytes: Long?, onClick: () ->
             if (bytes != null) Text(formatSize(bytes), style = MaterialTheme.typography.numberMedium)
             Text(title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (actionLabel != null) {
+            TextButton(onClick = onAction) { Text(actionLabel) }
+        } else {
+            Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

@@ -42,6 +42,6 @@ enum class ToolLink(
     val route: AppRoute,
 ) {
     FOLDERS(R.string.tools_folders_title, R.string.tools_folders_body, R.drawable.ic_folder, AppRoute.Folders),
-    TRASH(R.string.feature_trash_title, R.string.feature_trash_body, R.drawable.ic_delete, AppRoute.Trash),
+    TRASH(R.string.feature_trash_title, R.string.feature_trash_body, R.drawable.ic_delete, AppRoute.Trash()),
     STATS(R.string.stats_title, R.string.tools_stats_body, R.drawable.ic_stats, AppRoute.Stats),
 }

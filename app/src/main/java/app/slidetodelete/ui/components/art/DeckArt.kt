@@ -194,6 +194,14 @@ enum class DeckArt(val tone: AccentTone, draw: ArtBuilder.() -> Unit) {
     }),
 
     // Cleanups that are not a deck or a tool
+    TRASH(AccentTone.ROSE, {
+        rect(DEEP, 19, 6, 10, 7, 2.5)
+        rect(DEEP, 9, 10, 30, 6, 2.5)
+        rect(MAIN, 12, 18, 24, 24, 4)
+        rect(PALE, 17, 23, 3, 14, 1.5)
+        rect(PALE, 22.5, 23, 3, 14, 1.5)
+        rect(PALE, 28, 23, 3, 14, 1.5)
+    }),
     DUPLICATES(AccentTone.INDIGO, {
         rect(DEEP, 5, 5, 25, 27, 4)
         circle(GOLD, 11, 11, 2.4)

@@ -9,6 +9,7 @@ import app.slidetodelete.data.access.AccessStatus
 import app.slidetodelete.data.access.AccessTier
 import app.slidetodelete.data.analysis.MediaAnalysisScheduler
 import app.slidetodelete.data.db.StagedTotal
+import app.slidetodelete.data.delete.TrashSpace
 import app.slidetodelete.data.media.FolderSummary
 import app.slidetodelete.data.media.IndexingState
 import app.slidetodelete.data.media.MediaBreakdown
@@ -70,6 +71,8 @@ data class HomeUiState(
     val onThisDay: DeckEntry? = null,
     /** Similar photos to clear, or not yet looked for; null until read. */
     val similar: SimilarSummary? = null,
+    /** Space the trash still takes; null until read. */
+    val trashBytes: Long? = null,
     /** The deck swiped last, while it has cards left: where "Start swiping" goes on. */
     val lastDeck: DeckEntry? = null,
     /** Whether the storage card lists what the space is used for. */
@@ -79,7 +82,7 @@ data class HomeUiState(
 /** The parts of [HomeUiState] that come from the app's own data. */
 private data class HomeExtras(val goal: GoalProgress?, val suggestions: SuggestionStrip, val quickWin: QuickWinOffer, val onThisDay: DeckEntry?, val similar: SimilarSummary?, val view: HomeView)
 
-private data class HomeView(val lastDeck: DeckEntry?, val storageDetailsOpen: Boolean)
+private data class HomeView(val lastDeck: DeckEntry?, val storageDetailsOpen: Boolean, val trashBytes: Long)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -95,6 +98,7 @@ class HomeViewModel @Inject constructor(
     private val suggestionsRepository: SuggestionsRepository,
     onThisDay: OnThisDay,
     lastDeck: LastDeck,
+    trashSpace: TrashSpace,
 ) : ViewModel() {
 
     private val goal = combine(preferences.goal, preferences.cleanupTotals) { goal, totals ->
@@ -155,7 +159,7 @@ class HomeViewModel @Inject constructor(
         )
     }
 
-    private val view = combine(lastDeck.entry, preferences.storageDetailsOpen, ::HomeView)
+    private val view = combine(lastDeck.entry, preferences.storageDetailsOpen, trashSpace.observe(visits), ::HomeView)
 
     private val extras = combine(goal, freeUp, quickWin, onThisDay.entry, view) { goal, freeUp, quickWin, today, view ->
         HomeExtras(goal, freeUp?.suggestions ?: SuggestionStrip.Empty, quickWin, today, freeUp?.similar, view)
@@ -189,6 +193,7 @@ class HomeViewModel @Inject constructor(
             onThisDay = extras.onThisDay,
             similar = extras.similar,
             lastDeck = extras.view.lastDeck,
+            trashBytes = extras.view.trashBytes,
             storageDetailsOpen = extras.view.storageDetailsOpen,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())

@@ -1234,6 +1234,9 @@
     <string name="home_ring_description">%1$s used of %2$s, %3$s free</string>
     <string name="home_start_action">Start swiping</string>
     <string name="suggestions_subtitle">Biggest savings first. You check everything before it goes.</string>
+    <!-- Under a size on Home ("3.2 GB"), and the button next to it -->
+    <string name="home_trash_space">Still in the trash</string>
+    <string name="home_trash_empty">Empty</string>
     <string name="suggestions_prompt_open">Turn on</string>
     <string name="suggestions_prompt_dismiss_short">Not now</string>
     <string name="swipe_sound_mute">Mute videos</string>
