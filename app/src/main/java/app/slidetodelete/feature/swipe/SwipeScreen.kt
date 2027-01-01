@@ -1,6 +1,5 @@
 package app.slidetodelete.feature.swipe
 
-import kotlinx.coroutines.delay
 import app.slidetodelete.ui.theme.PhotoScrim
 import app.slidetodelete.ui.theme.OnPhoto
 import app.slidetodelete.data.swipe.SwipeDirection
@@ -10,14 +9,12 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.AnimatedVisibility
 import android.animation.ValueAnimator
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -58,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -131,6 +129,7 @@ fun SwipeRoute(
     val anotherRound by viewModel.anotherRound.collectAsStateWithLifecycle()
     val celebrate by viewModel.celebrate.collectAsStateWithLifecycle()
     val returning by viewModel.returning.collectAsStateWithLifecycle()
+    val fullScreen by viewModel.fullScreen.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     MediaRequestEffect(applyRequest, viewModel::onApplyLaunched, viewModel::onApplyResult)
@@ -154,7 +153,9 @@ fun SwipeRoute(
     }
 
     SwipeScreen(
-        state = state,
+        // Until the setting is read, so the card never opens in one layout and jumps to the other.
+        state = if (fullScreen == null) state.copy(loading = true) else state,
+        fullScreenSetting = fullScreen == true,
         actions = actions,
         album = album,
         albumChoices = albumChoices,
@@ -232,20 +233,17 @@ fun SwipeScreen(
     onAnotherRound: () -> Unit = {},
     celebrate: Boolean = false,
     onCelebrated: () -> Unit = {},
+    fullScreenSetting: Boolean = false,
 ) {
-    var menuOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val shareTitle = stringResource(R.string.browse_share_title)
     // Album picker: open for the first "Move to an album" (then [pendingMove] gets moved once an album is picked) or
     // from "Change".
     var pickingAlbum by rememberSaveable { mutableStateOf(false) }
     var pendingMove by remember { mutableStateOf<MediaItem?>(null) }
-    // Counts decisions, to show Undo for a moment after each one in full screen; 0 hides it.
-    var undoOffer by remember { mutableIntStateOf(0) }
     val haptics = LocalHapticFeedback.current
     val pulses = remember { ActionPulses() }
     val undo = {
-        undoOffer = 0
         haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
         onUndo()
     }
@@ -277,22 +275,16 @@ fun SwipeScreen(
                 pendingMove = item
                 pickingAlbum = true
             }
-            else -> {
-                undoOffer++
-                onDecide(item, action)
-            }
+            else -> onDecide(item, action)
         }
     }
     // One player for the audio deck's top card; photo and video decks never create it.
     val audioPlayer = if (state.deckId == DeckId.Audio) rememberAudioPlayerState() else null
     var confirmResetKeeps by rememberSaveable { mutableStateOf(false) }
     val top = state.cards.firstOrNull()
-    // Full screen: only the card, no bars or buttons, with every swipe still working. Stays on from card to card until
-    // a double tap or back, or the deck runs out.
-    var fullScreenOn by rememberSaveable { mutableStateOf(false) }
-    val fullScreen = fullScreenOn && top != null
-    LaunchedEffect(top == null, state.loading) { if (top == null && !state.loading) fullScreenOn = false }
-    BackHandler(enabled = fullScreen) { fullScreenOn = false }
+    // Full screen (Settings > Swipe actions): the card alone, with a few small controls over it. The audio deck has
+    // nothing to enlarge, and a finished deck shows the usual bars.
+    val fullScreen = fullScreenSetting && top != null && !state.loading && state.deckId != DeckId.Audio
     if (fullScreen) HideSystemBars()
     // Videos start muted; pressing a volume key on one turns the sound on for it and the ones after it.
     if (top?.type == MediaType.VIDEO) VolumeKeyEffect { onSoundChange(true) }
@@ -335,6 +327,19 @@ fun SwipeScreen(
         if (tutorialIndex >= tutorialSteps.lastIndex) closeTutorial() else tutorialIndex++
     }
 
+    val menu = @Composable { anchor: @Composable (open: () -> Unit) -> Unit ->
+        val video = top?.takeIf { it.type == MediaType.VIDEO }
+        DeckMenu(
+            onTrim = if (onTrim != null && video != null) ({ onTrim(video.id) }) else null,
+            // Outside full screen the card has its own sound button.
+            soundOn = soundOn.takeIf { fullScreen && video != null },
+            onSoundChange = onSoundChange,
+            onRestart = onRestartSession,
+            onResetKeeps = { confirmResetKeeps = true },
+            anchor = anchor,
+        )
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         contentWindowInsets = if (fullScreen) WindowInsets(0) else AppInsets.content,
@@ -347,34 +352,7 @@ fun SwipeScreen(
                     actions = {
                         if (state.staged.itemCount > 0) ReviewAction(state, listBounce, onReview)
                         if (state.deckId != null) {
-                            Box {
-                                TopBarAction(R.drawable.ic_more_vert, stringResource(R.string.action_more), { menuOpen = true })
-                                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                    if (onTrim != null && top?.type == MediaType.VIDEO) {
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.viewer_trim)) },
-                                            onClick = {
-                                                menuOpen = false
-                                                onTrim(top.id)
-                                            },
-                                        )
-                                    }
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.swipe_menu_restart)) },
-                                        onClick = {
-                                            menuOpen = false
-                                            onRestartSession()
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.swipe_menu_reset_keeps)) },
-                                        onClick = {
-                                            menuOpen = false
-                                            confirmResetKeeps = true
-                                        },
-                                    )
-                                }
-                            }
+                            menu { open -> TopBarAction(R.drawable.ic_more_vert, stringResource(R.string.action_more), open) }
                         }
                     },
                 )
@@ -455,20 +433,11 @@ fun SwipeScreen(
                     album = album,
                     onAct = ::act,
                     onChangeAlbum = { pickingAlbum = true },
-                    // Tapping an audio card plays or pauses it; other cards go full screen (not under the tutorial).
-                    onOpen = { item ->
-                        if (item.type == MediaType.AUDIO) {
-                            audioPlayer?.toggle(item.uri)
-                        } else if (!tutorial) {
-                            fullScreenOn = true
-                            val hint = if (item.type == MediaType.VIDEO) R.string.swipe_full_screen_hint_video else R.string.swipe_full_screen_hint
-                            Toast.makeText(context, hint, Toast.LENGTH_SHORT).show()
-                        }
-                    },
+                    onTapAudio = { item -> audioPlayer?.toggle(item.uri) },
                     fullScreen = fullScreen,
                     soundOn = soundOn,
-                    onExitFullScreen = { fullScreenOn = false },
-                    onUndo = if (fullScreen && state.canUndo) undo else null,
+                    // Only in full screen: on the normal card a clumsy pinch must not undo anything.
+                    onUndo = if (fullScreen && state.canUndo && !tutorial) undo else null,
                     modifier = Modifier.fillMaxSize(),
                     audioPlayer = audioPlayer,
                     contentPadding = if (tutorial || fullScreen) PaddingValues(0.dp) else covered,
@@ -490,6 +459,7 @@ fun SwipeScreen(
                     index = tutorialIndex.coerceIn(0, tutorialSteps.lastIndex),
                     onNext = ::nextTutorialStep,
                     onSkip = ::closeTutorial,
+                    modifier = if (fullScreen) Modifier.safeDrawingPadding() else Modifier,
                     album = album,
                     lastTried = lastStepTried,
                 )
@@ -513,35 +483,17 @@ fun SwipeScreen(
                 )
             }
             if (fullScreen) {
-                Surface(
-                    onClick = { fullScreenOn = false },
-                    shape = CircleShape,
-                    color = PhotoScrim.copy(alpha = 0.6f),
-                    contentColor = OnPhoto,
-                    modifier = Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(Spacing.m).size(48.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.action_back))
-                    }
-                }
-                val isVideo = top.type == MediaType.VIDEO
-                if (isVideo) {
-                    VideoLine(
-                        topState.video,
-                        Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(horizontal = Spacing.xl).padding(bottom = Spacing.xl),
-                    )
-                }
-                FullScreenUndo(
-                    offer = undoOffer,
-                    enabled = state.canUndo,
+                FullScreenControls(
+                    state = state,
+                    topState = topState,
+                    isVideo = top.type == MediaType.VIDEO,
+                    // The tutorial's panel takes the bottom, and its swipes decide nothing.
+                    showBottom = !tutorial,
+                    onBack = onBack,
+                    onReview = onReview,
                     onUndo = undo,
-                    onTimeout = { undoOffer = 0 },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .safeDrawingPadding()
-                        .padding(Spacing.l)
-                        // Above the line of a video.
-                        .padding(bottom = if (isVideo) LINE_TOUCH_HEIGHT + Spacing.s else 0.dp),
+                    listBounce = listBounce,
+                    menu = menu,
                 )
             }
             if (applying) {
@@ -613,14 +565,17 @@ private fun progressLine(state: SwipeUiState): String {
     val format = NumberFormat.getIntegerInstance()
     val remaining = pluralStringResource(R.plurals.swipe_remaining, state.stats.remainingCount, format.format(state.stats.remainingCount))
     if (state.staged.itemCount == 0) return remaining
-    val staged = pluralStringResource(
-        R.plurals.swipe_staged_counter,
-        state.staged.itemCount,
-        format.format(state.staged.itemCount),
-        formatSize(state.staged.totalBytes),
-    )
-    return stringResource(R.string.swipe_progress_with_staged, remaining, staged)
+    return stringResource(R.string.swipe_progress_with_staged, remaining, stagedText(state))
 }
+
+/** "3 items to delete, 12 MB". */
+@Composable
+private fun stagedText(state: SwipeUiState): String = pluralStringResource(
+    R.plurals.swipe_staged_counter,
+    state.staged.itemCount,
+    NumberFormat.getIntegerInstance().format(state.staged.itemCount),
+    formatSize(state.staged.totalBytes),
+)
 
 /**
  * The way to Review from the top bar while something is staged: the delete-list icon with the count on a badge. Both
@@ -628,27 +583,31 @@ private fun progressLine(state: SwipeUiState): String {
  */
 @Composable
 private fun ReviewAction(state: SwipeUiState, bounce: Bounce, onReview: () -> Unit) {
-    val format = NumberFormat.getIntegerInstance()
-    val staged = pluralStringResource(
-        R.plurals.swipe_staged_counter,
-        state.staged.itemCount,
-        format.format(state.staged.itemCount),
-        formatSize(state.staged.totalBytes),
-    )
-    // The badge sits outside the button: an IconButton clips its content to a circle, which cut the count off at
-    // large font sizes.
-    BadgedBox(
-        badge = { Badge(Modifier.bounceScale(bounce, strength = 1.5f)) { Text(format.format(state.staged.itemCount), maxLines = 1) } },
-        modifier = Modifier.padding(end = Spacing.s),
-    ) {
+    StagedBadge(state, bounce, Modifier.padding(end = Spacing.s)) {
         IconButton(onClick = onReview) {
             Icon(
                 painterResource(R.drawable.ic_delete),
-                contentDescription = stringResource(R.string.swipe_review_staged, staged),
+                contentDescription = stringResource(R.string.swipe_review_staged, stagedText(state)),
                 modifier = Modifier.bounceScale(bounce),
             )
         }
     }
+}
+
+/**
+ * [button] with the number of items on the delete list. The badge sits outside the button, which clips its content to a
+ * circle: that cut the count off at large font sizes.
+ */
+@Composable
+private fun StagedBadge(state: SwipeUiState, bounce: Bounce, modifier: Modifier = Modifier, button: @Composable () -> Unit) {
+    BadgedBox(
+        badge = {
+            Badge(Modifier.bounceScale(bounce, strength = 1.5f)) {
+                Text(NumberFormat.getIntegerInstance().format(state.staged.itemCount), maxLines = 1)
+            }
+        },
+        modifier = modifier,
+    ) { button() }
 }
 
 @Composable
@@ -736,25 +695,99 @@ internal fun SwipeDirection?.offScreen(width: Float, height: Float): Offset = wh
     null -> Offset.Zero
 }
 
-/** "Undo" over the full-screen card for a moment after each decision ([offer] counts them; 0 hides it). */
+/**
+ * The few controls of full screen: back (leaves the deck), the delete list with its count, the menu and Undo, as small
+ * dark circles clear of the camera, and a video's line. They fade while the picture is pinched.
+ */
 @Composable
-private fun FullScreenUndo(offer: Int, enabled: Boolean, onUndo: () -> Unit, onTimeout: () -> Unit, modifier: Modifier = Modifier) {
-    LaunchedEffect(offer) {
-        if (offer > 0) {
-            delay(UNDO_OFFER_MILLIS)
-            onTimeout()
-        }
-    }
-    AnimatedVisibility(offer > 0 && enabled, modifier, enter = fadeIn(), exit = fadeOut()) {
-        Surface(onClick = onUndo, shape = MaterialTheme.shapes.medium, color = PhotoScrim.copy(alpha = 0.6f), contentColor = OnPhoto) {
-            Row(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m), verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.ic_undo), contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(Spacing.s))
-                Text(stringResource(R.string.swipe_action_undo), style = MaterialTheme.typography.labelLarge)
+private fun BoxScope.FullScreenControls(
+    state: SwipeUiState,
+    topState: SwipeCardState,
+    isVideo: Boolean,
+    showBottom: Boolean,
+    onBack: () -> Unit,
+    onReview: () -> Unit,
+    onUndo: () -> Unit,
+    listBounce: Bounce,
+    menu: @Composable (anchor: @Composable (open: () -> Unit) -> Unit) -> Unit,
+) {
+    val fade = Modifier.graphicsLayer { alpha = topState.controlsAlpha }
+    Row(
+        Modifier.align(Alignment.TopCenter).then(fade).fillMaxWidth().safeDrawingPadding().padding(Spacing.m),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+    ) {
+        FullScreenButton(R.drawable.ic_arrow_back, stringResource(R.string.action_back), onBack)
+        Spacer(Modifier.weight(1f))
+        if (state.staged.itemCount > 0) {
+            StagedBadge(state, listBounce) {
+                FullScreenButton(
+                    R.drawable.ic_delete,
+                    stringResource(R.string.swipe_review_staged, stagedText(state)),
+                    onReview,
+                    iconModifier = Modifier.bounceScale(listBounce),
+                )
             }
+        }
+        menu { open -> FullScreenButton(R.drawable.ic_more_vert, stringResource(R.string.action_more), open) }
+    }
+    if (showBottom) {
+        Column(
+            Modifier.align(Alignment.BottomCenter).then(fade).safeDrawingPadding().padding(horizontal = Spacing.xl, vertical = Spacing.l),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Spacing.s),
+        ) {
+            if (state.canUndo) FullScreenButton(R.drawable.ic_undo, stringResource(R.string.swipe_action_undo), onUndo)
+            if (isVideo) VideoLine(topState.video)
         }
     }
 }
 
-private const val UNDO_OFFER_MILLIS = 3_000L
+@Composable
+private fun FullScreenButton(icon: Int, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, iconModifier: Modifier = Modifier) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = PhotoScrim.copy(alpha = 0.6f),
+        contentColor = OnPhoto,
+        modifier = modifier.size(48.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), contentDescription = label, modifier = iconModifier)
+        }
+    }
+}
+
+/** The deck's "more" menu under [anchor]. Trim and sound are only there for a video (null hides them). */
+@Composable
+private fun DeckMenu(
+    onTrim: (() -> Unit)?,
+    soundOn: Boolean?,
+    onSoundChange: (Boolean) -> Unit,
+    onRestart: () -> Unit,
+    onResetKeeps: () -> Unit,
+    anchor: @Composable (open: () -> Unit) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        anchor { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            val item = @Composable { label: Int, onClick: () -> Unit ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(label)) },
+                    onClick = {
+                        open = false
+                        onClick()
+                    },
+                )
+            }
+            if (soundOn != null) {
+                item(if (soundOn) R.string.swipe_sound_mute else R.string.swipe_sound_unmute) { onSoundChange(!soundOn) }
+            }
+            if (onTrim != null) item(R.string.viewer_trim, onTrim)
+            item(R.string.swipe_menu_restart, onRestart)
+            item(R.string.swipe_menu_reset_keeps, onResetKeeps)
+        }
+    }
+}
+
 private val PROGRESS_HEIGHT = 3.dp

@@ -11,6 +11,13 @@ All notable changes to SlideToDelete. Android versions follow `versionName` in `
   same.
 - "Favourites instead of Decide later" in Tools, Swipe actions, turns every Decide later swipe into a favourite.
 
+## Android, next version
+
+- Tapping a photo or video on the swipe card no longer opens another view. Pinch to zoom right on the card; the picture
+  goes back when you lift your fingers.
+- "Full screen" in Settings, Swipe actions, fills the whole screen while you swipe (off at first). Back, Undo, the delete
+  list and the menu stay visible, and Back leaves the deck directly.
+
 ## 2.4.0
 
 - Settings is a short page now: swipe actions, protection, reminders and appearance as one row each with the current

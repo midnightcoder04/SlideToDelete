@@ -173,6 +173,10 @@ class SwipeViewModel @Inject constructor(
     val buttons: StateFlow<SwipeButtons?> = preferences.swipeButtons
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Decks fill the whole screen (Settings > Swipe actions); null until read. */
+    val fullScreen: StateFlow<Boolean?> = preferences.swipeFullScreen
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     /** Audio cards start playing by themselves only with "Autoplay audio" on (off by default). */
     val autoplayAudio: StateFlow<Boolean> = preferences.autoplayAudio
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)

@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -174,7 +175,8 @@ fun SwipeCardOverlay(
         .background(gradient)
         .padding(start = Spacing.m, end = Spacing.s, top = Spacing.xl, bottom = Spacing.s)
 
-    Box(modifier.fillMaxSize().clip(MaterialTheme.shapes.extraLarge)) {
+    // Out of the way while the picture is pinched.
+    Box(modifier.fillMaxSize().graphicsLayer { alpha = topState.controlsAlpha }.clip(MaterialTheme.shapes.extraLarge)) {
         when (spec.placement) {
             ControlsPlacement.BOTTOM_ROW -> Column(
                 Modifier

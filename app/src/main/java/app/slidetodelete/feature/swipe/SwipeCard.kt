@@ -125,13 +125,13 @@ class SwipeCardState(start: Offset = Offset.Zero) {
     var committed by mutableStateOf(false)
         private set
 
-    /** Pinch zoom in full screen: held only while two fingers are down, so one finger always swipes. */
+    /** Pinch zoom of the picture: held only while two fingers are down, so one finger always swipes. */
     var zoom by mutableFloatStateOf(1f)
         private set
     var zoomPan by mutableStateOf(Offset.Zero)
         private set
 
-    /** Zooms by [change] around [focus] (relative to the card's centre), keeping the card's edges off the screen. */
+    /** Zooms by [change] around [focus] (relative to the card's centre), keeping the picture's edges out of the card. */
     fun zoomBy(change: Float, focus: Offset, pan: Offset) {
         val next = (zoom * change).coerceIn(1f, MAX_ZOOM)
         val moved = focus - (focus - zoomPan) * (next / zoom) + pan
@@ -140,6 +140,9 @@ class SwipeCardState(start: Offset = Offset.Zero) {
         zoom = next
         zoomPan = Offset(moved.x.coerceIn(-maxX, maxX), moved.y.coerceIn(-maxY, maxY))
     }
+
+    /** How visible what floats over the picture is: it fades as a pinch starts, and returns as the picture snaps back. */
+    val controlsAlpha: Float get() = (1f - (zoom - 1f) / CONTROLS_FADE_ZOOM).coerceIn(0f, 1f)
 
     suspend fun resetZoom() {
         val fromZoom = zoom
@@ -203,6 +206,7 @@ class SwipeCardState(start: Offset = Offset.Zero) {
         const val FLY_MILLIS = 220
         const val MAX_ZOOM = 6f
         const val ZOOM_RESET_MILLIS = 180
+        const val CONTROLS_FADE_ZOOM = 0.2f
     }
 }
 
@@ -220,9 +224,10 @@ class SwipeCardState(start: Offset = Offset.Zero) {
  * buttons); only the audio card, whose own controls sit at the bottom, keeps clear of it. Photos and videos fill the
  * whole card.
  *
- * In [fullScreen] the cards are edge to edge on plain black. Swipes work the same, a double tap
- * (instead of a tap) calls [onExitFullScreen], a pinch zooms until the fingers lift and a two-finger tap calls [onUndo]
- * (null when there is nothing to undo). Videos are silent unless [soundOn], and play at double speed while held down (backward on the left half).
+ * A pinch zooms the picture inside its card until the fingers lift. A tap does nothing on a photo or video, and calls
+ * [onTapAudio] on an audio card. A two-finger tap calls [onUndo] when it is set. Videos are silent unless [soundOn], and
+ * play at double speed while held down (backward on the left half). In [fullScreen] the cards are edge to edge on plain
+ * black; every gesture works the same.
  */
 @Composable
 fun SwipeCardStack(
@@ -232,14 +237,13 @@ fun SwipeCardStack(
     actions: SwipeActionMap,
     album: AlbumTarget?,
     onAct: (MediaItem, SwipeAction) -> Unit,
-    onOpen: (MediaItem) -> Unit,
     modifier: Modifier = Modifier,
     audioPlayer: AudioPlayerState? = null,
     onChangeAlbum: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     onPracticeSwipe: ((SwipeDirection) -> Unit)? = null,
     fullScreen: Boolean = false,
-    onExitFullScreen: () -> Unit = {},
+    onTapAudio: (MediaItem) -> Unit = {},
     soundOn: Boolean = false,
     onUndo: (() -> Unit)? = null,
 ) {
@@ -251,8 +255,7 @@ fun SwipeCardStack(
     val latestOnAct = rememberUpdatedState(onAct)
     val latestActions = rememberUpdatedState(actions)
     val latestAlbum = rememberUpdatedState(album)
-    val latestOnOpen = rememberUpdatedState(onOpen)
-    val latestOnExit = rememberUpdatedState(onExitFullScreen)
+    val latestTapAudio = rememberUpdatedState(onTapAudio)
     val latestPractice = rememberUpdatedState(onPracticeSwipe)
     val latestUndo = rememberUpdatedState(onUndo)
     topState.active = actions.assigned.mapTo(HashSet()) { it.first }
@@ -308,12 +311,7 @@ fun SwipeCardStack(
             if (onChangeAlbum != null && actions.directionOf(SwipeAction.MOVE_TO_ALBUM) != null) {
                 add(stringResource(R.string.swipe_action_change_album) to { onChangeAlbum(); true })
             }
-            if (fullScreen) {
-                add(stringResource(R.string.swipe_action_exit_full_screen) to { onExitFullScreen(); true })
-                if (onUndo != null) add(stringResource(R.string.swipe_action_undo) to { onUndo(); true })
-            } else {
-                add(stringResource(R.string.swipe_action_open) to { latestTop.value?.let(onOpen); true })
-            }
+            if (onUndo != null) add(stringResource(R.string.swipe_action_undo) to { onUndo(); true })
         }
     }
 
@@ -322,8 +320,7 @@ fun SwipeCardStack(
             .semantics {
                 if (top != null) customActions = accessibilityActions.map { (label, run) -> CustomAccessibilityAction(label) { run() } }
             }
-            .pointerInput(topState, fullScreen) {
-                if (!fullScreen) return@pointerInput
+            .pointerInput(topState) {
                 var reset: Job? = null
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -345,7 +342,7 @@ fun SwipeCardStack(
                         }
                         if (pinching) {
                             val centroid = event.calculateCentroid(useCurrent = false)
-                            if (centroid != Offset.Unspecified && event.changes.count { it.pressed } > 1) {
+                            if (centroid != Offset.Unspecified && event.changes.count { it.pressed } > 1 && latestTop.value?.type != MediaType.AUDIO) {
                                 val centre = Offset(size.width / 2f, size.height / 2f)
                                 topState.zoomBy(event.calculateZoom(), centroid - centre, event.calculatePan())
                             }
@@ -393,13 +390,8 @@ fun SwipeCardStack(
                     scope.launch { topState.dragBy(amount.x, amount.y) }
                 }
             }
-            // Keyed on the mode, so outside full screen a tap opens at once instead of waiting for a second one.
-            .pointerInput(fullScreen) {
-                if (fullScreen) {
-                    detectTapGestures(onDoubleTap = { latestOnExit.value() })
-                } else {
-                    detectTapGestures(onTap = { latestTop.value?.let(latestOnOpen.value) })
-                }
+            .pointerInput(Unit) {
+                detectTapGestures(onTap = { latestTop.value?.takeIf { it.type == MediaType.AUDIO }?.let(latestTapAudio.value) })
             },
     ) {
         val w = constraints.maxWidth.toFloat()
@@ -456,14 +448,12 @@ private fun TopCard(
 ) {
     Box(
         Modifier.graphicsLayer {
-            translationX = state.offsetX.value + state.zoomPan.x
-            translationY = state.offsetY.value + state.zoomPan.y
-            scaleX = state.zoom
-            scaleY = state.zoom
+            translationX = state.offsetX.value
+            translationY = state.offsetY.value
             rotationZ = if (state.width > 0f) state.offsetX.value / state.width * MAX_ROTATION_DEGREES else 0f
         },
     ) {
-        MediaCard(item = item, isTop = true, playVideo = playVideo, audioPlayer = audioPlayer, contentPadding = contentPadding, fullScreen = fullScreen, soundOn = soundOn, video = state.video)
+        MediaCard(item = item, isTop = true, playVideo = playVideo, audioPlayer = audioPlayer, contentPadding = contentPadding, fullScreen = fullScreen, soundOn = soundOn, state = state)
         SkimLabel(state.video, Modifier.align(Alignment.TopCenter).padding(top = if (fullScreen) 104.dp else 48.dp))
         // Recomposes only when the direction changes; how far the drag is only matters for drawing.
         val direction by remember(state) { derivedStateOf { state.indicator.takeIf { it.progress > 0f }?.direction } }
@@ -550,7 +540,8 @@ private fun ActionStamp(action: SwipeAction, color: Color, label: String, modifi
  * One card: the photo (or the playing video for the top card), whole and never cropped. Around a picture that does not
  * fill the card, a blurred, darkened enlargement of it fills the rest. Audio gets its own card (artwork or a large icon, title and artist, and play controls on the top card
  * when [audioPlayer] is given), kept clear of [contentPadding]. In [fullScreen] the photo or video is alone on black,
- * with square corners. A video is silent unless [soundOn].
+ * with square corners. A video is silent unless [soundOn]. [state] (top card only) moves the video and zooms the picture
+ * within the card's edge.
  */
 @Composable
 fun MediaCard(
@@ -562,7 +553,7 @@ fun MediaCard(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     fullScreen: Boolean = false,
     soundOn: Boolean = false,
-    video: VideoControl? = null,
+    state: SwipeCardState? = null,
 ) {
     if (item.type == MediaType.AUDIO) {
         AudioCard(item, if (isTop) audioPlayer else null, contentPadding, modifier)
@@ -575,14 +566,23 @@ fun MediaCard(
             .background(if (fullScreen) Color.Black else PhotoScrim),
     ) {
         if (!fullScreen) BlurredBackdrop(item.uri)
+        // Inside the clip above, so a zoomed picture stays within the card's rounded edge.
+        val picture = Modifier.fillMaxSize().graphicsLayer {
+            if (state != null) {
+                translationX = state.zoomPan.x
+                translationY = state.zoomPan.y
+                scaleX = state.zoom
+                scaleY = state.zoom
+            }
+        }
         if (item.type == MediaType.VIDEO && isTop) {
-            LoopingVideo(item.uri, muted = !soundOn, playing = playVideo, modifier = Modifier.fillMaxSize(), control = video)
+            LoopingVideo(item.uri, muted = !soundOn, playing = playVideo, modifier = picture, control = state?.video)
         } else {
             AsyncImage(
                 model = item.uri,
                 contentDescription = item.displayName,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
+                modifier = picture,
             )
         }
     }

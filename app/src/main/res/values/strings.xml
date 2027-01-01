@@ -1141,6 +1141,8 @@
     <string name="settings_swipe_buttons_small_desc">A row of buttons over the bottom of the photo: Keep in the middle, the other directions and Undo around it.</string>
     <string name="settings_swipe_buttons_hidden">Hidden</string>
     <string name="settings_swipe_buttons_hidden_desc">Only Undo stays, so the photo shows almost uncovered. Swipe to decide. TalkBack still offers every action.</string>
+    <string name="settings_swipe_full_screen">Full screen</string>
+    <string name="settings_swipe_full_screen_body">Photos and videos fill the whole screen while you swipe. Tap with two fingers to undo.</string>
     <string name="settings_swipe_sounds">Swipe sounds</string>
     <string name="settings_swipe_sounds_body">Short sounds for delete, keep and a finished deck. Silent when the phone is.</string>
     <string name="settings_swipe_change">change</string>
@@ -1223,12 +1225,8 @@
     <string name="suggestions_subtitle">Biggest savings first. You check everything before it goes.</string>
     <string name="suggestions_prompt_open">Turn on</string>
     <string name="suggestions_prompt_dismiss_short">Not now</string>
-    <string name="swipe_action_open">Open full screen</string>
-    <string name="swipe_action_exit_full_screen">Exit full screen</string>
     <string name="swipe_sound_mute">Mute videos</string>
     <string name="swipe_sound_unmute">Turn on video sound</string>
-    <string name="swipe_full_screen_hint">Double tap to go back. Tap with two fingers to undo.</string>
-    <string name="swipe_full_screen_hint_video">Double tap to go back. Hold the right side to play fast, the left to rewind.</string>
     <!-- Shown while a video is held down and plays at double speed -->
     <string name="swipe_video_fast">2× speed</string>
     <string name="swipe_video_rewind">Rewind</string>

@@ -228,6 +228,13 @@ class UserPreferencesRepository @Inject constructor(
         dataStore.edit { it[Keys.SWIPE_SOUNDS] = enabled }
     }
 
+    /** Swipe decks fill the whole screen, without bars (off by default). */
+    val swipeFullScreen: Flow<Boolean> = dataStore.data.map { it[Keys.SWIPE_FULL_SCREEN] ?: false }
+
+    suspend fun setSwipeFullScreen(enabled: Boolean) {
+        dataStore.edit { it[Keys.SWIPE_FULL_SCREEN] = enabled }
+    }
+
     /** Set once the user opened smart cleanup; from then on analysis also catches up in the background. */
     val smartAnalysisEnabled: Flow<Boolean> = dataStore.data.map { it[Keys.SMART_ANALYSIS_ENABLED] ?: false }
 
@@ -509,6 +516,7 @@ class UserPreferencesRepository @Inject constructor(
         val FREE_UP_HINTS = stringPreferencesKey("free_up_hints")
         val ROUND_SIZE = intPreferencesKey("round_size")
         val SWIPE_SOUNDS = booleanPreferencesKey("swipe_sounds")
+        val SWIPE_FULL_SCREEN = booleanPreferencesKey("swipe_full_screen")
         val SWIPE_BUTTONS = stringPreferencesKey("swipe_buttons")
     }
 

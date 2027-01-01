@@ -1,7 +1,7 @@
 package app.slidetodelete.feature.swipe
 
 /**
- * Tells a two-finger tap (undo in full screen) from a pinch: exactly two fingers, down and up again quickly, neither
+ * Tells a two-finger tap (undo in full screen) from a pinch (zoom): exactly two fingers, down and up again quickly, neither
  * having moved further than the touch slop.
  */
 object TwoFingerTap {

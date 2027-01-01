@@ -78,6 +78,13 @@ class SwipeActionsViewModel @Inject constructor(
         viewModelScope.launch { preferences.setSwipeSounds(enabled) }
     }
 
+    val fullScreen: StateFlow<Boolean> = preferences.swipeFullScreen
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun setFullScreen(enabled: Boolean) {
+        viewModelScope.launch { preferences.setSwipeFullScreen(enabled) }
+    }
+
     /** Whether the swipe tutorial has been seen (so "Show swipe tutorial" has something to do); null until read. */
     val tutorialSeen: StateFlow<Boolean?> = preferences.swipeHintSeen
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -116,7 +123,7 @@ class SwipeActionsViewModel @Inject constructor(
 
 /**
  * "Swipe actions": the directions on a [SwipePad], favourites instead of "Decide later", the album for "Move to an album"
- * when that action is in use, "Swipe sounds", and "Reset to defaults" (directions and the card's buttons, which are set
+ * when that action is in use, "Full screen", "Swipe sounds", and "Reset to defaults" (directions and the card's buttons, which are set
  * under Advanced).
  */
 @Composable
@@ -126,6 +133,7 @@ fun SwipeActionsSection(modifier: Modifier = Modifier, viewModel: SwipeActionsVi
     val choices by viewModel.albumChoices.collectAsStateWithLifecycle()
     val buttons by viewModel.buttons.collectAsStateWithLifecycle()
     val sounds by viewModel.sounds.collectAsStateWithLifecycle()
+    val fullScreen by viewModel.fullScreen.collectAsStateWithLifecycle()
     var pickingAlbum by rememberSaveable { mutableStateOf(false) }
 
     SettingsGroup(
@@ -148,6 +156,12 @@ fun SwipeActionsSection(modifier: Modifier = Modifier, viewModel: SwipeActionsVi
                 onClick = { pickingAlbum = true },
             )
         }
+        SwitchRow(
+            title = stringResource(R.string.settings_swipe_full_screen),
+            checked = fullScreen,
+            onCheckedChange = viewModel::setFullScreen,
+            body = stringResource(R.string.settings_swipe_full_screen_body),
+        )
         SwitchRow(
             title = stringResource(R.string.settings_swipe_sounds),
             checked = sounds,
