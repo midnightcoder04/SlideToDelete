@@ -17,6 +17,7 @@ Go through your gallery one full-size card at a time: swipe left to put an item 
 it, up to decide later, down to share it. Undo any swipe. Choose what each direction does when you start: delete,
 keep, later, share, add to favourites, move to an album or shrink, also the same on several sides. What you put off
 waits in a "Decide later" deck. A short tutorial shows the gestures the first time.
+Pinch to zoom in. If you like, sideways swipes only browse, or the deck fills the screen.
 Pick a deck: everything, a folder, a month, screenshots, videos, largest first, random, or any filter you saved.
 
 FINISH SOMETHING TODAY

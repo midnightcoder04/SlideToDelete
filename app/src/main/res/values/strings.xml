@@ -1237,6 +1237,14 @@
     <!-- Under a size on Home ("3.2 GB"), and the button next to it -->
     <string name="home_trash_space">Still in the trash</string>
     <string name="home_trash_empty">Empty</string>
+    <!-- Swipe tab: put a filter together and swipe what matches -->
+    <string name="filter_deck_open">Filter what to swipe</string>
+    <string name="filter_deck_title">What to swipe</string>
+    <string name="filter_deck_any">Any</string>
+    <string name="filter_deck_order">Order</string>
+    <string name="filter_deck_nothing">Nothing left to sort</string>
+    <!-- %1$s is the name the user gave the filter -->
+    <string name="filter_deck_saved">Saved \"%1$s\". It is in this list now.</string>
     <string name="suggestions_prompt_open">Turn on</string>
     <string name="suggestions_prompt_dismiss_short">Not now</string>
     <string name="swipe_sound_mute">Mute videos</string>

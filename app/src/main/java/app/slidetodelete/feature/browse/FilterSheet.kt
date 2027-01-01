@@ -86,12 +86,8 @@ fun FilterSheet(
 ) {
     var pickingRange by rememberSaveable { mutableStateOf(false) }
     val sections = dimension?.let { listOf(it) } ?: FilterDimension.entries
-    // The full sheet opens expanded; a single-section sheet may rest half open.
-    val sheetState = if (dimension == null) {
-        rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
-    } else {
-        rememberBottomSheetState(SheetValue.Hidden)
-    }
+    // Open or closed, never half open: from there Back would first have to go through another step.
+    val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item(key = "title") {

@@ -21,6 +21,8 @@ All notable changes to SlideToDelete. Android versions follow `versionName` in `
   puts on the delete list and down shares. Photos you pass are not marked, and each deck opens where you stopped.
 - Home says how much space the trash still takes, from 100 MB, with a button that opens the trash and asks whether to
   empty it.
+- A filter button on the Swipe tab: choose type, size, date, folder, video length, resolution or category, see how much
+  matches, and swipe just that. Save it to keep it as a deck.
 
 ## 2.4.0
 

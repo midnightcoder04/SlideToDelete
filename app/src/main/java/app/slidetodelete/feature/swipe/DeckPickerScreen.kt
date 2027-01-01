@@ -110,6 +110,8 @@ fun DeckPickerRoute(
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val startedOver = stringResource(R.string.deck_started_over)
+    val resources = LocalResources.current
+    var filtering by rememberSaveable { mutableStateOf(false) }
     DeckPickerScreen(
         state = state,
         actions = DeckActions(
@@ -124,8 +126,22 @@ fun DeckPickerRoute(
         onSort = viewModel::setSort,
         onHideFinished = viewModel::setHideFinished,
         onStartRound = { size -> viewModel.startRound(size) { onOpenDeck(DeckId.Round) } },
+        onFilter = { filtering = true },
         snackbar = snackbar,
     )
+    if (filtering) {
+        FilterDeckSheet(
+            onStart = { deck ->
+                filtering = false
+                onOpenDeck(deck)
+            },
+            onSaved = { name ->
+                filtering = false
+                scope.launch { snackbar.showSnackbar(resources.getString(R.string.filter_deck_saved, name)) }
+            },
+            onDismiss = { filtering = false },
+        )
+    }
 }
 
 /** The Swipe tab: pick what to swipe through. Staged items are reached through the app-wide Review pill. */
@@ -140,6 +156,7 @@ fun DeckPickerScreen(
     onSort: (DeckSort) -> Unit = {},
     onHideFinished: (Boolean) -> Unit = {},
     onStartRound: (Int) -> Unit = {},
+    onFilter: () -> Unit = {},
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -167,6 +184,7 @@ fun DeckPickerScreen(
             stringResource(if (searching) R.string.browse_search_close else R.string.deck_search),
             { if (searching) closeSearch() else search("", true) },
         )
+        if (!searching) TopBarAction(R.drawable.ic_filter, stringResource(R.string.filter_deck_open), onFilter)
         SortMenu(shown, onSort, onHideFinished)
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
