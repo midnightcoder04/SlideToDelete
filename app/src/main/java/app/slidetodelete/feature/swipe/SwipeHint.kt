@@ -101,6 +101,7 @@ private fun HintRow(rotation: Float, color: Color, text: String) {
  * the gesture and one line of text in a panel at the bottom. The card underneath stays draggable; the screen turns a
  * practice swipe into [SwipeTutorial.afterSwipe] instead of a decision. "Next" and "Skip" always work, so TalkBack
  * users never need the gesture; each step's text is announced as it changes. With animations off the cue stands still.
+ * While [browsing] the sideways swipes are only mentioned, as they decide nothing.
  * The last step adds that nothing is removed until Review; [lastTried] says its swipe was practised, which ends the cue.
  */
 @Composable
@@ -112,6 +113,7 @@ fun SwipeTutorialOverlay(
     modifier: Modifier = Modifier,
     album: AlbumTarget? = null,
     lastTried: Boolean = false,
+    browsing: Boolean = false,
 ) {
     val step = steps.getOrNull(index) ?: return
     val last = index == steps.lastIndex
@@ -123,6 +125,7 @@ fun SwipeTutorialOverlay(
         TutorialStep.Finish -> stringResource(R.string.swipe_tutorial_finish)
     }
     val notes = buildList {
+        if (browsing && last) add(stringResource(R.string.swipe_tutorial_browse))
         if (step is TutorialStep.Swipe && !(last && lastTried)) add(stringResource(R.string.swipe_tutorial_practice))
         if (step is TutorialStep.Swipe && last) add(stringResource(R.string.swipe_tutorial_finish))
         if (last) add(stringResource(R.string.swipe_hint_settings))

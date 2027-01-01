@@ -154,7 +154,7 @@ fun HomeScreen(
                 scrollBehavior = scrollBehavior,
                 actions = {
                     TopBarAction(R.drawable.ic_stats, stringResource(R.string.stats_title), { onNavigate(AppRoute.Stats) })
-                    TopBarAction(R.drawable.ic_delete, stringResource(R.string.feature_trash_title), { onNavigate(AppRoute.Trash) })
+                    TopBarAction(R.drawable.ic_delete, stringResource(R.string.feature_trash_title), { onNavigate(AppRoute.Trash()) })
                     TopBarAction(R.drawable.ic_settings, stringResource(R.string.action_settings), { onNavigate(AppRoute.Settings) })
                 },
             )
@@ -216,10 +216,10 @@ fun HomeScreen(
             }
             // While the quick win is on offer the app asks for nothing else (no usage-access prompt, no search for similar photos).
             val offering = quickWin is QuickWinOffer.Show
-            val freeUp = FreeUpRow.list(state.similar?.takeIf { it.count > 0 || !offering }, state.suggestions.items)
+            val freeUp = FreeUpRow.list(state.similar?.takeIf { it.count > 0 || !offering }, state.suggestions.items, state.trashBytes ?: 0L)
             val prompt = state.suggestions.prompt.takeUnless { offering }
-            // Not before similar photos are counted: a row that joins the list later moves the others under a finger.
-            if (state.similar != null && (freeUp.isNotEmpty() || prompt != null)) {
+            // Not before similar photos are counted and the trash is read: a row that joins the list later moves the others under a finger.
+            if (state.similar != null && state.trashBytes != null && (freeUp.isNotEmpty() || prompt != null)) {
                 item(key = "free_up") { FreeUpSpace(freeUp, prompt, onNavigate, onDismissSuggestionPrompt, Modifier.animateItem()) }
             }
             if (state.largestFolders.isNotEmpty()) {

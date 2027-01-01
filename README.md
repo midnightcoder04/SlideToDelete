@@ -11,9 +11,11 @@ Kotlin, Jetpack Compose, Material 3. Android 11 (API 30) and later.
 - **Swipe decks:** one card at a time, with an action per direction. Defaults: left deletes, right keeps, up decides
   later, down shares. Each direction can be set to delete, keep, later, share, add to favourites, move to an
   album or shrink, also the same on several. What was put off waits in a "Decide later" deck. Every action can be undone.
+  Pinch to zoom on the card. Optional: full screen, and sideways swipes that only browse (up deletes, down shares).
 - **Review before removal:** swiping only marks items. Nothing is removed until you confirm on the Review screen;
   media then goes to Android's trash, other files to the app's own 30-day trash.
-- **Browse:** filters, sort, multi-select, saved filters and "swipe this filter".
+- **Browse:** filters, sort, multi-select, saved filters and "swipe this filter". The Swipe tab has the same filters, to
+  swipe just what matches.
 - **Smart cleanup:** exact duplicates, similar photos and bursts, blurry and dark photos, old screenshots and
   screen recordings, chat-app media, large videos, duplicate files of any type, and photo categories sorted by an
   on-device model (see `docs/photo-categories.md`).
@@ -21,7 +23,7 @@ Kotlin, Jetpack Compose, Material 3. Android 11 (API 30) and later.
   kept only if it matches), video compression and trim, motion photo to still, optional auto-shrink of old media.
 - **Move instead of delete:** copy to an SD card or USB drive, verify, then remove the phone copy.
 - **Protection:** favourites and albums you choose are never offered for cleanup.
-- **Also:** audio cleanup, unused apps, storage map, goals, stats with a shareable "space freed" card, home-screen
+- **Also:** a reminder of the space the trash still takes, audio cleanup, unused apps, storage map, goals, stats with a shareable "space freed" card, home-screen
   widget, optional reminders.
 
 ## iPhone and iPad

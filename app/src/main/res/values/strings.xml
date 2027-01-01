@@ -1022,6 +1022,13 @@
     <string name="swipe_tutorial_right">Swipe right to %1$s.</string>
     <string name="swipe_tutorial_up">Swipe up to %1$s.</string>
     <string name="swipe_tutorial_down">Swipe down to %1$s.</string>
+    <string name="swipe_tutorial_browse">Swipe left and right to look through the deck. That marks nothing.</string>
+    <!-- Browsing a deck sideways: TalkBack actions, place in the deck ("12 of 340") and the two ends -->
+    <string name="swipe_browse_next">Next</string>
+    <string name="swipe_browse_previous">Previous</string>
+    <string name="swipe_browse_position">%1$s of %2$s</string>
+    <string name="swipe_browse_last">That was the last one</string>
+    <string name="swipe_browse_first">That was the first one</string>
     <string name="swipe_tutorial_practice">Try it on this card. It springs back and nothing is recorded.</string>
     <string name="swipe_tutorial_finish">Nothing is removed until you open Review and confirm. Undo brings back the last card.</string>
     <!-- %1$d current step, %2$d number of steps -->
@@ -1141,6 +1148,12 @@
     <string name="settings_swipe_buttons_small_desc">A row of buttons over the bottom of the photo: Keep in the middle, the other directions and Undo around it.</string>
     <string name="settings_swipe_buttons_hidden">Hidden</string>
     <string name="settings_swipe_buttons_hidden_desc">Only Undo stays, so the photo shows almost uncovered. Swipe to decide. TalkBack still offers every action.</string>
+    <string name="settings_browse_mode">Swipe sideways to browse</string>
+    <string name="settings_browse_mode_body">Left and right move through the deck, up deletes and down shares. Photos you pass are not marked.</string>
+    <string name="settings_swipe_actions_browsing">Swiping sideways browses, up deletes and down shares. To use your own directions again, turn off \u201cSwipe sideways to browse\u201d under Advanced.</string>
+    <string name="settings_summary_browse">Sideways: Browse</string>
+    <string name="settings_swipe_full_screen">Full screen</string>
+    <string name="settings_swipe_full_screen_body">Photos and videos fill the whole screen while you swipe. Tap with two fingers to undo.</string>
     <string name="settings_swipe_sounds">Swipe sounds</string>
     <string name="settings_swipe_sounds_body">Short sounds for delete, keep and a finished deck. Silent when the phone is.</string>
     <string name="settings_swipe_change">change</string>
@@ -1221,14 +1234,21 @@
     <string name="home_ring_description">%1$s used of %2$s, %3$s free</string>
     <string name="home_start_action">Start swiping</string>
     <string name="suggestions_subtitle">Biggest savings first. You check everything before it goes.</string>
+    <!-- Under a size on Home ("3.2 GB"), and the button next to it -->
+    <string name="home_trash_space">Still in the trash</string>
+    <string name="home_trash_empty">Empty</string>
+    <!-- Swipe tab: put a filter together and swipe what matches -->
+    <string name="filter_deck_open">Filter what to swipe</string>
+    <string name="filter_deck_title">What to swipe</string>
+    <string name="filter_deck_any">Any</string>
+    <string name="filter_deck_order">Order</string>
+    <string name="filter_deck_nothing">Nothing left to sort</string>
+    <!-- %1$s is the name the user gave the filter -->
+    <string name="filter_deck_saved">Saved \"%1$s\". It is in this list now.</string>
     <string name="suggestions_prompt_open">Turn on</string>
     <string name="suggestions_prompt_dismiss_short">Not now</string>
-    <string name="swipe_action_open">Open full screen</string>
-    <string name="swipe_action_exit_full_screen">Exit full screen</string>
     <string name="swipe_sound_mute">Mute videos</string>
     <string name="swipe_sound_unmute">Turn on video sound</string>
-    <string name="swipe_full_screen_hint">Double tap to go back. Tap with two fingers to undo.</string>
-    <string name="swipe_full_screen_hint_video">Double tap to go back. Hold the right side to play fast, the left to rewind.</string>
     <!-- Shown while a video is held down and plays at double speed -->
     <string name="swipe_video_fast">2× speed</string>
     <string name="swipe_video_rewind">Rewind</string>

@@ -165,6 +165,19 @@ object DeckQueryBuilder {
         )
     }
 
+    /** Every id [queue] would offer, in the same order: what swiping sideways moves through. */
+    fun queueIds(deck: DeckDefinition, randomSeed: Long): SqlQuery {
+        val where = filterClause(deck.filter)
+        val order = orderClause(deck.order, randomSeed)
+        return SqlQuery(
+            "SELECT m.id FROM media_item m WHERE ${where.sql} AND $UNDECIDED AND $NOT_LATER ORDER BY ${order.sql}",
+            where.args + deck.id.key + order.args,
+        )
+    }
+
+    /** The items with these [ids], in no particular order. */
+    fun items(ids: List<Long>): SqlQuery = SqlQuery("SELECT m.* FROM media_item m WHERE m.id IN (${placeholders(ids.size)})", ids)
+
     /**
      * One row: item_count/total_bytes over the whole deck, undecided_count/undecided_bytes (not kept, not
      * staged, not protected) and remaining_count (also not skipped in this session).

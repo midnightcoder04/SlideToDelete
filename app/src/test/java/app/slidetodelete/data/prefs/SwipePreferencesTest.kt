@@ -15,6 +15,7 @@ class SwipePreferencesTest {
 
     private val actionsKey = stringPreferencesKey("swipe_actions")
     private val buttonsKey = stringPreferencesKey("swipe_buttons")
+    private val browseKey = booleanPreferencesKey("browse_mode")
     private val albumPathKey = stringPreferencesKey("swipe_album_path")
     private val tutorialSeenKey = booleanPreferencesKey("swipe_hint_seen")
 
@@ -35,12 +36,14 @@ class SwipePreferencesTest {
         val prefs = mutablePreferencesOf(
             actionsKey to custom.encode(),
             buttonsKey to SwipeButtons.SMALL.key,
+            browseKey to true,
         )
 
         UserPreferencesRepository.resetSwipeActions(prefs)
 
         assertEquals(SwipeActionMap.DEFAULT, SwipeActionMap.decode(prefs[actionsKey]))
         assertNull(prefs[buttonsKey])
+        assertNull(prefs[browseKey])
         assertEquals(SwipeButtons.HIDDEN, SwipeButtons.fromKey(prefs[buttonsKey]))
     }
 

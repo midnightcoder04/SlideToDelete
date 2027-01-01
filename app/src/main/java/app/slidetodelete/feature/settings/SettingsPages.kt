@@ -220,6 +220,7 @@ private fun LazyListScope.advancedItems(state: SettingsUiState, viewModel: Setti
     }
     item(key = "swiping") {
         SettingsGroup(title = stringResource(R.string.settings_section_swipe)) {
+            BrowseModeRow()
             SwipeButtonsRow()
             AutoplayAudioRow()
         }

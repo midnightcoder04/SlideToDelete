@@ -99,6 +99,16 @@ interface SwipeDao {
     fun observeStats(query: SupportSQLiteQuery): Flow<DeckStatsRow>
 
     @Transaction
+    @RawQuery(
+        observedEntities = [
+            MediaEntity::class, StagedDeletionEntity::class, KeepDecisionEntity::class, SwipeActionEntity::class,
+            ProtectedBucketEntity::class, ProtectionSettingEntity::class, FavoriteRequestEntity::class,
+            SmartSetMemberEntity::class,
+        ],
+    )
+    fun observeIds(query: SupportSQLiteQuery): Flow<List<Long>>
+
+    @Transaction
     @RawQuery
     suspend fun queryIds(query: SupportSQLiteQuery): List<Long>
 

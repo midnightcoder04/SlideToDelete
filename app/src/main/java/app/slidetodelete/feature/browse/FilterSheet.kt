@@ -57,6 +57,7 @@ import app.slidetodelete.data.browse.SizePreset
 import app.slidetodelete.data.db.FolderDeckRow
 import app.slidetodelete.data.swipe.MediaKind
 import app.slidetodelete.ui.components.SectionHeader
+import app.slidetodelete.ui.components.SheetBackHandler
 import app.slidetodelete.ui.components.SwitchRow
 import app.slidetodelete.ui.components.formatItemCount
 import app.slidetodelete.ui.theme.Spacing
@@ -86,13 +87,10 @@ fun FilterSheet(
 ) {
     var pickingRange by rememberSaveable { mutableStateOf(false) }
     val sections = dimension?.let { listOf(it) } ?: FilterDimension.entries
-    // The full sheet opens expanded; a single-section sheet may rest half open.
-    val sheetState = if (dimension == null) {
-        rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
-    } else {
-        rememberBottomSheetState(SheetValue.Hidden)
-    }
+    // Open or closed, never half open: from there Back would first have to go through another step.
+    val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        SheetBackHandler(sheetState, onDismiss)
         LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item(key = "title") {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {

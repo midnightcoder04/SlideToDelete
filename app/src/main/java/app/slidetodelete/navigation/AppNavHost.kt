@@ -155,7 +155,7 @@ private fun AppNavGraph(navController: NavHostController, startDestination: AppR
             ReviewRoute(
                 onBack = back,
                 // Replace Review with Trash so Back from Trash returns to where Review was opened.
-                onOpenTrash = { navController.navigate(AppRoute.Trash) { popUpTo<AppRoute.Review> { inclusive = true } } },
+                onOpenTrash = { navController.navigate(AppRoute.Trash()) { popUpTo<AppRoute.Review> { inclusive = true } } },
                 onMove = { skipped -> navController.navigate(AppRoute.Moves(skipped)) { popUpTo<AppRoute.Review> { inclusive = true } } },
             )
         }

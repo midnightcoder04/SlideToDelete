@@ -1,8 +1,10 @@
 package app.slidetodelete.feature.trash
 
 import android.app.PendingIntent
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.navigation.toRoute
 import app.slidetodelete.data.delete.DeletionEngine
 import app.slidetodelete.data.delete.DeletionPlanner
 import app.slidetodelete.data.delete.FileDeletionEngine
@@ -11,10 +13,13 @@ import app.slidetodelete.data.db.FileTrashEntity
 import app.slidetodelete.data.files.FilesRepository
 import app.slidetodelete.data.delete.TrashExpiry
 import app.slidetodelete.data.delete.TrashedItem
+import app.slidetodelete.navigation.AppRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Clock
@@ -70,12 +75,26 @@ class TrashViewModel @Inject constructor(
     private val fileEngine: FileDeletionEngine,
     private val filesRepository: FilesRepository,
     private val clock: Clock,
+    private val savedState: SavedStateHandle,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TrashUiState())
     val uiState: StateFlow<TrashUiState> = _uiState.asStateFlow()
 
+    /** Done once the app trash was read for the first time. */
+    private val filesRead = CompletableDeferred<Unit>()
+
     init {
+        // "Empty" on Home: ask straight away, once both kinds of trash are known. Only the first time, not when the
+        // screen is restored later.
+        if (savedState.toRoute<AppRoute.Trash>().askToEmpty && savedState.get<Boolean>(ASKED) != true) {
+            viewModelScope.launch {
+                filesRead.await()
+                _uiState.first { !it.loading }
+                savedState[ASKED] = true
+                requestEmptyTrash()
+            }
+        }
         viewModelScope.launch {
             // Settle moves a crash may have interrupted before showing the app trash.
             fileEngine.reconcile()
@@ -84,6 +103,7 @@ class TrashViewModel @Inject constructor(
                 val rows = records.map { FileTrashRow(it, TrashExpiry.of(fileEngine.expiresAtMillis(it) / 1000, now)) }
                 val ids = rows.mapTo(HashSet()) { it.record.id }
                 _uiState.update { s -> s.copy(fileRows = rows, selectedFileIds = s.selectedFileIds.filterTo(HashSet()) { it in ids }) }
+                filesRead.complete(Unit)
             }
         }
     }
@@ -242,5 +262,9 @@ class TrashViewModel @Inject constructor(
         val ids = rows.mapTo(HashSet()) { it.item.id }
         _uiState.update { s -> s.copy(loading = false, rows = rows, selectedIds = s.selectedIds.filterTo(HashSet()) { it in ids }) }
         return loaded
+    }
+
+    private companion object {
+        const val ASKED = "asked_to_empty"
     }
 }

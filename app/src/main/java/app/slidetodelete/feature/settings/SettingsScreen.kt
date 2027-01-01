@@ -44,6 +44,7 @@ fun SettingsRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val actions by swipeViewModel.actions.collectAsStateWithLifecycle()
+    val browsing by swipeViewModel.browseMode.collectAsStateWithLifecycle()
     val protection by protectionViewModel.uiState.collectAsStateWithLifecycle()
     LifecycleResumeEffect(Unit) {
         viewModel.refreshNotificationPermission()
@@ -51,7 +52,7 @@ fun SettingsRoute(
     }
     SettingsScreen(
         state = state,
-        swipeSummary = swipeSummaryText(actions),
+        swipeSummary = if (browsing) browseSummaryText() else swipeSummaryText(actions),
         protectionSummary = protectionSummaryText(protection),
         onBack = onBack,
         onOpen = { onNavigate(AppRoute.SettingsPage(it.key)) },

@@ -24,7 +24,7 @@ class ToolCatalogTest {
 
     @Test fun trashAndFoldersStayReachableFromTools() {
         val routes = ToolLink.entries.map { it.route }
-        assertTrue(AppRoute.Trash in routes)
+        assertTrue(AppRoute.Trash() in routes)
         assertTrue(AppRoute.Folders in routes)
     }
 

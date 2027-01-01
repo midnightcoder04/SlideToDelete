@@ -19,7 +19,9 @@ sealed interface AppRoute {
 
     /** Review and commit everything staged. */
     @Serializable data object Review : AppRoute
-    @Serializable data object Trash : AppRoute
+
+    /** What was deleted and can still be restored. [askToEmpty] opens it with the question whether to empty it. */
+    @Serializable data class Trash(val askToEmpty: Boolean = false) : AppRoute
     @Serializable data object Settings : AppRoute
 
     /** One page behind a row of [Settings]; [page] is a `SettingsPage.key`. */

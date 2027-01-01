@@ -25,6 +25,7 @@ import app.slidetodelete.data.move.AlbumTarget
 import app.slidetodelete.data.prefs.UserPreferencesRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.time.Clock
 import java.time.Instant
@@ -94,6 +95,23 @@ class SwipeRepository @Inject constructor(
         dao.observeMedia(DeckQueryBuilder.queue(deck, randomSeed, limit).toRoom())
             .map { rows -> rows.map { it.toModel() } }
             .distinctUntilChanged()
+
+    /**
+     * All ids of the queue in deck order. Emits after every change, also one that leaves the list as it was: an item put
+     * back by undo has to be seen even if its removal never was.
+     */
+    fun observeQueueIds(deck: DeckDefinition, randomSeed: Long): Flow<List<Long>> =
+        dao.observeIds(DeckQueryBuilder.queueIds(deck, randomSeed).toRoom())
+
+    /** The items with these [ids] that are in the index, by id. */
+    fun observeItems(ids: List<Long>): Flow<Map<Long, MediaItem>> =
+        if (ids.isEmpty()) {
+            flowOf(emptyMap())
+        } else {
+            dao.observeMedia(DeckQueryBuilder.items(ids).toRoom())
+                .map { rows -> rows.associate { it.id to it.toModel() } }
+                .distinctUntilChanged()
+        }
 
     fun observeStats(deck: DeckDefinition): Flow<DeckStats> =
         dao.observeStats(DeckQueryBuilder.stats(deck).toRoom()).map { it.toModel() }.distinctUntilChanged()
