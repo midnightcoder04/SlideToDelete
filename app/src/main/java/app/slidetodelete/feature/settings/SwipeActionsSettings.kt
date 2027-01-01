@@ -85,6 +85,14 @@ class SwipeActionsViewModel @Inject constructor(
         viewModelScope.launch { preferences.setSwipeFullScreen(enabled) }
     }
 
+    /** Sideways swipes browse; the directions above then wait until it is turned off. */
+    val browseMode: StateFlow<Boolean> = preferences.browseMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun setBrowseMode(enabled: Boolean) {
+        viewModelScope.launch { preferences.setBrowseMode(enabled) }
+    }
+
     /** Whether the swipe tutorial has been seen (so "Show swipe tutorial" has something to do); null until read. */
     val tutorialSeen: StateFlow<Boolean?> = preferences.swipeHintSeen
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -124,7 +132,7 @@ class SwipeActionsViewModel @Inject constructor(
 /**
  * "Swipe actions": the directions on a [SwipePad], favourites instead of "Decide later", the album for "Move to an album"
  * when that action is in use, "Full screen", "Swipe sounds", and "Reset to defaults" (directions and the card's buttons, which are set
- * under Advanced).
+ * under Advanced). While sideways swipes browse (also under Advanced) the directions are shown but cannot be changed.
  */
 @Composable
 fun SwipeActionsSection(modifier: Modifier = Modifier, viewModel: SwipeActionsViewModel = hiltViewModel()) {
@@ -133,15 +141,16 @@ fun SwipeActionsSection(modifier: Modifier = Modifier, viewModel: SwipeActionsVi
     val choices by viewModel.albumChoices.collectAsStateWithLifecycle()
     val buttons by viewModel.buttons.collectAsStateWithLifecycle()
     val sounds by viewModel.sounds.collectAsStateWithLifecycle()
+    val browsing by viewModel.browseMode.collectAsStateWithLifecycle()
     val fullScreen by viewModel.fullScreen.collectAsStateWithLifecycle()
     var pickingAlbum by rememberSaveable { mutableStateOf(false) }
 
     SettingsGroup(
         modifier = modifier,
-        supporting = stringResource(R.string.settings_swipe_actions_body),
+        supporting = stringResource(if (browsing) R.string.settings_swipe_actions_browsing else R.string.settings_swipe_actions_body),
     ) {
-        SwipePad(actions, viewModel::assign, Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s))
-        actions.favoriteInsteadOfLater?.let { on ->
+        SwipePad(actions, viewModel::assign, Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s), enabled = !browsing)
+        actions.favoriteInsteadOfLater?.takeUnless { browsing }?.let { on ->
             SwitchRow(
                 title = stringResource(R.string.settings_swipe_favorite_instead),
                 checked = on,
@@ -149,7 +158,7 @@ fun SwipeActionsSection(modifier: Modifier = Modifier, viewModel: SwipeActionsVi
                 body = stringResource(R.string.settings_swipe_favorite_instead_body),
             )
         }
-        if (actions.directionOf(SwipeAction.MOVE_TO_ALBUM) != null) {
+        if (!browsing && actions.directionOf(SwipeAction.MOVE_TO_ALBUM) != null) {
             NavigationRow(
                 title = stringResource(R.string.settings_swipe_album),
                 body = album?.name ?: stringResource(R.string.settings_swipe_album_none),
@@ -171,7 +180,7 @@ fun SwipeActionsSection(modifier: Modifier = Modifier, viewModel: SwipeActionsVi
         NavigationRow(
             title = stringResource(R.string.settings_swipe_reset),
             body = stringResource(R.string.settings_swipe_reset_body),
-            enabled = !actions.isDefault || buttons != SwipeButtons.DEFAULT,
+            enabled = !actions.isDefault || buttons != SwipeButtons.DEFAULT || browsing,
             showChevron = false,
             onClick = viewModel::resetToDefaults,
         )
@@ -188,6 +197,18 @@ fun SwipeActionsSection(modifier: Modifier = Modifier, viewModel: SwipeActionsVi
             onDismiss = { pickingAlbum = false },
         )
     }
+}
+
+/** "Swipe sideways to browse" (under Advanced). */
+@Composable
+fun BrowseModeRow(viewModel: SwipeActionsViewModel = hiltViewModel()) {
+    val browsing by viewModel.browseMode.collectAsStateWithLifecycle()
+    SwitchRow(
+        title = stringResource(R.string.settings_browse_mode),
+        checked = browsing,
+        onCheckedChange = viewModel::setBrowseMode,
+        body = stringResource(R.string.settings_browse_mode_body),
+    )
 }
 
 /** "Buttons on the card" (under Advanced): small or hidden. */

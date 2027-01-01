@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -45,6 +46,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -66,10 +68,18 @@ data class SwipeUiState(
     val skippedCount: Int = 0,
     /** Set after "reset kept items" so the screen can confirm how many came back. */
     val resetKeepsResult: Int? = null,
+    /** The place in the deck while sideways swipes browse; null when they decide. */
+    val browse: BrowsePosition? = null,
 ) {
     val invalidDeck: Boolean get() = deckId == null || missing
     val progress: Float
-        get() = if (stats.itemCount == 0) 0f else (stats.itemCount - stats.remainingCount).toFloat() / stats.itemCount
+        get() = if (browse != null) browse.progress else if (stats.itemCount == 0) 0f else (stats.itemCount - stats.remainingCount).toFloat() / stats.itemCount
+}
+
+/** "12 of 340", and the item that swiping right goes back to. */
+data class BrowsePosition(val index: Int, val count: Int, val previous: MediaItem?) {
+    val hasNext: Boolean get() = index < count - 1
+    val progress: Float get() = if (count == 0) 0f else (index + 1).toFloat() / count
 }
 
 /** One-off notes for the snackbar. */
@@ -137,8 +147,8 @@ class SwipeViewModel @Inject constructor(
 
     fun setSoundOn(on: Boolean) = videoSound.set(on)
 
-    /** What each direction does (Settings > Swipe actions). */
-    val actions: StateFlow<SwipeActionMap> = preferences.swipeActions
+    /** What each direction does (Settings > Swipe actions); only up and down while sideways swipes browse. */
+    val actions: StateFlow<SwipeActionMap> = combine(preferences.swipeActions, preferences.browseMode) { own, browsing -> if (browsing) BROWSE_ACTIONS else own }
         .stateIn(viewModelScope, SharingStarted.Eagerly, SwipeActionMap.DEFAULT)
 
     /** The album "Move to an album" files into; null until chosen. */
@@ -219,7 +229,10 @@ class SwipeViewModel @Inject constructor(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SwipeUiState(deckId, loading = deckId != null))
 
-    private fun readyState(deck: ResolvedDeck) = combine(
+    private class Cards(val items: List<MediaItem>, val browse: BrowsePosition? = null)
+
+    /** The normal queue: what is decided leaves it, so the first items are the cards. */
+    private fun queueCards(deck: ResolvedDeck): Flow<Cards> = combine(
         session.filterNotNull().flatMapLatest { seed -> repository.observeQueue(deck.definition, seed, QUEUE_SIZE) }
             .onEach { items ->
                 // Once the DB no longer returns an item, it no longer needs hiding.
@@ -227,18 +240,57 @@ class SwipeViewModel @Inject constructor(
                 hidden.update { h -> h.filterTo(HashSet()) { it in ids } }
             },
         hidden,
+    ) { items, hiddenIds -> Cards(items.filterNot { it.id in hiddenIds }) }
+
+    /** Where the user is while browsing; null until the deck is read. */
+    private val cursor = MutableStateFlow<BrowseCursor?>(null)
+
+    /** An item undo put back, to go to as soon as the deck has it again. */
+    private var returnTo: Long? = null
+
+    /** Browsing: the whole deck as ids, of which only the items around the current one are loaded. */
+    private fun browseCards(deck: ResolvedDeck): Flow<Cards> {
+        val ids = session.filterNotNull()
+            .flatMapLatest { seed -> repository.observeQueueIds(deck.definition, seed) }
+            .onEach { all ->
+                val place = if (cursor.value == null) BrowsePlaces.place(preferences.browsePlaces.first(), deckKey) else null
+                val stored = all.toHashSet()
+                hidden.update { h -> h.filterTo(HashSet()) { it in stored } }
+                val left = all.filterNot { it in hidden.value }
+                val moved = cursor.value?.withIds(left) ?: BrowseCursor.restore(left, place)
+                val returned = returnTo?.let(moved::at)
+                if (returned != null) returnTo = null
+                cursor.value = returned ?: moved
+            }
+        val around = cursor.filterNotNull()
+            .map { it.window(WINDOW_BEFORE, WINDOW_AFTER) }
+            .distinctUntilChanged()
+            .flatMapLatest(repository::observeItems)
+        return combine(ids, cursor.filterNotNull(), around) { _, at, loaded ->
+            // Until the new card is loaded the old state stays, instead of a flash of the finished page.
+            if (at.current != null && at.current !in loaded) return@combine null
+            Cards(
+                items = at.window(0, CARDS_BEHIND).mapNotNull(loaded::get),
+                browse = BrowsePosition(at.index, at.ids.size, if (at.hasPrevious) loaded[at.ids[at.index - 1]] else null),
+            )
+        }.filterNotNull()
+    }
+
+    private fun readyState(deck: ResolvedDeck) = combine(
+        preferences.browseMode.distinctUntilChanged().flatMapLatest { if (it) browseCards(deck) else queueCards(deck) },
         combine(
             repository.observeStats(deck.definition),
             repository.observeStagedTotal(),
             repository.observeHistorySize(deckKey),
         ) { stats, staged, history -> Triple(stats, staged, history) },
         resetKeepsResult,
-    ) { items, hiddenIds, (stats, staged, history), reset ->
+    ) { cards, (stats, staged, history), reset ->
         SwipeUiState(
             deckId = deckId,
             label = deck.label,
             loading = false,
-            cards = items.filterNot { it.id in hiddenIds },
+            cards = cards.items,
+            browse = cards.browse,
             stats = stats,
             staged = staged,
             canUndo = history > 0,
@@ -296,6 +348,13 @@ class SwipeViewModel @Inject constructor(
 
     init {
         viewModelScope.launch { preferences.swipeSounds.collect(sounds::setEnabled) }
+        // Once the user stays on an item, so flicking through a deck does not write for every card.
+        viewModelScope.launch {
+            cursor.collectLatest {
+                delay(SAVE_PLACE_MILLIS)
+                savePlace()
+            }
+        }
         if (deckId != null) {
             viewModelScope.launch {
                 val deck = resolver.resolve(deckId)
@@ -322,11 +381,8 @@ class SwipeViewModel @Inject constructor(
         finishWatch.onSwipe()
         SwipeSounds.forDecision(decision)?.let(sounds::play)
         hidden.update { it + item.id }
-        _returning.value = null
-        if (!savedAsLast) {
-            savedAsLast = true
-            viewModelScope.launch { preferences.setLastDeckKey(deckKey) }
-        }
+        cursor.update { it?.without(item.id) }
+        onMoved()
         viewModelScope.launch {
             writes.withLock {
                 val recorded = repository.record(deckKey, item.id, decision, target.takeIf { decision == SwipeDecision.MOVE })
@@ -335,6 +391,37 @@ class SwipeViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    /** The next item while browsing; false when there is none. Nothing is recorded for the one left behind. */
+    fun browseNext(): Boolean = moveTo { it.next() }
+
+    /** The item before this one while browsing; false when there is none. */
+    fun browsePrevious(): Boolean = moveTo { it.previous() }
+
+    private fun moveTo(step: (BrowseCursor) -> BrowseCursor): Boolean {
+        val from = cursor.value ?: return false
+        val to = step(from)
+        if (to == from) return false
+        cursor.value = to
+        onMoved()
+        return true
+    }
+
+    /** The user went on, by deciding or browsing: this is the deck to continue, and no card is on its way back. */
+    private fun onMoved() {
+        _returning.value = null
+        returnTo = null
+        if (!savedAsLast) {
+            savedAsLast = true
+            viewModelScope.launch { preferences.setLastDeckKey(deckKey) }
+        }
+    }
+
+    private suspend fun savePlace() {
+        val at = cursor.value ?: return
+        val id = at.current ?: return
+        preferences.updateBrowsePlaces { BrowsePlaces.with(it, deckKey, BrowsePlace(id, at.index)) }
     }
 
     /** A direction that cannot be used for this card was swiped or tapped. */
@@ -358,6 +445,10 @@ class SwipeViewModel @Inject constructor(
                 _celebrate.value = false
                 _returning.value = ReturningCard(undone.mediaId, actions.value.directionOf(undone.decision))
                 hidden.update { it - undone.mediaId }
+                cursor.value?.let { at ->
+                    val back = at.at(undone.mediaId)
+                    if (back != null) cursor.value = back else returnTo = undone.mediaId
+                }
                 if (undone.effectKept) _messages.send(SwipeMessage.ShrinkAlreadyStarted)
             }
         }
@@ -375,6 +466,7 @@ class SwipeViewModel @Inject constructor(
         startShrinks()
         viewModelScope.launch {
             writes.withLock { } // Let the last swipe reach the queues first.
+            savePlace()
             applier.start { summary ->
                 _leave.value = if (summary.hasProblems) LeaveState.Report(summary, target) else LeaveState.Go(summary, target)
             }
@@ -452,5 +544,11 @@ class SwipeViewModel @Inject constructor(
     private companion object {
         /** Top card, two preloaded behind it, and spares while hidden items wait for the DB to catch up. */
         const val QUEUE_SIZE = 6
+
+        /** Items kept loaded around the current one while browsing, so several quick swipes find theirs ready. */
+        const val WINDOW_BEFORE = 3
+        const val WINDOW_AFTER = 5
+        const val CARDS_BEHIND = 2
+        const val SAVE_PLACE_MILLIS = 400L
     }
 }

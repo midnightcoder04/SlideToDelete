@@ -17,6 +17,8 @@ All notable changes to SlideToDelete. Android versions follow `versionName` in `
   goes back when you lift your fingers.
 - "Full screen" in Settings, Swipe actions, fills the whole screen while you swipe (off at first). Back, Undo, the delete
   list and the menu stay visible, and Back leaves the deck directly.
+- "Swipe sideways to browse" in Settings, Advanced (off at first): left and right move through a deck like a gallery, up
+  puts on the delete list and down shares. Photos you pass are not marked, and each deck opens where you stopped.
 
 ## 2.4.0
 

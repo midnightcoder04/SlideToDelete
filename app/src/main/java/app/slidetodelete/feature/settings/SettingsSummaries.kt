@@ -10,6 +10,7 @@ import app.slidetodelete.data.reminders.ReminderSettings
 import app.slidetodelete.data.swipe.SwipeAction
 import app.slidetodelete.data.swipe.SwipeActionMap
 import app.slidetodelete.data.swipe.SwipeDirection
+import app.slidetodelete.feature.swipe.BROWSE_ACTIONS
 import app.slidetodelete.feature.swipe.label
 import java.text.NumberFormat
 
@@ -47,6 +48,11 @@ internal fun swipeSummaryText(actions: SwipeActionMap): String {
     }
     return if (parts.isEmpty()) stringResource(R.string.settings_summary_no_swipes) else parts.joinToString(SEPARATOR)
 }
+
+/** "Sideways: Browse · Up: Delete · Down: Share". */
+@Composable
+internal fun browseSummaryText(): String =
+    stringResource(R.string.settings_summary_browse) + SEPARATOR + swipeSummaryText(BROWSE_ACTIONS)
 
 /** Says so when notifications are blocked, because reminders that are on would never appear. */
 @Composable

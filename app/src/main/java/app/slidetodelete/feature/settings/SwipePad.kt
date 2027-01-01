@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.FrameRateCategory
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
@@ -49,6 +50,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.style.TextAlign
@@ -73,18 +75,18 @@ import kotlinx.coroutines.launch
 /**
  * What each swipe does, laid out like the gesture itself: a card with a label on every side. Tapping a label lists the
  * actions for that direction ([onAssign]); after a choice the card shows that swipe once. Used by Settings and by the
- * introduction.
+ * introduction. Not [enabled], it only shows them, faded.
  */
 @Composable
-fun SwipePad(actions: SwipeActionMap, onAssign: (SwipeDirection, SwipeAction?) -> Unit, modifier: Modifier = Modifier) {
+fun SwipePad(actions: SwipeActionMap, onAssign: (SwipeDirection, SwipeAction?) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     var editing by rememberSaveable { mutableStateOf<SwipeDirection?>(null) }
     var shown by remember { mutableStateOf<SwipeDirection?>(null) }
     // Counts the choices, so choosing the same direction again shows it again.
     var choices by remember { mutableIntStateOf(0) }
     val label = @Composable { direction: SwipeDirection, m: Modifier ->
-        DirectionLabel(direction, actions.actionFor(direction), onClick = { editing = direction }, m)
+        DirectionLabel(direction, actions.actionFor(direction), onClick = { editing = direction }, m, enabled)
     }
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+    Column(modifier.fillMaxWidth().alpha(if (enabled) 1f else DISABLED_ALPHA), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
         label(SwipeDirection.UP, Modifier.widthIn(min = LABEL_MIN_WIDTH))
         Row(
             Modifier.fillMaxWidth().zIndex(1f),
@@ -114,20 +116,25 @@ fun SwipePad(actions: SwipeActionMap, onAssign: (SwipeDirection, SwipeAction?) -
 
 /** An arrow, the action's sign in its colour and its name: one button. */
 @Composable
-private fun DirectionLabel(direction: SwipeDirection, action: SwipeAction?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun DirectionLabel(direction: SwipeDirection, action: SwipeAction?, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val spoken = stringResource(R.string.swipe_hint_row, stringResource(direction.settingsTitle), stringResource(action?.label ?: R.string.swipe_action_none))
     val change = stringResource(R.string.settings_swipe_change)
     val colors = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
+        enabled = enabled,
         shape = MaterialTheme.shapes.medium,
         color = colors.surfaceContainerHighest,
         modifier = modifier.clearAndSetSemantics {
             contentDescription = spoken
             role = Role.Button
-            onClick(change) {
-                onClick()
-                true
+            if (enabled) {
+                onClick(change) {
+                    onClick()
+                    true
+                }
+            } else {
+                disabled()
             }
         },
     ) {
@@ -271,6 +278,7 @@ private val CARD_HEIGHT = 148.dp
 private val LABEL_MIN_WIDTH = 104.dp
 private val TRAVEL = 64.dp
 private const val TILT = 10f
+private const val DISABLED_ALPHA = 0.45f
 
 @Preview(showBackground = true, widthDp = 360)
 @Composable

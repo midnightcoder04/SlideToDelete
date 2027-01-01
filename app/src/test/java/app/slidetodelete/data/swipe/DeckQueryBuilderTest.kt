@@ -179,6 +179,24 @@ class DeckQueryBuilderTest {
         }
     }
 
+    @Test fun queueIdsIsTheWholeQueueInTheSameOrder() {
+        (1L..12L).forEach { media(it, size = 100 * (it % 5), takenMillis = 1_000 * (it % 4)) }
+        keep(3); stage(5); later(7, "all"); later(8, "videos")
+        for (order in DeckOrder.entries) {
+            val d = deck(DeckId.All, order = order)
+            val queue = ids(DeckQueryBuilder.queue(d, 77, 100))
+            assertEquals(9, queue.size)
+            assertEquals(queue, ids(DeckQueryBuilder.queueIds(d, 77)))
+        }
+        val videos = deck(DeckId.All, MediaFilter(types = setOf(MediaType.VIDEO)))
+        assertEquals(emptyList<Long>(), ids(DeckQueryBuilder.queueIds(videos, 77)))
+    }
+
+    @Test fun itemsByIdSkipsTheOnesThatAreGone() {
+        (1L..4L).forEach { media(it) }
+        assertEquals(listOf(2L, 4L), ids(DeckQueryBuilder.items(listOf(4, 2, 99))).sorted())
+    }
+
     @Test fun limitIsApplied() {
         (1L..10L).forEach { media(it) }
         assertEquals(3, ids(DeckQueryBuilder.queue(deck(DeckId.All), 0, 3)).size)

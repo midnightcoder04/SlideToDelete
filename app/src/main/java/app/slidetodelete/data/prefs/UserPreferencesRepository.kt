@@ -235,6 +235,20 @@ class UserPreferencesRepository @Inject constructor(
         dataStore.edit { it[Keys.SWIPE_FULL_SCREEN] = enabled }
     }
 
+    /** Sideways swipes move through a deck instead of deciding (off by default). */
+    val browseMode: Flow<Boolean> = dataStore.data.map { it[Keys.BROWSE_MODE] ?: false }
+
+    suspend fun setBrowseMode(enabled: Boolean) {
+        dataStore.edit { it[Keys.BROWSE_MODE] = enabled }
+    }
+
+    /** Where the user stopped browsing each of the last decks (see `BrowsePlaces`). */
+    val browsePlaces: Flow<String?> = dataStore.data.map { it[Keys.BROWSE_PLACES] }
+
+    suspend fun updateBrowsePlaces(change: (String?) -> String) {
+        dataStore.edit { it[Keys.BROWSE_PLACES] = change(it[Keys.BROWSE_PLACES]) }
+    }
+
     /** Set once the user opened smart cleanup; from then on analysis also catches up in the background. */
     val smartAnalysisEnabled: Flow<Boolean> = dataStore.data.map { it[Keys.SMART_ANALYSIS_ENABLED] ?: false }
 
@@ -404,7 +418,10 @@ class UserPreferencesRepository @Inject constructor(
         dataStore.edit { it[Keys.SWIPE_BUTTONS] = buttons.key }
     }
 
-    /** "Reset to defaults" under Swipe actions: directions and the card's buttons, in one edit. The album stays. */
+    /**
+     * "Reset to defaults" under Swipe actions: directions (so sideways swipes decide again) and the card's buttons, in
+     * one edit. The album stays.
+     */
     suspend fun resetSwipeActions() {
         dataStore.edit(::resetSwipeActions)
     }
@@ -517,16 +534,19 @@ class UserPreferencesRepository @Inject constructor(
         val ROUND_SIZE = intPreferencesKey("round_size")
         val SWIPE_SOUNDS = booleanPreferencesKey("swipe_sounds")
         val SWIPE_FULL_SCREEN = booleanPreferencesKey("swipe_full_screen")
+        val BROWSE_MODE = booleanPreferencesKey("browse_mode")
+        val BROWSE_PLACES = stringPreferencesKey("browse_places")
         val SWIPE_BUTTONS = stringPreferencesKey("swipe_buttons")
     }
 
     companion object {
         const val DEFAULT_BROWSE_COLUMNS = 4
 
-        /** What [resetSwipeActions] does to the stored preferences (default directions, default buttons). */
+        /** What [resetSwipeActions] does to the stored preferences (default directions, default buttons, no browsing). */
         internal fun resetSwipeActions(prefs: MutablePreferences) {
             prefs[Keys.SWIPE_ACTIONS] = SwipeActionMap.DEFAULT.encode()
             prefs.remove(Keys.SWIPE_BUTTONS)
+            prefs.remove(Keys.BROWSE_MODE)
         }
     }
 }

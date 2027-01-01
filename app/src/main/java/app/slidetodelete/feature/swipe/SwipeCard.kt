@@ -97,6 +97,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /**
  * Position of the top card. One instance per card (keyed by item id), so a new card starts centred, or at [start] when
@@ -184,6 +185,20 @@ class SwipeCardState(start: Offset = Offset.Zero) {
         }
     }
 
+    /** Browsing back: this card stays while the one before it is drawn in from the left, [offsetX] showing how far. */
+    suspend fun pullPrevious(): Boolean {
+        if (committed) return false
+        committed = true
+        offsetX.animateTo(width, tween(FLY_MILLIS))
+        return true
+    }
+
+    /** The move this card was committed to did not happen: it is back to be swiped. */
+    suspend fun release() {
+        committed = false
+        springBack()
+    }
+
     /** Marks the card committed and animates it off screen. Returns false if it was already committed. */
     suspend fun flyOut(direction: SwipeDirection): Boolean {
         if (committed) return false
@@ -211,6 +226,18 @@ class SwipeCardState(start: Offset = Offset.Zero) {
 }
 
 /**
+ * Sideways swipes that browse: left goes on to the next card, right brings [previous] back in from the left. Both calls
+ * return false when there was nothing to move to. At either end the card springs back and [onEnd] is told which.
+ */
+class BrowseSwipes(
+    val previous: MediaItem?,
+    val hasNext: Boolean,
+    val onNext: () -> Boolean,
+    val onPrevious: () -> Boolean,
+    val onEnd: (first: Boolean) -> Unit,
+)
+
+/**
  * The card stack: up to three cards drawn back to front. The cards behind the top one are composed (and so
  * their images loaded) ahead of time, which is what makes the next swipe instant. Only the top card reacts to
  * gestures and only it plays video.
@@ -228,6 +255,9 @@ class SwipeCardState(start: Offset = Offset.Zero) {
  * [onTapAudio] on an audio card. A two-finger tap calls [onUndo] when it is set. Videos are silent unless [soundOn], and
  * play at double speed while held down (backward on the left half). In [fullScreen] the cards are edge to edge on plain
  * black; every gesture works the same.
+ *
+ * With [browse] set, left and right move through the deck like a gallery and [actions] only has the vertical directions.
+ * A drag then keeps to the axis it started on, so a slanted one never does half of each.
  */
 @Composable
 fun SwipeCardStack(
@@ -246,6 +276,7 @@ fun SwipeCardStack(
     onTapAudio: (MediaItem) -> Unit = {},
     soundOn: Boolean = false,
     onUndo: (() -> Unit)? = null,
+    browse: BrowseSwipes? = null,
 ) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
@@ -258,11 +289,15 @@ fun SwipeCardStack(
     val latestTapAudio = rememberUpdatedState(onTapAudio)
     val latestPractice = rememberUpdatedState(onPracticeSwipe)
     val latestUndo = rememberUpdatedState(onUndo)
-    topState.active = actions.assigned.mapTo(HashSet()) { it.first }
+    val latestBrowse = rememberUpdatedState(browse)
+    topState.active = actions.assigned.mapTo(HashSet()) { it.first }.apply { if (browse != null) addAll(SIDEWAYS) }
 
     // Haptic tick when a drag crosses the commit distance.
     LaunchedEffect(topState) {
-        snapshotFlow { !topState.returning && topState.indicator.progress >= 1f }
+        snapshotFlow {
+            // Turning to another photo is no decision, so it does not tick.
+            !topState.returning && topState.indicator.let { it.progress >= 1f && !(latestBrowse.value != null && it.direction in SIDEWAYS) }
+        }
             .distinctUntilChanged()
             .collectLatest { armed ->
                 if (armed) {
@@ -280,6 +315,17 @@ fun SwipeCardStack(
         latestPractice.value?.let { practice ->
             topState.springBack()
             practice(direction)
+            return
+        }
+        latestBrowse.value?.takeIf { direction in SIDEWAYS }?.let { browsing ->
+            val back = direction == SwipeDirection.RIGHT
+            if (if (back) browsing.previous == null else !browsing.hasNext) {
+                topState.springBack()
+                browsing.onEnd(back)
+            } else if (if (back) topState.pullPrevious() else topState.flyOut(direction)) {
+                // The deck may have changed meanwhile.
+                if (!(if (back) browsing.onPrevious() else browsing.onNext())) topState.release()
+            }
             return
         }
         val item = latestTop.value
@@ -303,6 +349,10 @@ fun SwipeCardStack(
     // for this card are left out.
     val accessibilityActions: List<Pair<String, () -> Boolean>> = buildList {
         if (top != null) {
+            if (browse != null) {
+                if (browse.hasNext) add(stringResource(R.string.swipe_browse_next) to { scope.launch { act(SwipeDirection.LEFT) }; true })
+                if (browse.previous != null) add(stringResource(R.string.swipe_browse_previous) to { scope.launch { act(SwipeDirection.RIGHT) }; true })
+            }
             actions.distinct.forEach { (direction, action) ->
                 if (blockOf(action, top, album) == null) {
                     add(actionName(action, album) to { scope.launch { act(direction) }; true })
@@ -366,15 +416,20 @@ fun SwipeCardStack(
             // one coordinate space.
             .pointerInput(topState) {
                 val tracker = VelocityTracker()
+                // While browsing: whether this drag goes sideways; null until it has moved.
+                var sideways: Boolean? = null
                 detectDragGestures(
-                    onDragStart = { tracker.resetTracking() },
+                    onDragStart = {
+                        tracker.resetTracking()
+                        sideways = null
+                    },
                     onDragEnd = {
                         val velocity = tracker.calculateVelocity()
                         val direction = SwipeThreshold.decide(
                             dx = topState.offsetX.value,
                             dy = topState.offsetY.value,
-                            velocityX = velocity.x,
-                            velocityY = velocity.y,
+                            velocityX = if (sideways == false) 0f else velocity.x,
+                            velocityY = if (sideways == true) 0f else velocity.y,
                             width = topState.width,
                             height = topState.height,
                             minFlingVelocity = minFling,
@@ -387,7 +442,10 @@ fun SwipeCardStack(
                     if (topState.committed || latestTop.value == null) return@detectDragGestures
                     change.consume()
                     tracker.addPosition(change.uptimeMillis, change.position)
-                    scope.launch { topState.dragBy(amount.x, amount.y) }
+                    if (latestBrowse.value != null && sideways == null && amount != Offset.Zero) sideways = abs(amount.x) > abs(amount.y)
+                    val dx = if (sideways == false) 0f else amount.x
+                    val dy = if (sideways == true) 0f else amount.y
+                    scope.launch { topState.dragBy(dx, dy) }
                 }
             }
             .pointerInput(Unit) {
@@ -405,7 +463,11 @@ fun SwipeCardStack(
             val item = visible[index]
             key(item.id) {
                 if (index == 0) {
-                    TopCard(item, topState, playVideo, audioPlayer, actions, album, contentPadding, fullScreen, soundOn)
+                    TopCard(
+                        item, topState, playVideo, audioPlayer, actions, album, contentPadding, fullScreen, soundOn,
+                        browsing = browse != null,
+                        staysWhenPulledRight = browse?.previous != null,
+                    )
                 } else {
                     MediaCard(
                         item = item,
@@ -430,6 +492,24 @@ fun SwipeCardStack(
                 }
             }
         }
+        browse?.previous?.let { previous ->
+            key(previous.id) {
+                MediaCard(
+                    item = previous,
+                    isTop = false,
+                    playVideo = false,
+                    contentPadding = contentPadding,
+                    fullScreen = fullScreen,
+                    modifier = Modifier.graphicsLayer {
+                        val pulled = topState.offsetX.value
+                        // Loaded but not drawn until a drag to the right pulls it in over the top card.
+                        alpha = if (pulled > 0f) 1f else 0f
+                        // From outside the screen's edge, which is a little outside the stack.
+                        translationX = -(w + PAGE_GAP.toPx()) * (1f - (pulled / w).coerceIn(0f, 1f))
+                    },
+                )
+            }
+        }
         if (top != null) SwipeStamp(top, topState, actions, album, fullScreen)
     }
 }
@@ -445,12 +525,15 @@ private fun TopCard(
     contentPadding: PaddingValues,
     fullScreen: Boolean,
     soundOn: Boolean,
+    browsing: Boolean,
+    staysWhenPulledRight: Boolean,
 ) {
     Box(
         Modifier.graphicsLayer {
-            translationX = state.offsetX.value
+            translationX = if (staysWhenPulledRight) state.offsetX.value.coerceAtMost(0f) else state.offsetX.value
             translationY = state.offsetY.value
-            rotationZ = if (state.width > 0f) state.offsetX.value / state.width * MAX_ROTATION_DEGREES else 0f
+            // Pages do not tilt, cards do.
+            rotationZ = if (state.width > 0f && !browsing) state.offsetX.value / state.width * MAX_ROTATION_DEGREES else 0f
         },
     ) {
         MediaCard(item = item, isTop = true, playVideo = playVideo, audioPlayer = audioPlayer, contentPadding = contentPadding, fullScreen = fullScreen, soundOn = soundOn, state = state)
@@ -680,6 +763,8 @@ private fun AudioCard(item: MediaItem, player: AudioPlayerState?, contentPadding
 }
 
 private const val STACK_DEPTH = 3
+private val SIDEWAYS = setOf(SwipeDirection.LEFT, SwipeDirection.RIGHT)
+private val PAGE_GAP = 16.dp
 private const val BEHIND_SCALE_STEP = 0.05f
 private const val MAX_ROTATION_DEGREES = 15f
 private const val MIN_FLING_DP = 600

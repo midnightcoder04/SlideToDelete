@@ -1022,6 +1022,13 @@
     <string name="swipe_tutorial_right">Swipe right to %1$s.</string>
     <string name="swipe_tutorial_up">Swipe up to %1$s.</string>
     <string name="swipe_tutorial_down">Swipe down to %1$s.</string>
+    <string name="swipe_tutorial_browse">Swipe left and right to look through the deck. That marks nothing.</string>
+    <!-- Browsing a deck sideways: TalkBack actions, place in the deck ("12 of 340") and the two ends -->
+    <string name="swipe_browse_next">Next</string>
+    <string name="swipe_browse_previous">Previous</string>
+    <string name="swipe_browse_position">%1$s of %2$s</string>
+    <string name="swipe_browse_last">That was the last one</string>
+    <string name="swipe_browse_first">That was the first one</string>
     <string name="swipe_tutorial_practice">Try it on this card. It springs back and nothing is recorded.</string>
     <string name="swipe_tutorial_finish">Nothing is removed until you open Review and confirm. Undo brings back the last card.</string>
     <!-- %1$d current step, %2$d number of steps -->
@@ -1141,6 +1148,10 @@
     <string name="settings_swipe_buttons_small_desc">A row of buttons over the bottom of the photo: Keep in the middle, the other directions and Undo around it.</string>
     <string name="settings_swipe_buttons_hidden">Hidden</string>
     <string name="settings_swipe_buttons_hidden_desc">Only Undo stays, so the photo shows almost uncovered. Swipe to decide. TalkBack still offers every action.</string>
+    <string name="settings_browse_mode">Swipe sideways to browse</string>
+    <string name="settings_browse_mode_body">Left and right move through the deck, up deletes and down shares. Photos you pass are not marked.</string>
+    <string name="settings_swipe_actions_browsing">Swiping sideways browses, up deletes and down shares. To use your own directions again, turn off \u201cSwipe sideways to browse\u201d under Advanced.</string>
+    <string name="settings_summary_browse">Sideways: Browse</string>
     <string name="settings_swipe_full_screen">Full screen</string>
     <string name="settings_swipe_full_screen_body">Photos and videos fill the whole screen while you swipe. Tap with two fingers to undo.</string>
     <string name="settings_swipe_sounds">Swipe sounds</string>

@@ -49,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -89,6 +90,7 @@ import app.slidetodelete.data.swipe.SwipeButtons
 import app.slidetodelete.feature.browse.shareIntent
 import app.slidetodelete.ui.delete.MediaRequestEffect
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.emptyFlow
 import app.slidetodelete.ui.components.AppInsets
 import app.slidetodelete.ui.components.AppTopBar
@@ -156,6 +158,8 @@ fun SwipeRoute(
         // Until the setting is read, so the card never opens in one layout and jumps to the other.
         state = if (fullScreen == null) state.copy(loading = true) else state,
         fullScreenSetting = fullScreen == true,
+        onBrowseNext = viewModel::browseNext,
+        onBrowsePrevious = viewModel::browsePrevious,
         actions = actions,
         album = album,
         albumChoices = albumChoices,
@@ -234,6 +238,8 @@ fun SwipeScreen(
     celebrate: Boolean = false,
     onCelebrated: () -> Unit = {},
     fullScreenSetting: Boolean = false,
+    onBrowseNext: () -> Boolean = { false },
+    onBrowsePrevious: () -> Boolean = { false },
 ) {
     val context = LocalContext.current
     val shareTitle = stringResource(R.string.browse_share_title)
@@ -300,6 +306,21 @@ fun SwipeScreen(
         }
     }
     val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    val browse = state.browse?.let { position ->
+        BrowseSwipes(
+            previous = position.previous,
+            hasNext = position.hasNext,
+            onNext = onBrowseNext,
+            onPrevious = onBrowsePrevious,
+            onEnd = { first ->
+                // Once, however often the last card is pushed.
+                if (snackbar.currentSnackbarData == null) {
+                    scope.launch { snackbar.showSnackbar(resources.getString(if (first) R.string.swipe_browse_first else R.string.swipe_browse_last)) }
+                }
+            },
+        )
+    }
     LaunchedEffect(messages) {
         messages.collect { message ->
             val text = when (message) {
@@ -436,6 +457,7 @@ fun SwipeScreen(
                     onTapAudio = { item -> audioPlayer?.toggle(item.uri) },
                     fullScreen = fullScreen,
                     soundOn = soundOn,
+                    browse = browse,
                     // Only in full screen: on the normal card a clumsy pinch must not undo anything.
                     onUndo = if (fullScreen && state.canUndo && !tutorial) undo else null,
                     modifier = Modifier.fillMaxSize(),
@@ -462,6 +484,7 @@ fun SwipeScreen(
                     modifier = if (fullScreen) Modifier.safeDrawingPadding() else Modifier,
                     album = album,
                     lastTried = lastStepTried,
+                    browsing = browse != null,
                 )
             } else if (spec != null && !state.loading && !fullScreen) {
                 SwipeCardOverlay(
@@ -559,11 +582,15 @@ private fun HideSystemBars() {
     }
 }
 
-/** "120 left", plus what is staged so far: the top bar's second line. */
+/** "120 left" ("12 of 340" while browsing), plus what is staged so far: the top bar's second line. */
 @Composable
 private fun progressLine(state: SwipeUiState): String {
     val format = NumberFormat.getIntegerInstance()
-    val remaining = pluralStringResource(R.plurals.swipe_remaining, state.stats.remainingCount, format.format(state.stats.remainingCount))
+    val remaining = if (state.browse != null && state.browse.count > 0) {
+        stringResource(R.string.swipe_browse_position, format.format(state.browse.index + 1), format.format(state.browse.count))
+    } else {
+        pluralStringResource(R.plurals.swipe_remaining, state.stats.remainingCount, format.format(state.stats.remainingCount))
+    }
     if (state.staged.itemCount == 0) return remaining
     return stringResource(R.string.swipe_progress_with_staged, remaining, stagedText(state))
 }
