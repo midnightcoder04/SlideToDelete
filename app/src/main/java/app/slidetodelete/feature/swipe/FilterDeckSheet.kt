@@ -62,6 +62,7 @@ import app.slidetodelete.feature.browse.chipLabel
 import app.slidetodelete.feature.browse.cleared
 import app.slidetodelete.feature.browse.isActive
 import app.slidetodelete.feature.browse.sortLabel
+import app.slidetodelete.ui.components.SheetBackHandler
 import app.slidetodelete.ui.components.formatItemCount
 import app.slidetodelete.ui.components.formatSize
 import app.slidetodelete.ui.theme.Spacing
@@ -193,10 +194,9 @@ private fun FilterDeckSheet(
 ) {
     val spec = state.query.filter
     var editing by rememberSaveable { mutableStateOf<FilterDimension?>(null) }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
-    ) {
+    val sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        SheetBackHandler(sheetState, onDismiss)
         Column {
             Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.l), verticalAlignment = Alignment.CenterVertically) {
                 Text(
