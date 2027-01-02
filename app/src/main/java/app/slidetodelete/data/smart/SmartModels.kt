@@ -180,6 +180,14 @@ data class SmartSnapshot(
     val categories: Map<PhotoCategory, List<ScoredItem>> = emptyMap(),
     /** Photos classified under the current classifier version (with or without a category). */
     val photosCategorised: Int = 0,
+    /** Photos and videos in the index, whatever was decided about them. */
+    val itemCount: Int = photoCount,
+    /** The duplicate check still has files to read. */
+    val duplicatesPending: Boolean = false,
+    /** Photos that could not be opened: counted as analysed, but nothing is known about them. */
+    val photosUnreadable: Int = 0,
+    /** Photos left out of every suggestion because the user kept or protected them. */
+    val photosSpared: Int = 0,
 ) {
     val analysisComplete: Boolean get() = photosAnalyzed >= photoCount
 

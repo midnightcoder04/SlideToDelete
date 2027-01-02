@@ -330,7 +330,7 @@ private fun caption(card: SmartCard, listed: ListedItem): String? {
 
 @Composable
 private fun AnalysisNote(state: SmartResultUiState) {
-    if (!state.card.usesAnalysis || state.analysisComplete) return
+    if (!state.card.usesAnalysis || state.analysisComplete || state.card == SmartCard.DUPLICATES) return
     val nf = NumberFormat.getIntegerInstance()
     Column(Modifier.padding(vertical = Spacing.xs)) {
         Text(

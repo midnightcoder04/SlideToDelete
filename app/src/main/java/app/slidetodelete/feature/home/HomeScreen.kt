@@ -75,6 +75,7 @@ import app.slidetodelete.navigation.glideToTop
 import app.slidetodelete.ui.access.rememberAccessRequester
 import app.slidetodelete.ui.components.AccessPrompt
 import app.slidetodelete.ui.components.AnimatedSizeText
+import app.slidetodelete.ui.components.SteadyText
 import app.slidetodelete.ui.components.AppCard
 import app.slidetodelete.ui.components.AppInsets
 import app.slidetodelete.ui.components.AppTopBar
@@ -199,6 +200,7 @@ fun HomeScreen(
                 StorageHero(
                     storage = state.storage,
                     media = state.media,
+                    scanning = state.indexing.running,
                     goal = state.goal,
                     lastDeck = state.lastDeck,
                     detailsOpen = state.storageDetailsOpen,
@@ -259,14 +261,24 @@ private fun IndexingCard(indexing: IndexingState, modifier: Modifier = Modifier)
                 )
             else -> stringResource(R.string.home_indexing_starting)
         }
-        Text(
+        // The total is not known at first: room for a large library from the start, so the card keeps its height.
+        val most = maxOf(indexing.total, ROOMY_TOTAL)
+        val mostText = NumberFormat.getIntegerInstance().format(most)
+        SteadyText(
             label,
+            widest = listOf(
+                pluralStringResource(R.plurals.home_indexing_scanning, most, mostText, mostText),
+                stringResource(R.string.home_indexing_writing),
+                stringResource(R.string.home_indexing_starting),
+            ),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
     }
 }
+
+private const val ROOMY_TOTAL = 99_999
 
 /**
  * The storage hero: a ring of photos / videos / everything else / free, the free space as a big counting-up figure, and
@@ -276,6 +288,7 @@ private fun IndexingCard(indexing: IndexingState, modifier: Modifier = Modifier)
 private fun StorageHero(
     storage: DeviceStorage?,
     media: MediaBreakdown,
+    scanning: Boolean,
     goal: GoalProgress?,
     lastDeck: DeckEntry?,
     detailsOpen: Boolean,
@@ -390,7 +403,7 @@ private fun StorageHero(
                 }
             }
             if (goal != null) GoalLine(goal, onGoal)
-            if (media.totalCount == 0) {
+            if (media.totalCount == 0 && !scanning) {
                 Spacer(Modifier.height(Spacing.s))
                 Text(stringResource(R.string.home_media_empty), style = MaterialTheme.typography.bodyMedium)
             }

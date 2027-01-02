@@ -111,6 +111,16 @@ graphic is Roboto (SIL Open Font License). No personal photos appear in them.
 
 https://github.com/midnightcoder04/SlideToDelete/blob/main/docs/play/privacy-policy.md
 
+## Release notes (3.0.0)
+
+```
+Smart cleanup is several times faster with a large library. Duplicates show up first.
+Each card shows what was found so far, and no longer says "Nothing found" while still checking.
+Tap the top card in Smart cleanup to check your photos again.
+Going back is a smooth slide that follows your finger.
+Large text no longer makes cards jump while numbers count up.
+```
+
 ## Release notes (2.5.0)
 
 ```

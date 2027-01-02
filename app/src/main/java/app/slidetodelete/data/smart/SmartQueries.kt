@@ -45,6 +45,7 @@ object SmartQueries {
             "CASE WHEN a.category_version = ? THEN a.category END AS category, " +
             "CASE WHEN a.category_version = ? THEN a.category_score END AS category_score, " +
             "COALESCE(a.category_version = ?, 0) AS is_categorised, " +
+            "a.partial_hash AS partial_hash, COALESCE(a.hash_failed, 0) AS hash_failed, " +
             // Last column on purpose (tests read it by position).
             "${MediaSql.IS_PROTECTED} AS is_protected " +
             "FROM media_item m LEFT JOIN media_analysis a ON a.media_id = m.id " +

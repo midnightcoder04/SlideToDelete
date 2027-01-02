@@ -2,6 +2,7 @@ package app.slidetodelete.data.smart
 
 import androidx.room.withTransaction
 import androidx.sqlite.db.SimpleSQLiteQuery
+import app.slidetodelete.data.analysis.MediaAnalysisScheduler
 import app.slidetodelete.data.db.AppDatabase
 import app.slidetodelete.data.db.KeepDecisionEntity
 import app.slidetodelete.data.db.StagedDeletionEntity
@@ -13,10 +14,18 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.withContext
 import java.time.Clock
 import javax.inject.Inject
@@ -31,23 +40,38 @@ import javax.inject.Singleton
 class SmartCleanupRepository @Inject constructor(
     private val db: AppDatabase,
     private val clock: Clock,
+    analysis: MediaAnalysisScheduler,
 ) {
     private val dao = db.analysisDao()
     private val browseDao = db.browseDao()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** How long the last read and computation took; spaces the next ones while the analysis is writing. */
+    @Volatile
+    private var lastReadMillis = 0L
+
     /**
-     * The current snapshot, recomputed off the main thread whenever the index, the analysis cache or a decision
-     * changes. Debounced because the analyzer writes a batch every few seconds. Null until the first result.
+     * The current snapshot, recomputed off the main thread: at once after the index or a decision changes, and now and then
+     * while the analyzer writes its results. Reading a large library holds up the analyzer's next write, so refreshing
+     * after each of its batches made the analysis itself several times slower. Null until the first result.
      */
-    val snapshot: StateFlow<SmartSnapshot?> = run {
+    val snapshot: StateFlow<SmartSnapshot?> = merge(
+        db.invalidationTracker.createFlow(*LIBRARY_TABLES).debounce(DEBOUNCE_MILLIS),
+        db.invalidationTracker.createFlow("media_analysis", emitInitialState = false).conflate().transform {
+            emit(it)
+            // The latest change waits here, so the last batch is never missed.
+            delay(maxOf(ANALYSIS_REFRESH_MILLIS, lastReadMillis * READ_SHARE))
+        },
+        // The run is over: show its final result without that wait.
+        analysis.state.map { it.running }.distinctUntilChanged().drop(1).filter { !it }.map { },
+    ).mapLatest {
+        val started = System.nanoTime()
         val q = SmartQueries.rows()
-        dao.observeSmartRows(SimpleSQLiteQuery(q.sql, q.args.toTypedArray()))
-            .debounce(DEBOUNCE_MILLIS)
-            .mapLatest { rows -> SmartAnalysis.compute(rows) }
-            .flowOn(Dispatchers.Default)
-            .stateIn(scope, SharingStarted.WhileSubscribed(KEEP_ALIVE_MILLIS), null)
+        SmartAnalysis.compute(dao.smartRows(SimpleSQLiteQuery(q.sql, q.args.toTypedArray())))
+            .also { lastReadMillis = (System.nanoTime() - started) / 1_000_000 }
     }
+        .flowOn(Dispatchers.Default)
+        .stateIn(scope, SharingStarted.WhileSubscribed(KEEP_ALIVE_MILLIS), null)
 
     /**
      * Similar photos in one figure for Home. Read once per call instead of observed like [snapshot], so nothing is
@@ -137,6 +161,12 @@ class SmartCleanupRepository @Inject constructor(
 
         private const val CHUNK = 500
         private const val DEBOUNCE_MILLIS = 400L
+        private const val ANALYSIS_REFRESH_MILLIS = 2_000L
+
+        /** While analysing, at most about one part in this many of the time goes into refreshing the results. */
+        private const val READ_SHARE = 5
+        private val LIBRARY_TABLES =
+            arrayOf("media_item", "keep_decision", "staged_deletion", "protected_bucket", "protection_setting", "favorite_request")
         private const val KEEP_ALIVE_MILLIS = 15_000L
     }
 }

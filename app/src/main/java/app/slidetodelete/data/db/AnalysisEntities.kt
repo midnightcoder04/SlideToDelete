@@ -20,7 +20,7 @@ data class MediaAnalysisEntity(
     @ColumnInfo(name = "date_modified_seconds") val dateModifiedSeconds: Long,
     @ColumnInfo(name = "partial_hash") val partialHash: String? = null,
     @ColumnInfo(name = "full_hash") val fullHash: String? = null,
-    /** Reading the content failed for this stamp; not retried until the file changes. */
+    /** Reading the content failed for this stamp; tried again after a day or when the user asks. */
     @ColumnInfo(name = "hash_failed") val hashFailed: Boolean = false,
     /** One of `HashSource`; added in schema v5, where every older hash was wiped. */
     @ColumnInfo(name = "hash_source", defaultValue = "0") val hashSource: Int = 0,
@@ -63,7 +63,7 @@ object MotionState {
     /** A motion photo in a format the app does not convert. */
     const val UNSUPPORTED = 3
 
-    /** The file could not be read; not retried until it changes. */
+    /** The file could not be read; tried again after a day or when the user asks. */
     const val FAILED = 4
 }
 
