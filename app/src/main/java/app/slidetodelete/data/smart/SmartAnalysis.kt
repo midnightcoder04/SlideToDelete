@@ -32,7 +32,7 @@ object SmartAnalysis {
         fun item(row: SmartRow) = SmartItem(row.media.toModel(), row.isKept, row.isProtected)
 
         val hashEntries = live.map {
-            HashEntry(it.media.id, it.media.sizeBytes, partialHash = null, fullHash = it.fullHash, source = it.hashSource ?: HashSource.NONE)
+            HashEntry(it.media.id, it.media.sizeBytes, it.partialHash, it.fullHash, it.hashFailed, it.hashSource ?: HashSource.NONE)
         }
         val duplicates = DuplicateGrouper.groups(hashEntries).map { ids ->
             val members = ids.map { item(byId.getValue(it)) }
@@ -108,6 +108,10 @@ object SmartAnalysis {
             motionUnsupported = live.count { !it.isProtected && it.motionState == MotionState.UNSUPPORTED },
             categories = categories,
             photosCategorised = photos.count { it.isCategorised },
+            itemCount = rows.size,
+            duplicatesPending = DuplicateGrouper.needingPartial(hashEntries).isNotEmpty() || DuplicateGrouper.needingFull(hashEntries).isNotEmpty(),
+            photosUnreadable = photos.count { it.visualState == VisualState.FAILED },
+            photosSpared = photos.count { it.isKept || it.isProtected },
         )
     }
 

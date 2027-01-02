@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.time.Clock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -31,7 +33,9 @@ class MediaAnalysisWorker @AssistedInject constructor(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        analyzer.run { progress ->
+        val since = inputData.getLong(KEY_AGAIN_SINCE, 0L)
+        val again = if (since > 0L) AnalyseAgain(since, inputData.getBoolean(KEY_EVERYTHING, false)) else null
+        analyzer.run(again) { progress ->
             setProgressAsync(
                 workDataOf(
                     KEY_PHASE to progress.phase.name,
@@ -47,6 +51,8 @@ class MediaAnalysisWorker @AssistedInject constructor(
         const val KEY_PHASE = "phase"
         const val KEY_PROCESSED = "processed"
         const val KEY_TOTAL = "total"
+        const val KEY_AGAIN_SINCE = "again_since"
+        const val KEY_EVERYTHING = "everything"
     }
 }
 
@@ -69,18 +75,30 @@ data class AnalysisState(
 @Singleton
 class MediaAnalysisScheduler @Inject constructor(
     private val workManager: WorkManager,
+    private val clock: Clock,
 ) {
     /**
      * Starts analysis now (the user is looking at results): only "battery not low" applies. Replaces a queued
-     * background run that is waiting for the charger, but never restarts one that is already running.
+     * background run that is waiting for the charger, but never restarts one that is already running: that one works from
+     * the library and the access it started with, so one more run follows it for whatever came in since.
      */
     suspend fun requestNow() {
-        val running = workManager.getWorkInfosForUniqueWorkFlow(UNIQUE).first().any { it.state == WorkInfo.State.RUNNING }
-        workManager.enqueueUniqueWork(
-            UNIQUE,
-            if (running) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE,
-            request(Constraints.Builder().setRequiresBatteryNotLow(true).build()),
+        val infos = workManager.getWorkInfosForUniqueWorkFlow(UNIQUE).first()
+        val policy = when {
+            infos.none { it.state == WorkInfo.State.RUNNING } -> ExistingWorkPolicy.REPLACE
+            infos.any { it.state == WorkInfo.State.BLOCKED } -> ExistingWorkPolicy.KEEP
+            else -> ExistingWorkPolicy.APPEND_OR_REPLACE
+        }
+        workManager.enqueueUniqueWork(UNIQUE, policy, request(NOW))
+    }
+
+    /** The user asks for a new analysis: of files that could not be read (and new ones), or of [everything]. */
+    fun requestAgain(everything: Boolean) {
+        val input = workDataOf(
+            MediaAnalysisWorker.KEY_AGAIN_SINCE to clock.millis(),
+            MediaAnalysisWorker.KEY_EVERYTHING to everything,
         )
+        workManager.enqueueUniqueWork(UNIQUE, ExistingWorkPolicy.REPLACE, request(NOW, input))
     }
 
     /** Background catch-up after the library changed: only while charging, and never replaces an active run. */
@@ -116,11 +134,12 @@ class MediaAnalysisScheduler @Inject constructor(
         }
         .distinctUntilChanged()
 
-    private fun request(constraints: Constraints) =
-        OneTimeWorkRequestBuilder<MediaAnalysisWorker>().setConstraints(constraints).addTag(TAG).build()
+    private fun request(constraints: Constraints, input: Data = Data.EMPTY) =
+        OneTimeWorkRequestBuilder<MediaAnalysisWorker>().setConstraints(constraints).setInputData(input).addTag(TAG).build()
 
     private companion object {
         const val UNIQUE = "media-analysis"
         const val TAG = "media-analysis"
+        val NOW = Constraints.Builder().setRequiresBatteryNotLow(true).build()
     }
 }

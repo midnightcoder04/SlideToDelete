@@ -579,9 +579,25 @@
     <string name="smart_analysis_partial">%1$s of %2$s photos analysed. Results so far are shown and fill in as the scan continues.</string>
     <string name="smart_analysis_pause">Pause</string>
     <string name="smart_analysis_resume">Resume</string>
+    <string name="smart_analysis_again">Check again</string>
+    <plurals name="smart_analysis_unreadable">
+        <item quantity="one">%1$s photo could not be opened, so it is left out.</item>
+        <item quantity="other">%1$s photos could not be opened, so they are left out.</item>
+    </plurals>
+    <plurals name="smart_analysis_spared">
+        <item quantity="one">%1$s photo you kept or protected is not suggested here.</item>
+        <item quantity="other">%1$s photos you kept or protected are not suggested here.</item>
+    </plurals>
+    <string name="smart_again_title">Check your photos again?</string>
+    <string name="smart_again_body">\"New and missed\" looks for new photos and tries the ones that could not be opened. It is quick.\n\n\"Everything\" starts over. With many photos this can take a long time, and results fill in again as it goes. You can keep using the app.</string>
+    <string name="smart_again_missed">New and missed</string>
+    <string name="smart_again_everything">Everything</string>
     <string name="smart_analysis_note">Runs on the phone only, in small batches, and pauses when the battery is low.</string>
     <!-- %1$s item count ("12 items"), %2$s size -->
     <string name="smart_card_nothing">Nothing found</string>
+    <string name="smart_card_checking">Nothing found yet</string>
+    <!-- %1$s is an item count such as "27 items" -->
+    <string name="smart_card_so_far">%1$s so far</string>
     <string name="smart_card_loading">Counting…</string>
     <string name="smart_card_scanning">Scanning…</string>
     <string name="smart_card_scan">Scan</string>
@@ -1620,7 +1636,6 @@
     <string name="category_people_body">Photos with a clearly visible face.</string>
     <string name="smart_categories_title">Categories</string>
     <string name="smart_categories_intro">This phone sorts your photos into a few groups by itself. Nothing is sent anywhere. The sorting is a guess, so look before you delete anything.</string>
-    <string name="smart_categories_progress">%1$s of %2$s photos sorted</string>
     <string name="smart_categories_unavailable">Sorting photos is not available on this device.</string>
     <string name="smart_category_hint">These photos were sorted on this phone and can be wrong. Nothing is selected for you; check each one before you add it to the delete list.</string>
     <string name="smart_category_confidence">How sure</string>

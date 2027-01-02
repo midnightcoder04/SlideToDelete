@@ -30,7 +30,7 @@ object AnalysisCachePlanner {
         return CachePlan(drop, valid)
     }
 
-    /** True when a photo has no visual signals for its current stamp. Failures are not retried until it changes. */
+    /** True when a photo has no visual signals for its current stamp. Failures are retried by `AnalysisDao.resetAnalysis`. */
     fun needsVisual(isPhoto: Boolean, row: MediaAnalysisEntity?): Boolean =
         isPhoto && (row == null || row.visualState == VisualState.PENDING)
 

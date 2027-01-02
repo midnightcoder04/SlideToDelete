@@ -53,10 +53,19 @@ data class SmartRow(
     @ColumnInfo(name = "category_score") val categoryScore: Double? = null,
     /** True when the photo was classified with the current version (with or without a category). */
     @ColumnInfo(name = "is_categorised") val isCategorised: Boolean = false,
+    /** With [hashFailed]: whether the duplicate check still has to read this item. */
+    @ColumnInfo(name = "partial_hash") val partialHash: String? = null,
+    @ColumnInfo(name = "hash_failed") val hashFailed: Boolean = false,
 )
 
 /** Number of photos per stored category under one classifier version. */
 data class CategoryCountRow(val category: String, val count: Int)
+
+/** SQL of [AnalysisDao.resetAnalysis], shared with the tests that run it on the exported schema. */
+const val RESET_ANALYSIS =
+    "UPDATE media_analysis SET visual_state = 0, motion_state = 0, partial_hash = NULL, full_hash = NULL, hash_failed = 0, " +
+        "hash_source = 0, category_version = 0, updated_at_millis = :before WHERE updated_at_millis < :before " +
+        "AND (:everything OR visual_state = 2 OR motion_state = 4 OR hash_failed = 1)"
 
 /** Analysis cache, smart-cleanup reads and the id-set table. Never touches user files. */
 @Dao
@@ -80,14 +89,12 @@ interface AnalysisDao {
     @Query("DELETE FROM media_analysis WHERE media_id IN (:ids)")
     suspend fun deleteAnalysis(ids: List<Long>)
 
-    @Transaction
-    @RawQuery(
-        observedEntities = [
-            MediaEntity::class, MediaAnalysisEntity::class, KeepDecisionEntity::class, StagedDeletionEntity::class,
-            ProtectedBucketEntity::class, ProtectionSettingEntity::class, FavoriteRequestEntity::class,
-        ],
-    )
-    fun observeSmartRows(query: SupportSQLiteQuery): Flow<List<SmartRow>>
+    /**
+     * "Analyse again": rows last written before [before] count as not analysed yet. With [everything] false only those
+     * whose file could not be read. Safe to repeat: a row is reset once per [before].
+     */
+    @Query(RESET_ANALYSIS)
+    suspend fun resetAnalysis(before: Long, everything: Boolean)
 
     // --- Id sets -----------------------------------------------------------------------------------
 

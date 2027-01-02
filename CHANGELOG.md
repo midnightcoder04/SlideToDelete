@@ -11,6 +11,17 @@ All notable changes to SlideToDelete. Android versions follow `versionName` in `
   same.
 - "Favourites instead of Decide later" in Tools, Swipe actions, turns every Decide later swipe into a favourite.
 
+## 3.0.0
+
+- Going back slides the screen off to the side, also with the back gesture, where it follows your finger. It no longer
+  shrinks first.
+- Large text: sizes that count up stay on one line, and progress texts keep their height, so cards no longer jump.
+- Smart cleanup: "Check again" on the top card looks for new and missed photos, or starts over.
+- Smart cleanup no longer says "Nothing found" or "up to date" while the library is still being read or checked. Duplicates
+  are checked first, photos that could not be opened are tried again, and it says how many photos are left out.
+- Smart cleanup is much faster with a large library, and similar, blurry and dark photos no longer wait for the sorting into
+  categories. Each card shows what was found so far; progress is on the top card only.
+
 ## 2.5.0
 
 - Tapping a photo or video on the swipe card no longer opens another view. Pinch to zoom right on the card; the picture

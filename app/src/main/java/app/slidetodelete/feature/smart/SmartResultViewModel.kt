@@ -101,6 +101,8 @@ data class SmartResultUiState(
     val busy: Boolean = false,
     /** Motion photos in formats that are not converted (shown as a count). */
     val motionUnsupported: Int = 0,
+    /** The duplicate check still has files to read. */
+    val duplicatesPending: Boolean = false,
 ) {
     /** Motion photos: the clips' total size (what converting everything shown saves). */
     val clipBytes: Long get() = items.sumOf { it.score?.toLong() ?: 0L }
@@ -124,7 +126,8 @@ data class SmartResultUiState(
     /** What "all but the best" of every similar group would stage. */
     val allSimilarExtras: List<SmartItem> get() = similar.flatMap { it.allButBest() }
 
-    val analysisComplete: Boolean get() = photosAnalyzed >= photoCount
+    /** Duplicates are checked by file, not by photo. */
+    val analysisComplete: Boolean get() = if (card == SmartCard.DUPLICATES) !duplicatesPending else photosAnalyzed >= photoCount
 }
 
 @HiltViewModel
@@ -475,6 +478,7 @@ class SmartResultViewModel @Inject constructor(
         val effective = selected.filterTo(HashSet()) { it in sizes && it !in keeperIds }
         return state.copy(
             photoCount = snapshot.photoCount,
+            duplicatesPending = snapshot.duplicatesPending,
             // A category result is complete once every photo is sorted, not just analysed.
             photosAnalyzed = if (card == SmartCard.CATEGORY) snapshot.photosCategorised else snapshot.photosAnalyzed,
             selected = effective,

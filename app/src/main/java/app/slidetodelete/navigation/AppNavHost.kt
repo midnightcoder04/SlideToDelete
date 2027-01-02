@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -95,12 +97,14 @@ private fun AppNavGraph(navController: NavHostController, startDestination: AppR
     NavHost(
         navController = navController,
         startDestination = startDestination,
-        // Shared-axis (horizontal) for push and pop, fade-through between tabs. Pop transitions are what the
-        // predictive back gesture scrubs through (Navigation Compose seeks them while the user drags).
-        enterTransition = { if (isTabSwitch()) fadeThroughIn() else sharedAxisIn(forward = true) },
-        exitTransition = { if (isTabSwitch()) fadeThroughOut() else sharedAxisOut(forward = true) },
-        popEnterTransition = { if (isTabSwitch()) fadeThroughIn() else sharedAxisIn(forward = false) },
-        popExitTransition = { if (isTabSwitch()) fadeThroughOut() else sharedAxisOut(forward = false) },
+        // A screen slides in from the side and Back slides it off again; tabs fade. The back gesture has transitions of its
+        // own (the library's default shrinks the window), scrubbed by the finger and finished when it lifts.
+        enterTransition = { if (isTabSwitch()) fadeThroughIn() else slideIn(forward = true) },
+        exitTransition = { if (isTabSwitch()) fadeThroughOut() else slideOut(forward = true) },
+        popEnterTransition = { if (isTabSwitch()) fadeThroughIn() else slideIn(forward = false) },
+        popExitTransition = { if (isTabSwitch()) fadeThroughOut() else slideOut(forward = false) },
+        predictivePopEnterTransition = { if (isTabSwitch()) fadeIn(gesture()) else slideInHorizontally(gesture()) { w -> -w / PARALLAX } },
+        predictivePopExitTransition = { if (isTabSwitch()) fadeOut(gesture()) else slideOutHorizontally(gesture()) { w -> w } },
     ) {
         composable<AppRoute.Onboarding> {
             OnboardingRoute(
@@ -196,22 +200,26 @@ private fun AppNavGraph(navController: NavHostController, startDestination: AppR
     }
 }
 
-private const val NAV_MILLIS = 300
+private const val NAV_MILLIS = 350
+
+/** The screen below moves one part in this many of the width. */
+private const val PARALLAX = 4
 private const val FADE_THROUGH_MILLIS = 210
 private const val FADE_THROUGH_OUT_MILLIS = 90
 private val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
-private val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
 
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch(): Boolean =
     initialState.topLevelTab() != null && targetState.topLevelTab() != null
 
-private fun sharedAxisIn(forward: Boolean): EnterTransition =
-    slideInHorizontally(tween(NAV_MILLIS, easing = EmphasizedDecelerate)) { w -> (if (forward) w else -w) / 10 } +
-        fadeIn(tween(NAV_MILLIS / 2, delayMillis = NAV_MILLIS / 6))
+/** The screen on top crosses the whole width; the one below moves a part of it, without fading, so nothing blinks. */
+private fun slideIn(forward: Boolean): EnterTransition =
+    slideInHorizontally(tween(NAV_MILLIS, easing = EmphasizedDecelerate)) { w -> if (forward) w else -w / PARALLAX }
 
-private fun sharedAxisOut(forward: Boolean): ExitTransition =
-    slideOutHorizontally(tween(NAV_MILLIS, easing = EmphasizedAccelerate)) { w -> (if (forward) -w else w) / 10 } +
-        fadeOut(tween(NAV_MILLIS / 3))
+private fun slideOut(forward: Boolean): ExitTransition =
+    slideOutHorizontally(tween(NAV_MILLIS, easing = EmphasizedDecelerate)) { w -> if (forward) -w / PARALLAX else w }
+
+/** Linear, so the screen stays with the finger. */
+private fun <T> gesture(): FiniteAnimationSpec<T> = tween(NAV_MILLIS, easing = LinearEasing)
 
 private fun fadeThroughIn(): EnterTransition =
     fadeIn(tween(FADE_THROUGH_MILLIS, delayMillis = FADE_THROUGH_OUT_MILLIS)) +

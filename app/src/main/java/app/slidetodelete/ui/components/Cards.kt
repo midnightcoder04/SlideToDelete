@@ -5,6 +5,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,9 +28,13 @@ import app.slidetodelete.ui.components.art.DeckArt
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -39,8 +45,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.slidetodelete.R
 import app.slidetodelete.ui.theme.Spacing
 import app.slidetodelete.ui.theme.numberLarge
@@ -59,17 +67,56 @@ fun animatedLong(target: Long, durationMillis: Int = 900): Long {
     return if (anim.isRunning) anim.value.toLong() else target
 }
 
-/** A size such as "12.4 GB" that counts up (see [animatedLong]). */
+/**
+ * A size such as "12.4 GB" that counts up (see [animatedLong]). Always one line, as large as the final value fits, and the
+ * final value alone decides the space it takes: the frames in between never wrap or move what is around it.
+ */
 @Composable
 fun AnimatedSizeText(bytes: Long, style: TextStyle, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
     val final = formatSize(bytes)
-    Text(
-        formatSize(animatedLong(bytes)),
-        style = style,
-        color = color,
-        // TalkBack reads the final value, not the frames.
-        modifier = modifier.clearAndSetSemantics { contentDescription = final },
-    )
+    var fitted by remember(style) { mutableStateOf(style.fontSize) }
+    // TalkBack reads the final value, not the frames.
+    Box(modifier.clearAndSetSemantics { contentDescription = final }) {
+        Text(
+            final,
+            style = style,
+            maxLines = 1,
+            softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * MIN_SIZE_SCALE, maxFontSize = style.fontSize, stepSize = 1.sp),
+            onTextLayout = { fitted = it.layoutInput.style.fontSize },
+            modifier = Modifier.alpha(0f),
+        )
+        Text(
+            formatSize(animatedLong(bytes)),
+            style = style.copy(fontSize = fitted),
+            color = color,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Visible,
+            modifier = Modifier.matchParentSize(),
+        )
+    }
+}
+
+private const val MIN_SIZE_SCALE = 0.5f
+
+/**
+ * Text that changes many times while something runs ("Read 1,500 of 33,100 items"). It takes the space of the tallest of
+ * [widest] from the start, so it never goes from one line to two and back.
+ */
+@Composable
+fun SteadyText(
+    text: String,
+    widest: List<String>,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+) {
+    val steady = style.copy(fontFeatureSettings = "tnum")
+    Box(modifier) {
+        widest.forEach { Text(it, style = steady, modifier = Modifier.alpha(0f).clearAndSetSemantics { }) }
+        Text(text, style = steady, color = color)
+    }
 }
 
 /** One figure with a label (stats, compression results, storage). */

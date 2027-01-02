@@ -27,6 +27,9 @@ data class AnalysisProgress(val phase: Phase, val processed: Int, val total: Int
     enum class Phase { PREPARING, VISUAL, MOTION, PARTIAL_HASH, FULL_HASH, CATEGORIES }
 }
 
+/** A run the user asked for at [sinceMillis]; [everything] redoes all results, otherwise only files that could not be read. */
+data class AnalyseAgain(val sinceMillis: Long, val everything: Boolean)
+
 sealed interface AnalysisResult {
     data class Done(val visual: Int, val partialHashes: Int, val fullHashes: Int, val pruned: Int, val categorised: Int = 0) : AnalysisResult
     data object NoAccess : AnalysisResult
@@ -37,11 +40,11 @@ sealed interface AnalysisResult {
  * written before the next starts and finished work is never redone while the change stamp holds, so a stopped
  * run picks up where it left off. Read-only towards user files.
  *
- * Order: prune and invalidate the cache, visual signals for photos (newest first, so recent shots show up
- * first), motion-photo checks of JPEG/HEIC photos, partial hashes for size collisions, full hashes for partial
- * collisions, then photo categories. A photo that needs both visual signals and a category gets both from one decode
- * in the visual phase; the category phase (the slowest per photo) catches up on everything else last, so the cheaper
- * results are never held up behind it.
+ * Order: prune and invalidate the cache, partial hashes for size collisions, full hashes for partial collisions (few
+ * files, so duplicates are known long before a large library is through), visual signals for photos (newest first, so
+ * recent shots show up first), motion-photo checks of JPEG/HEIC photos, then photo categories. Categories decode every
+ * photo a second time, which is cheap next to classifying it: done in one go, similar, blurry and dark photos would take
+ * several times as long to show up.
  */
 @Singleton
 class MediaAnalyzer @Inject constructor(
@@ -66,9 +69,11 @@ class MediaAnalyzer @Inject constructor(
         }.asCoroutineDispatcher()
     }
 
-    suspend fun run(onProgress: (AnalysisProgress) -> Unit = {}): AnalysisResult = withContext(dispatcher) {
+    /** [again]: the user asked to analyse again. Otherwise files that could not be read get another try once a day. */
+    suspend fun run(again: AnalyseAgain? = null, onProgress: (AnalysisProgress) -> Unit = {}): AnalysisResult = withContext(dispatcher) {
         if (!access.hasMediaAccess()) return@withContext AnalysisResult.NoAccess
         try {
+            dao.resetAnalysis(again?.sinceMillis ?: (clock.millis() - RETRY_MILLIS), everything = again?.everything == true)
             analyse(onProgress)
         } finally {
             categories.finishRun(reader.takeDecodeNanos())
@@ -92,49 +97,7 @@ class MediaAnalyzer @Inject constructor(
         fun wantsCategory(t: AnalysisTargetRow) =
             categoriesOn && AnalysisCachePlanner.needsCategory(t.isPhoto, rows[t.id], categoryVersion)
 
-        // --- Visual signals (plus the category, from the same decode, where it is missing too) -------
-        val visualTargets = targets.filter { AnalysisCachePlanner.needsVisual(it.isPhoto, rows[it.id]) }
-        var visualDone = 0
-        var categorised = 0
-        for (batch in visualTargets.chunked(BATCH)) {
-            val updated = batch.map { t ->
-                currentCoroutineContext().ensureActive()
-                val classify = wantsCategory(t)
-                val result = reader.inspect(t.uri, visual = true, categories = if (classify) categories else null)
-                val signals = result?.visual
-                val visual = row(rows, stamps.getValue(t.id)).copy(
-                    visualState = if (signals == null) VisualState.FAILED else VisualState.DONE,
-                    dhash = signals?.dhash,
-                    sharpness = signals?.sharpness,
-                    luminance = signals?.luminance,
-                    updatedAtMillis = clock.millis(),
-                )
-                if (classify) {
-                    categorised++
-                    AnalysisCachePlanner.withCategory(visual, result?.category, categoryVersion, clock.millis())
-                } else {
-                    visual
-                }
-            }
-            save(rows, updated)
-            visualDone += batch.size
-            onProgress(AnalysisProgress(AnalysisProgress.Phase.VISUAL, visualDone, visualTargets.size))
-        }
-
-        // --- Motion photos: the size of each embedded clip --------------------------------------------
         val originalAvailable = access.hasOriginalMediaAccess()
-        val motionTargets = targets.filter { it.mediaType == MediaType.IMAGE && AnalysisCachePlanner.needsMotion(it.mimeType, rows[it.id]) }
-        var motionDone = 0
-        for (batch in motionTargets.chunked(BATCH)) {
-            val updated = batch.map { t ->
-                currentCoroutineContext().ensureActive()
-                row(rows, stamps.getValue(t.id)).withMotion(reader.motionScan(t.uri, originalAvailable))
-            }
-            save(rows, updated)
-            motionDone += batch.size
-            onProgress(AnalysisProgress(AnalysisProgress.Phase.MOTION, motionDone, motionTargets.size))
-        }
-
         // --- Original-bytes rule ------------------------------------------------------------------------
         // Hashes are only read from original bytes. Items marked "withheld" are retried once that access exists.
         val retry = rows.values.filter { DuplicateEligibility.needsRetry(it.hashSource, originalAvailable) }
@@ -172,7 +135,40 @@ class MediaAnalyzer @Inject constructor(
             onProgress(AnalysisProgress(AnalysisProgress.Phase.FULL_HASH, fullDone, fullIds.size))
         }
 
-        // --- Photo categories for everything the visual phase did not cover --------------------------
+        // --- Visual signals ----------------------------------------------------------------------------
+        val visualTargets = targets.filter { AnalysisCachePlanner.needsVisual(it.isPhoto, rows[it.id]) }
+        var visualDone = 0
+        for (batch in visualTargets.chunked(BATCH)) {
+            val updated = batch.map { t ->
+                currentCoroutineContext().ensureActive()
+                val signals = reader.inspect(t.uri, visual = true, categories = null)?.visual
+                row(rows, stamps.getValue(t.id)).copy(
+                    visualState = if (signals == null) VisualState.FAILED else VisualState.DONE,
+                    dhash = signals?.dhash,
+                    sharpness = signals?.sharpness,
+                    luminance = signals?.luminance,
+                    updatedAtMillis = clock.millis(),
+                )
+            }
+            save(rows, updated)
+            visualDone += batch.size
+            onProgress(AnalysisProgress(AnalysisProgress.Phase.VISUAL, visualDone, visualTargets.size))
+        }
+
+        // --- Motion photos: the size of each embedded clip --------------------------------------------
+        val motionTargets = targets.filter { it.mediaType == MediaType.IMAGE && AnalysisCachePlanner.needsMotion(it.mimeType, rows[it.id]) }
+        var motionDone = 0
+        for (batch in motionTargets.chunked(BATCH)) {
+            val updated = batch.map { t ->
+                currentCoroutineContext().ensureActive()
+                row(rows, stamps.getValue(t.id)).withMotion(reader.motionScan(t.uri, originalAvailable))
+            }
+            save(rows, updated)
+            motionDone += batch.size
+            onProgress(AnalysisProgress(AnalysisProgress.Phase.MOTION, motionDone, motionTargets.size))
+        }
+
+        // --- Photo categories ------------------------------------------------------------------------
         val categoryTargets = targets.filter(::wantsCategory)
         var categoryDone = 0
         for (batch in categoryTargets.chunked(BATCH)) {
@@ -186,7 +182,7 @@ class MediaAnalyzer @Inject constructor(
             onProgress(AnalysisProgress(AnalysisProgress.Phase.CATEGORIES, categoryDone, categoryTargets.size))
         }
 
-        return AnalysisResult.Done(visualTargets.size, partialIds.size, fullIds.size, plan.dropIds.size, categorised + categoryDone)
+        return AnalysisResult.Done(visualTargets.size, partialIds.size, fullIds.size, plan.dropIds.size, categoryDone)
     }
 
     /** Records a motion-photo check; the clip size is kept for unsupported ones too (shown as a count only). */
@@ -234,5 +230,6 @@ class MediaAnalyzer @Inject constructor(
         /** Items per database write; small enough that a stop loses little work. */
         const val BATCH = 24
         const val CHUNK = 500
+        const val RETRY_MILLIS = 24 * 60 * 60 * 1000L
     }
 }

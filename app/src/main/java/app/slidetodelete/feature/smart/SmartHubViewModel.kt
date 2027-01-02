@@ -22,6 +22,7 @@ import app.slidetodelete.data.files.FileAccessMode
 import app.slidetodelete.data.files.FilesRepository
 import app.slidetodelete.data.files.FilesScanState
 import app.slidetodelete.data.files.byCategory
+import app.slidetodelete.data.media.MediaIndexScheduler
 import app.slidetodelete.data.prefs.UserPreferencesRepository
 import app.slidetodelete.data.smart.AgePreset
 import app.slidetodelete.data.smart.CardSummary
@@ -30,7 +31,10 @@ import app.slidetodelete.data.smart.SmartCard
 import app.slidetodelete.data.smart.SmartCleanupRepository
 import app.slidetodelete.data.smart.SmartSnapshot
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -38,8 +42,10 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import java.time.Clock
 import javax.inject.Inject
@@ -71,14 +77,20 @@ data class SmartHubUiState(
     val photosCategorised: Int = 0,
     /** The classifier could not be loaded on this device. */
     val categoriesUnavailable: Boolean = false,
+    /** The library is still being read for the first time: nothing can be said about it yet. */
+    val readingLibrary: Boolean = false,
+    /** The duplicate check still has files to read. */
+    val duplicatesPending: Boolean = false,
+    val photosUnreadable: Int = 0,
+    val photosSpared: Int = 0,
 ) {
     val analysisComplete: Boolean get() = photosAnalyzed >= photoCount
 
-    /** Analysis still has work: visual signals, or categories where the classifier runs. */
-    val workPending: Boolean get() = !analysisComplete || (!categoriesUnavailable && photosCategorised < photoCount)
+    /** Analysis still has work: visual signals, duplicates, or categories where the classifier runs. */
+    val workPending: Boolean get() = !analysisComplete || duplicatesPending || (!categoriesUnavailable && photosCategorised < photoCount)
 }
 
-@OptIn(FlowPreview::class)
+@OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class SmartHubViewModel @Inject constructor(
     private val repository: SmartCleanupRepository,
@@ -89,6 +101,7 @@ class SmartHubViewModel @Inject constructor(
     allFiles: AllFilesAccess,
     preferences: UserPreferencesRepository,
     mediaDao: MediaDao,
+    private val index: MediaIndexScheduler,
     private val clock: Clock,
     private val duplicateFiles: DuplicateFilesRepository,
     private val duplicateScheduler: DuplicateFilesScheduler,
@@ -99,24 +112,30 @@ class SmartHubViewModel @Inject constructor(
 
     val uiState: StateFlow<SmartHubUiState> = combine(
         repository.snapshot,
-        scheduler.state,
+        analysisState(),
         combine(files.state, duplicateFiles.state, ::Pair),
-        access.state,
-        grants.grants,
-    ) { snapshot, analysis, (fileState, dupState), accessState, _ ->
+        combine(access.state, grants.grants) { state, _ -> state },
+        combine(libraryRead(), mediaDao.observeCount(), ::Pair),
+    ) { snapshot, analysis, (fileState, dupState), accessState, (indexing, indexed) ->
         val mode = files.accessMode()
+        // The snapshot follows the index a moment later; until then "nothing found" would be wrong.
+        val reading = snapshot != null && snapshot.itemCount == 0 && (indexing || indexed > 0)
         SmartHubUiState(
             loaded = snapshot != null,
             analysis = analysis,
             photoCount = snapshot?.photoCount ?: 0,
             photosAnalyzed = snapshot?.photosAnalyzed ?: 0,
-            cards = cards(snapshot, fileState, dupState, mode, accessState[AccessTier.ALL_FILES]),
+            cards = cards(snapshot.takeUnless { reading }, fileState, dupState, mode, accessState[AccessTier.ALL_FILES]),
             fileMode = mode,
             allFilesSupported = allFilesSupported,
             allFilesStatus = accessState[AccessTier.ALL_FILES],
-            categories = CategoryRegistry.shown.map { c -> CategoryRow(c, snapshot?.let { SmartAnalysis.categorySummary(it, c) }) },
+            categories = CategoryRegistry.shown.map { c -> CategoryRow(c, snapshot?.takeUnless { reading }?.let { SmartAnalysis.categorySummary(it, c) }) },
             photosCategorised = snapshot?.photosCategorised ?: 0,
             categoriesUnavailable = classifier.loadFailed,
+            readingLibrary = reading,
+            duplicatesPending = snapshot?.duplicatesPending ?: false,
+            photosUnreadable = snapshot?.photosUnreadable ?: 0,
+            photosSpared = snapshot?.photosSpared ?: 0,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SmartHubUiState(allFilesSupported = allFilesSupported))
 
@@ -132,6 +151,29 @@ class SmartHubViewModel @Inject constructor(
         scanFilesIfNeeded()
     }
 
+    private var paused = false
+
+    /** The analysis; a finished run shows as running until its last results are here, or it would look unfinished. */
+    private fun analysisState(): Flow<AnalysisState> {
+        var before = AnalysisState.Idle
+        return scheduler.state.transformLatest { state ->
+            if (before.running && !state.running && !paused) delay(SETTLE_MILLIS)
+            if (state.running) paused = false
+            before = state
+            emit(state)
+        }
+    }
+
+    /** Whether the library is being read; over only a moment after the work ends, when its result has arrived here too. */
+    private fun libraryRead(): Flow<Boolean> {
+        var before = false
+        return index.indexingState.map { it.running }.distinctUntilChanged().transformLatest { running ->
+            if (before && !running) delay(SETTLE_MILLIS)
+            before = running
+            emit(running)
+        }
+    }
+
     /** Media is readable but original bytes are not: ask for ACCESS_MEDIA_LOCATION (no extra dialog). */
     fun needsOriginalAccess(): Boolean = access.hasMediaAccess() && !access.hasOriginalMediaAccess()
 
@@ -140,10 +182,19 @@ class SmartHubViewModel @Inject constructor(
         viewModelScope.launch { scheduler.requestNow() }
     }
 
-    fun pauseAnalysis() = scheduler.cancel()
+    fun pauseAnalysis() {
+        paused = true
+        scheduler.cancel()
+    }
 
     fun resumeAnalysis() {
         viewModelScope.launch { scheduler.requestNow() }
+    }
+
+    /** Looks for new photos first, then analyses again what could not be read, or [everything]. */
+    fun analyseAgain(everything: Boolean) {
+        index.requestSync()
+        scheduler.requestAgain(everything)
     }
 
     fun scanDownloads() {
@@ -213,6 +264,7 @@ class SmartHubViewModel @Inject constructor(
 
     private companion object {
         const val RESCAN_DEBOUNCE_MILLIS = 3_000L
+        const val SETTLE_MILLIS = 2_500L
     }
 }
 
